@@ -1,0 +1,395 @@
+import { ERAS } from './eras';
+import {
+  FREE_SKIN_IDS,
+  getDifficultyConfig,
+  getPlayerUpgradeModifiers,
+} from './skinsAndShop';
+import type {
+  ColliderBox,
+  DifficultyId,
+  PoliticalChoice,
+  PoliticalVerdict,
+  RunStats,
+  SaveProgress,
+  ShopUpgradeId,
+  VenueTheme,
+} from './types';
+
+export const PLAZA_BOUNDS = {
+  minX: -22.5,
+  maxX: 22.5,
+  minZ: -7.6,
+  maxZ: 21.5,
+};
+
+export const PLAYER_SPAWN = { x: 0, z: 1.5 };
+export const LEADER_POS = { x: 0, z: -5.4 };
+export const INFORMANT_POS = { x: -7.8, z: -2.2 };
+
+// Venue-specific physical colliders so each 3D location has distinct walkable layouts!
+const CENTRAL_MONUMENT: ColliderBox = { minX: -3.0, maxX: 3.0, minZ: 8.5, maxZ: 14.5 };
+
+export function getVenueColliders(venue: VenueTheme): ColliderBox[] {
+  switch (venue) {
+    case 'chimbacalle_tren':
+      return [
+        { minX: -14.5, maxX: -7.5, minZ: 7.5, maxZ: 12.2 },
+        { minX: 7.5, maxX: 13.5, minZ: 9.0, maxZ: 12.6 },
+      ];
+    case 'cruces_guayaquil_1922':
+      return [
+        { minX: -22.5, maxX: 22.5, minZ: 15.8, maxZ: 22.0 },
+        { minX: -12.5, maxX: -9.5, minZ: 5.5, maxZ: 8.5 },
+        { minX: 9.5, maxX: 12.5, minZ: 5.5, maxZ: 8.5 },
+      ];
+    case 'lago_agrio':
+      return [
+        { minX: -12.5, maxX: -7.5, minZ: 7.5, maxZ: 12.5 },
+        { minX: 7.5, maxX: 12.5, minZ: 7.5, maxZ: 12.5 },
+      ];
+    case 'laguna_yambo_avc':
+      return [
+        { minX: -22.5, maxX: -3.2, minZ: 12.8, maxZ: 22.0 },
+        { minX: 3.2, maxX: 22.5, minZ: 12.8, maxZ: 22.0 },
+      ];
+    case 'malecon_abdala':
+      return [
+        { minX: -22.5, maxX: 22.5, minZ: 16.0, maxZ: 22.0 },
+        { minX: -4.2, maxX: 4.2, minZ: 9.5, maxZ: 11.8 },
+      ];
+    case 'feriado_bancario':
+      return [
+        CENTRAL_MONUMENT,
+        { minX: -14.2, maxX: -11.0, minZ: 4.0, maxZ: 7.2 },
+        { minX: 11.0, maxX: 14.2, minZ: 4.0, maxZ: 7.2 },
+      ];
+    case 'arbolito_paro':
+      return [
+        { minX: -14.0, maxX: -9.6, minZ: 10.5, maxZ: 14.2 },
+        { minX: 9.6, maxX: 14.0, minZ: 10.5, maxZ: 14.2 },
+      ];
+    case 'mataje_frontera':
+      return [
+        { minX: -22.5, maxX: -5.4, minZ: 13.5, maxZ: 22.0 },
+        { minX: 5.4, maxX: 22.5, minZ: 13.5, maxZ: 22.0 },
+      ];
+    case 'tc_television':
+      return [
+        { minX: 11.5, maxX: 17.5, minZ: 7.5, maxZ: 11.8 },
+      ];
+    case 'quitofest_bicentenario':
+      return [
+        { minX: -3.2, maxX: 3.2, minZ: 9.8, maxZ: 13.2 },
+        { minX: -14.8, maxX: -11.4, minZ: -1.5, maxZ: 1.8 },
+        { minX: 11.4, maxX: 14.8, minZ: -1.5, maxZ: 1.8 },
+      ];
+    case 'malvinas_guayaquil':
+      return [
+        { minX: -16.8, maxX: -14.2, minZ: 4.5, maxZ: 10.5 },
+        { minX: 14.2, maxX: 16.8, minZ: 4.5, maxZ: 10.5 },
+        { minX: -2.2, maxX: 2.2, minZ: 13.2, maxZ: 16.0 },
+      ];
+    case 'hospital_30s':
+      // Open courtyard in center for the 30-S Defense Zone!
+      return [
+        { minX: -15.5, maxX: -11.8, minZ: 7.5, maxZ: 11.2 },
+        { minX: 11.8, maxX: 15.5, minZ: 7.5, maxZ: 11.2 },
+      ];
+    case 'carondelet':
+    case 'gradas_garcia_moreno':
+    case 'escuela_policia':
+    default:
+      return [CENTRAL_MONUMENT];
+  }
+}
+
+export const PLAZA_COLLIDERS: ColliderBox[] = [CENTRAL_MONUMENT];
+
+export const SAVE_STORAGE_KEY = 'cronicas_carondelet_save_v2';
+
+export function clamp(val: number, min: number, max: number): number {
+  return Math.max(min, Math.min(max, val));
+}
+
+export function createInitialRunStats(
+  difficulty: DifficultyId = 'normal',
+  unlockedUpgrades: ShopUpgradeId[] = [],
+): RunStats {
+  const diff = getDifficultyConfig(difficulty);
+  const mods = getPlayerUpgradeModifiers(unlockedUpgrades);
+  const maxHp = diff.maxHp + mods.bonusMaxHp;
+  return {
+    hp: maxHp,
+    maxHp,
+    integridad: 65,
+    platica: 120,
+    popularidad: 100,
+    score: 0,
+    corruptChoices: 0,
+    honestChoices: 0,
+    denunciasLanded: 0,
+    elapsedSeconds: 0,
+    protestCostModifier: 1.0,
+    enemySpeedModifier: 1.0,
+    startingAlliesNextEra: 0,
+    scandalEnforcersNextEra: 0,
+    activeConsequenceLabel: null,
+    decisionHistory: [],
+  };
+}
+
+export function isInsideCollider(x: number, z: number, box: ColliderBox, radius = 0.55): boolean {
+  return (
+    x > box.minX - radius &&
+    x < box.maxX + radius &&
+    z > box.minZ - radius &&
+    z < box.maxZ + radius
+  );
+}
+
+export function resolvePlazaPosition(
+  x: number,
+  z: number,
+  radius = 0.65,
+  venue: VenueTheme = 'carondelet',
+): { x: number; z: number } {
+  let rx = clamp(x, PLAZA_BOUNDS.minX + radius, PLAZA_BOUNDS.maxX - radius);
+  let rz = clamp(z, PLAZA_BOUNDS.minZ + radius, PLAZA_BOUNDS.maxZ - radius);
+
+  const colliders = getVenueColliders(venue);
+  for (const box of colliders) {
+    if (isInsideCollider(rx, rz, box, radius)) {
+      const distLeft = Math.abs(rx - (box.minX - radius));
+      const distRight = Math.abs(box.maxX + radius - rx);
+      const distTop = Math.abs(rz - (box.minZ - radius));
+      const distBottom = Math.abs(box.maxZ + radius - rz);
+      const minD = Math.min(distLeft, distRight, distTop, distBottom);
+      if (minD === distLeft) rx = box.minX - radius;
+      else if (minD === distRight) rx = box.maxX + radius;
+      else if (minD === distTop) rz = box.minZ - radius;
+      else rz = box.maxZ + radius;
+    }
+  }
+
+  return {
+    x: clamp(rx, PLAZA_BOUNDS.minX + radius, PLAZA_BOUNDS.maxX - radius),
+    z: clamp(rz, PLAZA_BOUNDS.minZ + radius, PLAZA_BOUNDS.maxZ - radius),
+  };
+}
+
+export function applyObjectiveReward(
+  stats: RunStats,
+  eraIndex: number,
+  difficulty: DifficultyId = 'normal',
+): RunStats {
+  const mult = getDifficultyConfig(difficulty).rewardMult;
+  const eraBonus = Math.round((120 + eraIndex * 22) * mult);
+  const cashGain = Math.round((45 + eraIndex * 8) * mult);
+  return {
+    ...stats,
+    score: stats.score + eraBonus,
+    platica: stats.platica + cashGain,
+    popularidad: clamp(stats.popularidad + 8, 0, 200),
+  };
+}
+
+export function applyDenunciaBonus(
+  stats: RunStats,
+  enemiesHit: number,
+  difficulty: DifficultyId = 'normal',
+): RunStats {
+  if (enemiesHit <= 0) return stats;
+  const mult = getDifficultyConfig(difficulty).rewardMult;
+  return {
+    ...stats,
+    score: stats.score + Math.round(enemiesHit * 65 * mult),
+    platica: stats.platica + Math.round(enemiesHit * 18 * mult),
+    popularidad: clamp(stats.popularidad + enemiesHit * 5, 0, 200),
+    denunciasLanded: stats.denunciasLanded + enemiesHit,
+  };
+}
+
+export function applyPlayerDamage(
+  stats: RunStats,
+  damage: number,
+  platicaLoss: number,
+): { nextStats: RunStats; defeated: boolean } {
+  const nextHp = Math.max(0, stats.hp - damage);
+  const nextStats: RunStats = {
+    ...stats,
+    hp: nextHp,
+    platica: Math.max(0, stats.platica - platicaLoss),
+    popularidad: Math.max(0, stats.popularidad - 6),
+  };
+  return { nextStats, defeated: nextHp <= 0 };
+}
+
+export function computeAdjustedActionCost(baseCost: number, protestCostModifier: number): number {
+  return Math.max(15, Math.round(baseCost * clamp(protestCostModifier, 0.7, 1.6)));
+}
+
+export function applyPoliticalChoice(
+  stats: RunStats,
+  choice: PoliticalChoice,
+  eraIndex: number,
+  difficulty: DifficultyId = 'normal',
+): RunStats {
+  const isHonest = choice.id === 'honest';
+  const mult = getDifficultyConfig(difficulty).rewardMult;
+  const completionBonus = Math.round((300 + eraIndex * 55) * mult);
+  const era = ERAS[eraIndex];
+
+  // Real persistent gameplay consequences for BOTH honest and corrupt decisions:
+  // Honest: cheaper civic support, +1 volunteer ally at next chapter start, clears scandal,
+  //         but entrenched power increases patrol vigilance (+4% enemy speed).
+  // Corrupt: instant cash boost, slightly relaxed power patrols (-3%),
+  //          but civic distrust raises support costs (+16%), removes starting allies,
+  //          and triggers +1 Scandal/Contraloría enforcer in the next chapter!
+  const nextCostMod = isHonest
+    ? clamp(Number((stats.protestCostModifier - 0.08).toFixed(2)), 0.7, 1.6)
+    : clamp(Number((stats.protestCostModifier + 0.16).toFixed(2)), 0.7, 1.6);
+
+  const nextEnemySpeedMod = isHonest
+    ? clamp(Number((stats.enemySpeedModifier + 0.04).toFixed(2)), 0.9, 1.18)
+    : clamp(Number((stats.enemySpeedModifier - 0.03).toFixed(2)), 0.9, 1.18);
+
+  const nextAllies = isHonest ? clamp(stats.startingAlliesNextEra + 1, 1, 2) : 0;
+  const nextScandal = isHonest ? 0 : clamp(stats.scandalEnforcersNextEra + 1, 1, 2);
+
+  const activeConsequenceLabel = isHonest
+    ? `Respaldo Cívico: +${nextAllies} aliado inicial · Marchas ${Math.round(nextCostMod * 100)}% costo · Poder más alerta`
+    : `Escándalo Público: +${nextScandal} agente extra · Apoyo al ${Math.round(nextCostMod * 100)}% costo · Sin aliados`;
+
+  const record = {
+    eraId: era?.id ?? `era_${eraIndex}`,
+    yearLabel: era?.yearLabel ?? '',
+    eraTitle: era?.title ?? `Episodio ${eraIndex + 1}`,
+    choiceId: choice.id,
+    choiceLabel: choice.label,
+    consequenceTitle: choice.consequenceTitle,
+    consequenceEffect: choice.consequenceEffect,
+  };
+
+  return {
+    ...stats,
+    integridad: clamp(stats.integridad + choice.deltaIntegridad, 0, 100),
+    platica: Math.max(0, stats.platica + Math.round(choice.deltaPlatica * mult)),
+    popularidad: clamp(stats.popularidad + choice.deltaPopularidad, 0, 200),
+    score: stats.score + completionBonus + (isHonest ? 140 : 60),
+    honestChoices: stats.honestChoices + (isHonest ? 1 : 0),
+    corruptChoices: stats.corruptChoices + (isHonest ? 0 : 1),
+    hp: Math.min(stats.maxHp, stats.hp + (isHonest ? 1 : 0)),
+    protestCostModifier: nextCostMod,
+    enemySpeedModifier: nextEnemySpeedMod,
+    startingAlliesNextEra: nextAllies,
+    scandalEnforcersNextEra: nextScandal,
+    activeConsequenceLabel,
+    decisionHistory: [...stats.decisionHistory, record],
+  };
+}
+
+export function getNextEraIndex(currentIndex: number): number | null {
+  if (currentIndex + 1 < ERAS.length) {
+    return currentIndex + 1;
+  }
+  return null;
+}
+
+export function computePoliticalVerdict(stats: RunStats): PoliticalVerdict {
+  if (stats.integridad >= 72 && stats.honestChoices >= stats.corruptChoices) {
+    return {
+      rankTitle: 'Defensor Incorruptible de la Memoria',
+      headline: 'Sostuviste la dignidad del pueblo ecuatoriano desde 1830 hasta hoy.',
+      summary:
+        'Elegiste la transparencia, los derechos laborales, la libertad de expresión y la justicia frente a la impunidad, aun cuando el poder redobló la presión.',
+      reflection:
+        'La historia del Ecuador demuestra que ninguna conquista social llegó sola: la educación laica de Eloy Alfaro, la memoria obrera del 15 de noviembre de 1922, la búsqueda de verdad de Pedro Restrepo, Yadira Aguagallo, Elizabeth Otavalo y las familias de Las Malvinas existen porque ciudadanos comunes decidieron no guardar silencio. Conocer nuestro pasado es la mejor herramienta para no repetir sus abusos.',
+      badgeColor: '#16A34A',
+    };
+  }
+  if (stats.integridad <= 34 || stats.corruptChoices >= 6) {
+    return {
+      rankTitle: 'Cómplice del Pacto de Impunidad',
+      headline: 'Llenaste los bolsillos a cambio de callar la historia y perder la confianza popular.',
+      summary:
+        'Aceptaste sobornos, salvatajes bancarios y silencios oficiales en momentos decisivos. El dinero creció rápido, pero los escándalos y el descontento ciudadano nunca desaparecieron.',
+      reflection:
+        'Cuando la corrupción y el encubrimiento se normalizan, el precio siempre lo pagan las familias trabajadoras, los migrantes del feriado bancario y las víctimas sin justicia. Esta historia nos invita a reflexionar: la indiferencia también es una decisión política, y construir un Ecuador más justo empieza por elegir con conciencia todos los días.',
+      badgeColor: '#D62828',
+    };
+  }
+  return {
+    rankTitle: 'Cronista Crítico del Ecuador',
+    headline: 'Recorriste casi dos siglos de luces, crisis y resistencias ciudadanas.',
+    summary:
+      'Alternaste entre la convicción cívica y concesiones pragmáticas frente a las presiones del poder, descubriendo cuán difícil —y necesario— es sostener la ética pública.',
+    reflection:
+      'Desde la Constitución de Riobamba en 1830 hasta los desafíos actuales de seguridad, energía y derechos humanos, el Ecuador se ha forjado entre tensiones profundas. Aprender de cada episodio con mirada crítica nos permite exigir instituciones transparentes, proteger a la prensa y defender la vida por encima de cualquier cálculo político.',
+    badgeColor: '#1D4ED8',
+  };
+}
+
+export function createDefaultSave(): SaveProgress {
+  return {
+    highestEraIndex: 0,
+    completedEras: [],
+    bestScore: 0,
+    walletPlatica: 140,
+    selectedSkinId: 'chulla_quiteno',
+    unlockedSkins: [...FREE_SKIN_IDS],
+    unlockedUpgrades: [],
+    difficulty: 'normal',
+    muted: false,
+  };
+}
+
+export function loadSaveProgress(): SaveProgress {
+  const fallback = createDefaultSave();
+  try {
+    const raw = window.localStorage.getItem(SAVE_STORAGE_KEY);
+    if (!raw) return fallback;
+    const parsed = JSON.parse(raw) as Partial<SaveProgress>;
+    const unlockedSkins = Array.from(
+      new Set([
+        ...FREE_SKIN_IDS,
+        ...(Array.isArray(parsed.unlockedSkins) ? parsed.unlockedSkins : []),
+      ]),
+    );
+    const unlockedUpgrades = Array.isArray(parsed.unlockedUpgrades)
+      ? (parsed.unlockedUpgrades as ShopUpgradeId[])
+      : [];
+    const difficulty: DifficultyId =
+      parsed.difficulty === 'facil' ||
+      parsed.difficulty === 'normal' ||
+      parsed.difficulty === 'dificil'
+        ? parsed.difficulty
+        : 'normal';
+
+    return {
+      highestEraIndex: clamp(Number(parsed.highestEraIndex) || 0, 0, ERAS.length - 1),
+      completedEras: Array.isArray(parsed.completedEras)
+        ? parsed.completedEras.filter((n) => typeof n === 'number')
+        : [],
+      bestScore: Math.max(0, Number(parsed.bestScore) || 0),
+      walletPlatica: Math.max(0, Number(parsed.walletPlatica) ?? fallback.walletPlatica),
+      selectedSkinId:
+        typeof parsed.selectedSkinId === 'string' && unlockedSkins.includes(parsed.selectedSkinId)
+          ? parsed.selectedSkinId
+          : 'chulla_quiteno',
+      unlockedSkins,
+      unlockedUpgrades,
+      difficulty,
+      muted: Boolean(parsed.muted),
+    };
+  } catch {
+    return fallback;
+  }
+}
+
+export function persistSaveProgress(progress: SaveProgress): void {
+  try {
+    window.localStorage.setItem(SAVE_STORAGE_KEY, JSON.stringify(progress));
+  } catch {
+    // Ignore storage quota / iframe privacy restrictions
+  }
+}

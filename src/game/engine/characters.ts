@@ -1,0 +1,739 @@
+import * as THREE from 'three';
+import type { CharacterLook } from '../types';
+
+export interface AnimatedCharacterRig {
+  root: THREE.Group;
+  bodyPivot: THREE.Group;
+  headGroup: THREE.Group;
+  leftArm: THREE.Group;
+  rightArm: THREE.Group;
+  leftLeg: THREE.Group;
+  rightLeg: THREE.Group;
+  shadowMesh: THREE.Mesh;
+  hitFlashTimer: number;
+  baseMaterials: THREE.MeshStandardMaterial[];
+  scaleX: number;
+  scaleY: number;
+  scaleZ: number;
+}
+
+// Shared high-resolution sculpted geometries across ALL characters (smooth shading, zero cartoon outlines)
+const GEO = {
+  // Anatomical legs & leather shoes
+  thigh: new THREE.CylinderGeometry(0.112, 0.092, 0.37, 14),
+  knee: new THREE.SphereGeometry(0.088, 10, 8),
+  shin: new THREE.CylinderGeometry(0.088, 0.068, 0.35, 14),
+  boot: new THREE.BoxGeometry(0.158, 0.11, 0.265),
+  bootToe: new THREE.SphereGeometry(0.078, 10, 8),
+  // Pelvis & torso variants
+  pelvis: new THREE.CylinderGeometry(0.238, 0.222, 0.17, 16),
+  belt: new THREE.CylinderGeometry(0.248, 0.248, 0.064, 16),
+  buckle: new THREE.BoxGeometry(0.09, 0.068, 0.042),
+  torso: new THREE.CylinderGeometry(0.285, 0.23, 0.56, 16),
+  collar: new THREE.CylinderGeometry(0.155, 0.195, 0.09, 14),
+  poncho: new THREE.ConeGeometry(0.45, 0.72, 18, 1, false),
+  pollera: new THREE.CylinderGeometry(0.22, 0.43, 0.54, 18),
+  polleraTrim: new THREE.TorusGeometry(0.425, 0.022, 8, 20),
+  shirtV: new THREE.BoxGeometry(0.16, 0.28, 0.05),
+  tie: new THREE.BoxGeometry(0.046, 0.26, 0.052),
+  lapel: new THREE.BoxGeometry(0.08, 0.28, 0.05),
+  scarf: new THREE.TorusGeometry(0.155, 0.042, 10, 18),
+  scarfTail: new THREE.BoxGeometry(0.095, 0.24, 0.032),
+  shoulder: new THREE.SphereGeometry(0.102, 12, 10),
+  // Arms & hands
+  upperArm: new THREE.CylinderGeometry(0.082, 0.072, 0.28, 12),
+  elbow: new THREE.SphereGeometry(0.068, 8, 8),
+  foreArm: new THREE.CylinderGeometry(0.068, 0.056, 0.25, 12),
+  cuff: new THREE.CylinderGeometry(0.062, 0.06, 0.042, 10),
+  hand: new THREE.SphereGeometry(0.062, 10, 8),
+  // Realistic Sculpted Head & Face
+  neck: new THREE.CylinderGeometry(0.082, 0.096, 0.12, 12),
+  head: new THREE.SphereGeometry(0.225, 18, 16),
+  jaw: new THREE.SphereGeometry(0.172, 14, 10),
+  nose: new THREE.ConeGeometry(0.032, 0.078, 8),
+  ear: new THREE.SphereGeometry(0.042, 8, 8),
+  eyeWhite: new THREE.SphereGeometry(0.031, 10, 8),
+  iris: new THREE.SphereGeometry(0.021, 8, 8),
+  pupil: new THREE.SphereGeometry(0.013, 8, 6),
+  brow: new THREE.BoxGeometry(0.072, 0.017, 0.02),
+  mouth: new THREE.BoxGeometry(0.078, 0.016, 0.018),
+  hairCap: new THREE.SphereGeometry(0.236, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.58),
+  braid: new THREE.CylinderGeometry(0.04, 0.024, 0.36, 8),
+  longHair: new THREE.CylinderGeometry(0.215, 0.255, 0.34, 14, 1, false, Math.PI * 0.35, Math.PI * 1.3),
+  curlyHair: new THREE.DodecahedronGeometry(0.245, 2),
+  // Sash & Shadow
+  sashStripe: new THREE.BoxGeometry(0.072, 0.68, 0.032),
+  shadow: new THREE.PlaneGeometry(1.25, 1.25),
+};
+
+const SHARED_BOOT_MAT = new THREE.MeshStandardMaterial({
+  color: 0x201a16,
+  roughness: 0.38,
+  metalness: 0.22,
+});
+const SHARED_EYE_WHITE = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.18 });
+const SHARED_IRIS = new THREE.MeshStandardMaterial({ color: 0x3b281c, roughness: 0.15 });
+const SHARED_PUPIL = new THREE.MeshStandardMaterial({ color: 0x090b10, roughness: 0.1 });
+const SHARED_MOUTH = new THREE.MeshStandardMaterial({ color: 0x8d4a3e, roughness: 0.55 });
+const SHARED_GOLD_MAT = new THREE.MeshStandardMaterial({
+  color: 0xe6b82e,
+  roughness: 0.24,
+  metalness: 0.82,
+});
+const SHARED_DARK_METAL = new THREE.MeshStandardMaterial({
+  color: 0x243044,
+  roughness: 0.3,
+  metalness: 0.68,
+});
+
+export function buildAnimatedCharacter(
+  look: CharacterLook,
+  role: 'hero' | 'leader' | 'informant' | 'enemy' | 'ally',
+  shadowTex: THREE.CanvasTexture,
+  scale = 1.0,
+): AnimatedCharacterRig {
+  const root = new THREE.Group();
+  root.scale.setScalar(scale);
+
+  // Soft Ground Contact Shadow
+  const shadowMesh = new THREE.Mesh(
+    GEO.shadow,
+    new THREE.MeshBasicMaterial({
+      map: shadowTex,
+      transparent: true,
+      depthWrite: false,
+      opacity: 0.72,
+    }),
+  );
+  shadowMesh.rotation.x = -Math.PI / 2;
+  shadowMesh.position.y = 0.018;
+  root.add(shadowMesh);
+
+  // Realistic PBR material response (distinct roughness across skin, wool/cotton, leather, metal)
+  const skinMat = new THREE.MeshStandardMaterial({
+    color: look.skinColor,
+    roughness: 0.52,
+    metalness: 0.02,
+  });
+  const coatMat = new THREE.MeshStandardMaterial({
+    color: look.coatColor,
+    roughness: 0.74,
+    metalness: 0.04,
+  });
+  const pantsMat = new THREE.MeshStandardMaterial({
+    color: look.pantsColor,
+    roughness: 0.8,
+    metalness: 0.03,
+  });
+  const shirtMat = new THREE.MeshStandardMaterial({
+    color: look.shirtColor ?? 0xf7f3e8,
+    roughness: 0.64,
+    metalness: 0.02,
+  });
+  const accentMat = new THREE.MeshStandardMaterial({
+    color: look.accentColor,
+    roughness: 0.36,
+    metalness: 0.34,
+  });
+  const hatMat = new THREE.MeshStandardMaterial({
+    color: look.hatColor,
+    roughness: 0.68,
+    metalness: 0.06,
+  });
+  const hairMat = new THREE.MeshStandardMaterial({
+    color: look.hairColor ?? look.mustacheColor ?? 0x1d1612,
+    roughness: 0.72,
+    metalness: 0.06,
+  });
+
+  const baseMaterials = [skinMat, coatMat, pantsMat, shirtMat, accentMat, hatMat];
+
+  const bodyPivot = new THREE.Group();
+  root.add(bodyPivot);
+
+  const outfit = look.outfitStyle ?? 'jacket';
+
+  // --- Articulated Realistic Legs ---
+  const buildLeg = (xOffset: number): THREE.Group => {
+    const hip = new THREE.Group();
+    hip.position.set(xOffset, 0.76, 0);
+
+    const thigh = new THREE.Mesh(GEO.thigh, pantsMat);
+    thigh.position.y = -0.18;
+    thigh.castShadow = true;
+    hip.add(thigh);
+
+    const knee = new THREE.Mesh(GEO.knee, pantsMat);
+    knee.position.y = -0.35;
+    hip.add(knee);
+
+    const shin = new THREE.Mesh(GEO.shin, outfit === 'pollera' ? skinMat : pantsMat);
+    shin.position.y = -0.5;
+    shin.castShadow = true;
+    hip.add(shin);
+
+    const boot = new THREE.Mesh(GEO.boot, SHARED_BOOT_MAT);
+    boot.position.set(0, -0.7, 0.042);
+    boot.castShadow = true;
+    hip.add(boot);
+
+    const toe = new THREE.Mesh(GEO.bootToe, SHARED_BOOT_MAT);
+    toe.position.set(0, -0.71, 0.158);
+    toe.scale.set(0.95, 0.65, 1.0);
+    hip.add(toe);
+
+    return hip;
+  };
+
+  const leftLeg = buildLeg(-0.132);
+  const rightLeg = buildLeg(0.132);
+  bodyPivot.add(leftLeg, rightLeg);
+
+  // --- Pelvis / Pollera Skirt ---
+  if (outfit === 'pollera') {
+    const skirt = new THREE.Mesh(GEO.pollera, pantsMat);
+    skirt.position.y = 0.68;
+    skirt.castShadow = true;
+    bodyPivot.add(skirt);
+
+    const trim = new THREE.Mesh(GEO.polleraTrim, accentMat);
+    trim.position.y = 0.44;
+    trim.rotation.x = Math.PI / 2;
+    bodyPivot.add(trim);
+  } else {
+    const pelvis = new THREE.Mesh(GEO.pelvis, pantsMat);
+    pelvis.position.y = 0.81;
+    pelvis.scale.set(1.05, 1, 0.8);
+    pelvis.castShadow = true;
+    bodyPivot.add(pelvis);
+
+    const belt = new THREE.Mesh(GEO.belt, SHARED_BOOT_MAT);
+    belt.position.y = 0.89;
+    belt.scale.set(1.05, 1, 0.82);
+    bodyPivot.add(belt);
+
+    const buckle = new THREE.Mesh(GEO.buckle, SHARED_GOLD_MAT);
+    buckle.position.set(0, 0.89, 0.21);
+    bodyPivot.add(buckle);
+  }
+
+  // --- Torso / Poncho / Guayabera / Tunic ---
+  const torso = new THREE.Mesh(GEO.torso, outfit === 'pollera' ? shirtMat : coatMat);
+  torso.position.y = 1.18;
+  torso.scale.set(1.1, 1, 0.76);
+  torso.castShadow = true;
+  bodyPivot.add(torso);
+
+  const collar = new THREE.Mesh(GEO.collar, outfit === 'pollera' ? shirtMat : coatMat);
+  collar.position.set(0, 1.46, 0);
+  collar.scale.set(1.02, 1, 0.88);
+  bodyPivot.add(collar);
+
+  if (outfit === 'poncho') {
+    const ponchoMesh = new THREE.Mesh(GEO.poncho, coatMat);
+    ponchoMesh.position.y = 1.16;
+    ponchoMesh.scale.set(1.06, 1, 0.86);
+    ponchoMesh.castShadow = true;
+    bodyPivot.add(ponchoMesh);
+
+    const trimRing = new THREE.Mesh(
+      new THREE.TorusGeometry(0.41, 0.025, 8, 18),
+      accentMat,
+    );
+    trimRing.position.y = 0.86;
+    trimRing.rotation.x = Math.PI / 2;
+    trimRing.scale.set(1.04, 0.85, 1);
+    bodyPivot.add(trimRing);
+  } else if (outfit === 'guayabera' || outfit === 'tunic') {
+    const stripL = new THREE.Mesh(new THREE.BoxGeometry(0.052, 0.46, 0.036), accentMat);
+    stripL.position.set(-0.115, 1.17, 0.205);
+    const stripR = new THREE.Mesh(new THREE.BoxGeometry(0.052, 0.46, 0.036), accentMat);
+    stripR.position.set(0.115, 1.17, 0.205);
+    bodyPivot.add(stripL, stripR);
+  } else if (outfit === 'jacket') {
+    const shirtV = new THREE.Mesh(GEO.shirtV, shirtMat);
+    shirtV.position.set(0, 1.31, 0.2);
+    bodyPivot.add(shirtV);
+
+    const tie = new THREE.Mesh(GEO.tie, accentMat);
+    tie.position.set(0, 1.24, 0.222);
+    bodyPivot.add(tie);
+
+    const lapelL = new THREE.Mesh(GEO.lapel, coatMat);
+    lapelL.position.set(-0.105, 1.31, 0.206);
+    lapelL.rotation.z = -0.22;
+    const lapelR = new THREE.Mesh(GEO.lapel, coatMat);
+    lapelR.position.set(0.105, 1.31, 0.206);
+    lapelR.rotation.z = 0.22;
+    bodyPivot.add(lapelL, lapelR);
+  }
+
+  // Optional Scarf
+  if (look.hasScarf) {
+    const scarfMat = new THREE.MeshStandardMaterial({
+      color: look.scarfColor ?? look.accentColor,
+      roughness: 0.68,
+    });
+    const scarf = new THREE.Mesh(GEO.scarf, scarfMat);
+    scarf.position.set(0, 1.44, 0.02);
+    scarf.rotation.x = Math.PI / 2;
+    bodyPivot.add(scarf);
+
+    const tail = new THREE.Mesh(GEO.scarfTail, scarfMat);
+    tail.position.set(0.11, 1.32, 0.185);
+    tail.rotation.z = -0.14;
+    bodyPivot.add(tail);
+  }
+
+  // Optional Presidential Tricolor Sash
+  if (look.hasSash) {
+    const sashGroup = new THREE.Group();
+    sashGroup.position.set(0, 1.18, 0.236);
+    sashGroup.rotation.z = 0.56;
+    const sashColors = [0xf4c430, 0x1d4ed8, 0xd62828];
+    sashColors.forEach((hex, idx) => {
+      const strip = new THREE.Mesh(
+        GEO.sashStripe,
+        new THREE.MeshStandardMaterial({ color: hex, roughness: 0.35, metalness: 0.15 }),
+      );
+      strip.position.x = (idx - 1) * 0.046;
+      sashGroup.add(strip);
+    });
+    bodyPivot.add(sashGroup);
+  }
+
+  // --- Articulated Arms + Cuffs + Props ---
+  const buildArm = (xOffset: number, withProp: boolean): THREE.Group => {
+    const shoulderPivot = new THREE.Group();
+    shoulderPivot.position.set(xOffset, 1.38, 0);
+
+    const sleeveMat = outfit === 'pollera' ? shirtMat : coatMat;
+    const shoulder = new THREE.Mesh(GEO.shoulder, sleeveMat);
+    shoulderPivot.add(shoulder);
+
+    const upper = new THREE.Mesh(GEO.upperArm, sleeveMat);
+    upper.position.y = -0.15;
+    upper.castShadow = true;
+    shoulderPivot.add(upper);
+
+    const elbow = new THREE.Mesh(GEO.elbow, sleeveMat);
+    elbow.position.y = -0.28;
+    shoulderPivot.add(elbow);
+
+    const fore = new THREE.Mesh(GEO.foreArm, outfit === 'tunic' ? skinMat : sleeveMat);
+    fore.position.set(0, -0.37, 0.03);
+    fore.rotation.x = -0.16;
+    fore.castShadow = true;
+    shoulderPivot.add(fore);
+
+    if (outfit === 'jacket') {
+      const cuff = new THREE.Mesh(GEO.cuff, shirtMat);
+      cuff.position.set(0, -0.47, 0.055);
+      shoulderPivot.add(cuff);
+    }
+
+    const hand = new THREE.Mesh(GEO.hand, skinMat);
+    hand.position.set(0, -0.51, 0.068);
+    shoulderPivot.add(hand);
+
+    if (withProp && look.propType && look.propType !== 'none') {
+      if (look.propType === 'briefcase') {
+        const bag = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.28, 0.38), SHARED_BOOT_MAT);
+        bag.position.set(0, -0.63, 0.08);
+        const clasp = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.05, 0.08), SHARED_GOLD_MAT);
+        clasp.position.set(0, -0.52, 0.08);
+        shoulderPivot.add(bag, clasp);
+      } else if (look.propType === 'megaphone') {
+        const cone = new THREE.Mesh(new THREE.ConeGeometry(0.15, 0.32, 12), accentMat);
+        cone.rotation.x = -Math.PI / 2;
+        cone.position.set(0, -0.47, 0.25);
+        shoulderPivot.add(cone);
+      } else if (look.propType === 'scroll') {
+        const scroll = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.042, 0.34, 10), shirtMat);
+        scroll.rotation.x = Math.PI / 2;
+        scroll.position.set(0, -0.49, 0.16);
+        shoulderPivot.add(scroll);
+      } else if (look.propType === 'camera') {
+        const cam = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.16, 0.16), SHARED_DARK_METAL);
+        cam.position.set(0, -0.46, 0.2);
+        const lens = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.065, 0.12, 12), SHARED_GOLD_MAT);
+        lens.rotation.x = Math.PI / 2;
+        lens.position.set(0, -0.46, 0.3);
+        shoulderPivot.add(cam, lens);
+      } else if (look.propType === 'guitar') {
+        const body = new THREE.Mesh(
+          new THREE.BoxGeometry(0.24, 0.36, 0.07),
+          new THREE.MeshStandardMaterial({ color: 0x991b1b, roughness: 0.3, metalness: 0.15 }),
+        );
+        body.position.set(-0.08, -0.42, 0.2);
+        body.rotation.z = -0.35;
+        const neckG = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.42, 0.045), SHARED_BOOT_MAT);
+        neckG.position.set(0.05, -0.18, 0.2);
+        neckG.rotation.z = -0.35;
+        shoulderPivot.add(body, neckG);
+      } else if (look.propType === 'lantern') {
+        const glow = new THREE.Mesh(
+          new THREE.OctahedronGeometry(0.11, 1),
+          new THREE.MeshStandardMaterial({
+            color: 0xfef08a,
+            emissive: 0xfacc15,
+            emissiveIntensity: 1.0,
+          }),
+        );
+        glow.position.set(0, -0.58, 0.14);
+        shoulderPivot.add(glow);
+      } else if (look.propType === 'flag_sign') {
+        const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.024, 0.95, 8), SHARED_BOOT_MAT);
+        pole.position.set(0, -0.15, 0.16);
+        const sign = new THREE.Mesh(
+          new THREE.BoxGeometry(0.55, 0.32, 0.036),
+          new THREE.MeshStandardMaterial({ color: 0xf8f4e8, roughness: 0.65 }),
+        );
+        sign.position.set(0, 0.35, 0.16);
+        const stripe = new THREE.Mesh(
+          new THREE.BoxGeometry(0.52, 0.085, 0.044),
+          new THREE.MeshStandardMaterial({ color: 0xf4c430, roughness: 0.5 }),
+        );
+        stripe.position.set(0, 0.44, 0.16);
+        shoulderPivot.add(pole, sign, stripe);
+      } else if (look.propType === 'shield') {
+        const shield = new THREE.Mesh(
+          new THREE.BoxGeometry(0.42, 0.68, 0.06),
+          new THREE.MeshStandardMaterial({
+            color: 0x334155,
+            roughness: 0.24,
+            metalness: 0.55,
+          }),
+        );
+        shield.position.set(0.06, -0.44, 0.24);
+        shoulderPivot.add(shield);
+      } else if (look.propType === 'barrel') {
+        const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.28, 12), SHARED_DARK_METAL);
+        bar.position.set(0, -0.58, 0.12);
+        shoulderPivot.add(bar);
+      }
+    }
+
+    return shoulderPivot;
+  };
+
+  const leftArm = buildArm(-0.36, false);
+  const rightArm = buildArm(0.36, true);
+  bodyPivot.add(leftArm, rightArm);
+
+  // --- Sculpted Realistic Head & Face (zero cartoon ink outlines) ---
+  const headGroup = new THREE.Group();
+  headGroup.position.set(0, 1.52, 0);
+  bodyPivot.add(headGroup);
+
+  const neck = new THREE.Mesh(GEO.neck, skinMat);
+  neck.position.y = -0.02;
+  headGroup.add(neck);
+
+  const head = new THREE.Mesh(GEO.head, skinMat);
+  head.position.y = 0.2;
+  head.scale.set(0.92, 1.06, 0.94);
+  head.castShadow = true;
+  headGroup.add(head);
+
+  const jaw = new THREE.Mesh(GEO.jaw, skinMat);
+  jaw.position.set(0, 0.085, 0.028);
+  jaw.scale.set(0.86, 0.72, 0.85);
+  headGroup.add(jaw);
+
+  const nose = new THREE.Mesh(GEO.nose, skinMat);
+  nose.position.set(0, 0.19, 0.212);
+  nose.rotation.x = Math.PI * 0.46;
+  headGroup.add(nose);
+
+  const earL = new THREE.Mesh(GEO.ear, skinMat);
+  earL.position.set(-0.205, 0.2, -0.01);
+  const earR = new THREE.Mesh(GEO.ear, skinMat);
+  earR.position.set(0.205, 0.2, -0.01);
+  headGroup.add(earL, earR);
+
+  // Natural layered eyes (sclera + iris + pupil + brow)
+  const browTilt = role === 'enemy' ? 0.22 : -0.04;
+  [-0.074, 0.074].forEach((ex, i) => {
+    const sclera = new THREE.Mesh(GEO.eyeWhite, SHARED_EYE_WHITE);
+    sclera.position.set(ex, 0.228, 0.19);
+    const iris = new THREE.Mesh(GEO.iris, SHARED_IRIS);
+    iris.position.set(ex, 0.228, 0.208);
+    const pupil = new THREE.Mesh(GEO.pupil, SHARED_PUPIL);
+    pupil.position.set(ex, 0.228, 0.216);
+    const brow = new THREE.Mesh(GEO.brow, hairMat);
+    brow.position.set(ex, 0.278, 0.196);
+    brow.rotation.z = i === 0 ? -browTilt : browTilt;
+    headGroup.add(sclera, iris, pupil, brow);
+  });
+
+  const mouth = new THREE.Mesh(GEO.mouth, SHARED_MOUTH);
+  mouth.position.set(0, 0.118, 0.196);
+  headGroup.add(mouth);
+
+  // Hair Styles
+  const hairStyle = look.hairStyle ?? 'short';
+  if (look.hatStyle !== 'hood') {
+    if (hairStyle === 'curly') {
+      const curly = new THREE.Mesh(GEO.curlyHair, hairMat);
+      curly.position.set(0, 0.27, -0.03);
+      curly.scale.set(1.0, 0.9, 1.0);
+      headGroup.add(curly);
+    } else {
+      const cap = new THREE.Mesh(GEO.hairCap, hairMat);
+      cap.position.set(0, 0.23, -0.015);
+      cap.scale.set(0.96, 1.02, 0.98);
+      headGroup.add(cap);
+    }
+    if (hairStyle === 'braids') {
+      const bL = new THREE.Mesh(GEO.braid, hairMat);
+      bL.position.set(-0.175, 0.05, -0.1);
+      bL.rotation.z = 0.14;
+      const bR = new THREE.Mesh(GEO.braid, hairMat);
+      bR.position.set(0.175, 0.05, -0.1);
+      bR.rotation.z = -0.14;
+      headGroup.add(bL, bR);
+    } else if (hairStyle === 'long') {
+      const longH = new THREE.Mesh(GEO.longHair, hairMat);
+      longH.position.set(0, 0.12, -0.04);
+      headGroup.add(longH);
+    }
+  }
+
+  // Mustache
+  if (look.hasMustache) {
+    const mMat = new THREE.MeshStandardMaterial({
+      color: look.mustacheColor ?? 0x261d17,
+      roughness: 0.78,
+    });
+    const mL = new THREE.Mesh(new THREE.BoxGeometry(0.088, 0.034, 0.04), mMat);
+    mL.position.set(-0.046, 0.146, 0.21);
+    mL.rotation.z = 0.12;
+    const mR = new THREE.Mesh(new THREE.BoxGeometry(0.088, 0.034, 0.04), mMat);
+    mR.position.set(0.046, 0.146, 0.21);
+    mR.rotation.z = -0.12;
+    headGroup.add(mL, mR);
+  }
+
+  // Glasses (refined rimmed frames)
+  if (look.hasGlasses) {
+    const gMat = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.2, metalness: 0.78 });
+    const gL = new THREE.Mesh(new THREE.TorusGeometry(0.042, 0.008, 6, 12), gMat);
+    gL.position.set(-0.074, 0.228, 0.224);
+    const gR = new THREE.Mesh(new THREE.TorusGeometry(0.042, 0.008, 6, 12), gMat);
+    gR.position.set(0.074, 0.228, 0.224);
+    const bridge = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.01, 0.01), gMat);
+    bridge.position.set(0, 0.23, 0.224);
+    headGroup.add(gL, gR, bridge);
+  }
+
+  // --- Distinct Ecuadorian & Historical Hats ---
+  if (look.hatStyle === 'panama') {
+    const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.42, 0.028, 18), hatMat);
+    brim.position.y = 0.365;
+    const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.205, 0.235, 0.17, 16), hatMat);
+    crown.position.y = 0.455;
+    const band = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.042, 16), accentMat);
+    band.position.y = 0.395;
+    headGroup.add(brim, crown, band);
+  } else if (look.hatStyle === 'andino') {
+    const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.34, 0.036, 16), hatMat);
+    brim.position.y = 0.365;
+    const crown = new THREE.Mesh(new THREE.SphereGeometry(0.225, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.55), hatMat);
+    crown.position.y = 0.375;
+    const band = new THREE.Mesh(new THREE.CylinderGeometry(0.23, 0.23, 0.038, 16), accentMat);
+    band.position.y = 0.395;
+    headGroup.add(brim, crown, band);
+  } else if (look.hatStyle === 'cap') {
+    const dome = new THREE.Mesh(new THREE.SphereGeometry(0.235, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.5), hatMat);
+    dome.position.y = 0.305;
+    const visor = new THREE.Mesh(new THREE.BoxGeometry(0.31, 0.028, 0.23), hatMat);
+    visor.position.set(0, 0.325, 0.195);
+    headGroup.add(dome, visor);
+  } else if (look.hatStyle === 'feather_band') {
+    const band = new THREE.Mesh(new THREE.CylinderGeometry(0.232, 0.232, 0.062, 16), hatMat);
+    band.position.y = 0.335;
+    headGroup.add(band);
+    [-0.1, 0, 0.1].forEach((fx, idx) => {
+      const feather = new THREE.Mesh(
+        new THREE.ConeGeometry(0.036, 0.24, 6),
+        new THREE.MeshStandardMaterial({
+          color: idx === 1 ? 0xfacc15 : 0xdc2626,
+          roughness: 0.5,
+        }),
+      );
+      feather.position.set(fx, 0.455, -0.05);
+      feather.rotation.z = -fx * 1.4;
+      headGroup.add(feather);
+    });
+  } else if (look.hatStyle === 'hood') {
+    const hood = new THREE.Mesh(new THREE.SphereGeometry(0.255, 14, 12), hatMat);
+    hood.position.set(0, 0.215, -0.01);
+    headGroup.add(hood);
+  } else if (look.hatStyle === 'bicorne') {
+    const hat = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.23, 0.21), hatMat);
+    hat.position.y = 0.445;
+    const trim = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.048, 0.23), SHARED_GOLD_MAT);
+    trim.position.y = 0.355;
+    headGroup.add(hat, trim);
+  } else if (look.hatStyle === 'sombrero_alfaro') {
+    const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.44, 0.44, 0.032, 18), hatMat);
+    brim.position.y = 0.365;
+    const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.205, 0.245, 0.21, 16), hatMat);
+    crown.position.y = 0.485;
+    const band = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.25, 0.048, 16), accentMat);
+    band.position.y = 0.405;
+    headGroup.add(brim, crown, band);
+  } else if (look.hatStyle === 'military_cap' || look.hatStyle === 'police_cap') {
+    const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.225, 0.135, 16), hatMat);
+    crown.position.y = 0.415;
+    const visor = new THREE.Mesh(new THREE.BoxGeometry(0.31, 0.03, 0.21), SHARED_BOOT_MAT);
+    visor.position.set(0, 0.355, 0.185);
+    const badge = new THREE.Mesh(new THREE.OctahedronGeometry(0.042, 0), SHARED_GOLD_MAT);
+    badge.position.set(0, 0.425, 0.245);
+    headGroup.add(crown, visor, badge);
+  } else if (look.hatStyle === 'beanie') {
+    const dome = new THREE.Mesh(new THREE.SphereGeometry(0.242, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.58), hatMat);
+    dome.position.y = 0.285;
+    headGroup.add(dome);
+  }
+
+  return {
+    root,
+    bodyPivot,
+    headGroup,
+    leftArm,
+    rightArm,
+    leftLeg,
+    rightLeg,
+    shadowMesh,
+    hitFlashTimer: 0,
+    baseMaterials,
+    scaleX: 1,
+    scaleY: 1,
+    scaleZ: 1,
+  };
+}
+
+export function triggerCharacterHitFlash(rig: AnimatedCharacterRig, duration = 0.1): void {
+  rig.hitFlashTimer = duration;
+  rig.scaleX = 1.16;
+  rig.scaleY = 0.87;
+  rig.scaleZ = 1.16;
+}
+
+export function animateCharacterRig(
+  rig: AnimatedCharacterRig,
+  dt: number,
+  elapsed: number,
+  speed: number,
+  walkPhase: number,
+  options?: {
+    inAir?: boolean;
+    dashing?: boolean;
+    talking?: boolean;
+    charging?: boolean;
+    stunned?: boolean;
+    cheering?: boolean;
+    baseScale?: number;
+  },
+): void {
+  const baseScale = options?.baseScale ?? 1.0;
+
+  if (rig.hitFlashTimer > 0) {
+    rig.hitFlashTimer = Math.max(0, rig.hitFlashTimer - dt);
+    const flashOn = rig.hitFlashTimer > 0;
+    for (const m of rig.baseMaterials) {
+      m.emissive.setHex(flashOn ? 0xffffff : 0x000000);
+      m.emissiveIntensity = flashOn ? 0.65 : 0;
+    }
+  }
+
+  const recover = 1 - Math.exp(-14 * dt);
+  rig.scaleX += (1 - rig.scaleX) * recover;
+  rig.scaleY += (1 - rig.scaleY) * recover;
+  rig.scaleZ += (1 - rig.scaleZ) * recover;
+  rig.root.scale.set(baseScale * rig.scaleX, baseScale * rig.scaleY, baseScale * rig.scaleZ);
+
+  const moving = speed > 0.35;
+  const amp = Math.min(1, speed / 7.5);
+
+  if (options?.stunned) {
+    rig.bodyPivot.position.y = Math.abs(Math.sin(elapsed * 16)) * 0.08;
+    rig.bodyPivot.rotation.z = Math.sin(elapsed * 22) * 0.16;
+    rig.headGroup.rotation.y = Math.sin(elapsed * 18) * 0.38;
+    rig.leftArm.rotation.x = -2.0;
+    rig.rightArm.rotation.x = -2.0;
+    rig.leftLeg.rotation.x = 0.14;
+    rig.rightLeg.rotation.x = -0.14;
+    return;
+  }
+
+  if (options?.cheering) {
+    rig.bodyPivot.position.y = Math.abs(Math.sin(elapsed * 8)) * 0.1;
+    rig.bodyPivot.rotation.set(0, 0, Math.sin(elapsed * 6) * 0.05);
+    rig.leftArm.rotation.x = -2.25 + Math.sin(elapsed * 11) * 0.22;
+    rig.rightArm.rotation.x = -2.35 + Math.cos(elapsed * 11) * 0.22;
+    rig.leftLeg.rotation.x = Math.sin(walkPhase) * 0.45 * amp;
+    rig.rightLeg.rotation.x = -Math.sin(walkPhase) * 0.45 * amp;
+    rig.headGroup.rotation.set(0, Math.sin(elapsed * 4) * 0.14, 0);
+    return;
+  }
+
+  if (options?.inAir) {
+    rig.bodyPivot.position.y = 0;
+    rig.bodyPivot.rotation.set(0.12, 0, 0);
+    rig.leftArm.rotation.x = -1.05;
+    rig.rightArm.rotation.x = -1.05;
+    rig.leftLeg.rotation.x = 0.4;
+    rig.rightLeg.rotation.x = -0.34;
+    return;
+  }
+
+  if (options?.dashing) {
+    rig.bodyPivot.position.y = -0.05;
+    rig.bodyPivot.rotation.set(0.32, 0, 0);
+    rig.leftArm.rotation.x = 1.0;
+    rig.rightArm.rotation.x = 1.0;
+    rig.leftLeg.rotation.x = -0.48;
+    rig.rightLeg.rotation.x = 0.48;
+    return;
+  }
+
+  if (options?.charging) {
+    rig.bodyPivot.position.y = -0.04;
+    rig.bodyPivot.rotation.set(0.22, 0, Math.sin(elapsed * 30) * 0.07);
+    rig.leftArm.rotation.x = -0.85;
+    rig.rightArm.rotation.x = -0.85;
+    return;
+  }
+
+  if (moving) {
+    const stride = Math.sin(walkPhase);
+    rig.bodyPivot.position.y = Math.abs(Math.cos(walkPhase)) * 0.085 * amp;
+    rig.bodyPivot.rotation.set(0.07 * amp, 0, stride * 0.04 * amp);
+    rig.leftLeg.rotation.x = stride * 0.7 * amp;
+    rig.rightLeg.rotation.x = -stride * 0.7 * amp;
+    rig.leftArm.rotation.x = -stride * 0.62 * amp;
+    rig.rightArm.rotation.x = stride * 0.62 * amp;
+    rig.headGroup.rotation.y = Math.sin(walkPhase * 0.5) * 0.05;
+    rig.headGroup.rotation.x = 0;
+  } else {
+    const breath = Math.sin(elapsed * 2.5);
+    rig.bodyPivot.position.y = breath * 0.022;
+    rig.bodyPivot.rotation.set(0, 0, 0);
+    rig.leftLeg.rotation.x = 0;
+    rig.rightLeg.rotation.x = 0;
+    if (options?.talking) {
+      rig.rightArm.rotation.x = -0.9 + Math.sin(elapsed * 9.0) * 0.32;
+      rig.leftArm.rotation.x = -0.32 + Math.cos(elapsed * 7.0) * 0.18;
+      rig.headGroup.rotation.x = Math.sin(elapsed * 7.5) * 0.07;
+      rig.headGroup.rotation.y = Math.sin(elapsed * 3.2) * 0.14;
+    } else {
+      rig.leftArm.rotation.x = breath * 0.04;
+      rig.rightArm.rotation.x = -breath * 0.04;
+      rig.headGroup.rotation.x = 0;
+      rig.headGroup.rotation.y = Math.sin(elapsed * 0.85) * 0.08;
+    }
+  }
+}

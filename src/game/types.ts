@@ -1,0 +1,368 @@
+export type GamePhase = 'title' | 'episodes' | 'shop' | 'playing' | 'paused' | 'gameover';
+
+export type GameOutcome = 'none' | 'victory' | 'defeat';
+
+export type DifficultyId = 'facil' | 'normal' | 'dificil';
+
+export type MissionMode =
+  | 'marcha_recoleccion'
+  | 'encender_protesta'
+  | 'sabotaje_corrupcion'
+  | 'escolta_pueblo'
+  | 'defender_zona';
+
+export type EnemyArchetype = 'pipon' | 'troll' | 'contraloria';
+
+export type PortraitId =
+  | 'hero'
+  | 'general'
+  | 'abdala'
+  | 'politico'
+  | 'periodista'
+  | 'banquero';
+
+export type OnomatopoeiaSfx =
+  | 'boom'
+  | 'chuta'
+  | 'tren'
+  | 'billete'
+  | 'sirena'
+  | 'corte_micro'
+  | 'aplauso'
+  | 'justicia'
+  | 'zas'
+  | 'apagon';
+
+export type VenueTheme =
+  | 'carondelet'
+  | 'gradas_garcia_moreno'
+  | 'chimbacalle_tren'
+  | 'cruces_guayaquil_1922'
+  | 'lago_agrio'
+  | 'laguna_yambo_avc'
+  | 'malecon_abdala'
+  | 'feriado_bancario'
+  | 'hospital_30s'
+  | 'mataje_frontera'
+  | 'arbolito_paro'
+  | 'escuela_policia'
+  | 'tc_television'
+  | 'quitofest_bicentenario'
+  | 'malvinas_guayaquil';
+
+export type EraGroupId =
+  | 'republica_1830_1922'
+  | 'petroleo_crisis_1972_2000'
+  | 'memoria_lucha_2010_2022'
+  | 'ecuador_actual_2024_2025';
+
+export interface CharacterLook {
+  skinColor: number;
+  coatColor: number;
+  pantsColor: number;
+  shirtColor?: number;
+  accentColor: number;
+  hatStyle:
+    | 'none'
+    | 'bicorne'
+    | 'sombrero_alfaro'
+    | 'military_cap'
+    | 'banker_hair'
+    | 'sabatina_hair'
+    | 'panama'
+    | 'beanie'
+    | 'police_cap'
+    | 'andino'
+    | 'cap'
+    | 'feather_band'
+    | 'hood';
+  hatColor: number;
+  outfitStyle?: 'jacket' | 'poncho' | 'pollera' | 'guayabera' | 'tunic';
+  hairStyle?: 'short' | 'braids' | 'long' | 'curly';
+  hairColor?: number;
+  hasSash?: boolean;
+  hasScarf?: boolean;
+  scarfColor?: number;
+  hasMustache?: boolean;
+  mustacheColor?: number;
+  hasGlasses?: boolean;
+  propType?:
+    | 'none'
+    | 'scroll'
+    | 'briefcase'
+    | 'megaphone'
+    | 'barrel'
+    | 'lantern'
+    | 'camera'
+    | 'guitar'
+    | 'flag_sign'
+    | 'shield';
+}
+
+export interface SkinSpec {
+  id: string;
+  name: string;
+  region: string;
+  description: string;
+  price: number; // 0 = base free Ecuadorian skin
+  swatchHex: string;
+  accentHex: string;
+  look: CharacterLook;
+}
+
+export type ShopUpgradeId = 'megafono' | 'zapatos_marcha' | 'escudo_pueblo' | 'caja_cacerolas';
+
+export interface ShopUpgradeSpec {
+  id: ShopUpgradeId;
+  name: string;
+  description: string;
+  effectBadge: string;
+  price: number;
+  accentHex: string;
+}
+
+export interface DifficultyConfig {
+  id: DifficultyId;
+  label: string;
+  subtitle: string;
+  maxHp: number;
+  enemySpeedMult: number;
+  attackCooldownMult: number;
+  rewardMult: number;
+  badgeColor: string;
+}
+
+export interface DialogueBeat {
+  side: 'left' | 'right';
+  speaker: string;
+  role: string;
+  portraitId: PortraitId;
+  quote: string;
+  sfxLabel?: string;
+  sfxType?: OnomatopoeiaSfx;
+  accentHex?: string;
+}
+
+export interface PoliticalChoice {
+  id: 'honest' | 'corrupt';
+  label: string;
+  subtitle: string;
+  consequenceTitle: string;
+  consequenceEffect: string;
+  deltaIntegridad: number;
+  deltaPlatica: number;
+  deltaPopularidad: number;
+  responseSpeaker: string;
+  responsePortraitId: PortraitId;
+  responseQuote: string;
+  comicStamp: string;
+  sfxLabel: string;
+  sfxType: OnomatopoeiaSfx;
+}
+
+export interface EraDetailedSummary {
+  overview: string;
+  causes: string;
+  keyFigures: string[];
+  historicalImpact: string;
+  reflection: string;
+}
+
+export interface EraDefenseZoneSpec {
+  x: number;
+  z: number;
+  radius: number;
+  durationSec: number;
+  label: string;
+}
+
+export interface EraObjectiveSpec {
+  id: string;
+  label: string;
+  shortTag: string;
+  x: number;
+  z: number;
+  color: number;
+  shape:
+    | 'scroll'
+    | 'rail'
+    | 'barrel'
+    | 'briefcase'
+    | 'folder'
+    | 'generator'
+    | 'camera'
+    | 'mic'
+    | 'candle'
+    | 'barrier'
+    | 'citizen';
+}
+
+export interface EraEnemySpawn {
+  archetype: EnemyArchetype;
+  name: string;
+  x: number;
+  z: number;
+  patrolRadius: number;
+  look?: CharacterLook;
+}
+
+export interface EraDefinition {
+  index: number;
+  id: string;
+  sortYear: number;
+  groupId: EraGroupId;
+  yearLabel: string;
+  locationLabel: string;
+  venue: VenueTheme;
+  missionMode: MissionMode;
+  missionModeLabel: string;
+  currencyUnit: string;
+  title: string;
+  subtitle: string;
+  skyHex: number;
+  fogHex: number;
+  sunHex: number;
+  sunIntensity: number;
+  hemiSkyHex: number;
+  hemiGroundHex: number;
+  isBlackoutEra?: boolean;
+  historicalFact: string;
+  detailedSummary: EraDetailedSummary;
+  missionSummary: string;
+  defenseZone?: EraDefenseZoneSpec;
+  introBeats: DialogueBeat[];
+  leaderName: string;
+  leaderRole: string;
+  leaderPortrait: PortraitId;
+  leaderLook: CharacterLook;
+  leaderPreMissionBeats: DialogueBeat[];
+  leaderResolutionPrompt: string;
+  choices: [PoliticalChoice, PoliticalChoice];
+  informantName: string;
+  informantRole: string;
+  informantPortrait: PortraitId;
+  informantLook: CharacterLook;
+  informantBeats: DialogueBeat[][];
+  objectives: EraObjectiveSpec[];
+  enemies: EraEnemySpawn[];
+  difficulty: {
+    enemySpeedMult: number;
+    attackCooldownMult: number;
+    maxConcurrentAttackers: number;
+  };
+}
+
+export interface DecisionRecord {
+  eraId: string;
+  yearLabel: string;
+  eraTitle: string;
+  choiceId: 'honest' | 'corrupt';
+  choiceLabel: string;
+  consequenceTitle: string;
+  consequenceEffect: string;
+}
+
+export interface RunStats {
+  hp: number;
+  maxHp: number;
+  integridad: number;
+  platica: number;
+  popularidad: number;
+  score: number;
+  corruptChoices: number;
+  honestChoices: number;
+  denunciasLanded: number;
+  elapsedSeconds: number;
+  protestCostModifier: number;
+  enemySpeedModifier: number;
+  startingAlliesNextEra: number;
+  scandalEnforcersNextEra: number;
+  activeConsequenceLabel: string | null;
+  decisionHistory: DecisionRecord[];
+}
+
+export interface HudSnapshot {
+  eraId: string;
+  eraIndex: number;
+  eraCount: number;
+  yearLabel: string;
+  locationLabel: string;
+  eraTitle: string;
+  missionMode: MissionMode;
+  missionModeLabel: string;
+  difficulty: DifficultyId;
+  currencyUnit: string;
+  missionSummary: string;
+  objectivesCollected: number;
+  objectivesTotal: number;
+  zoneProgress: number;
+  zoneActive: boolean;
+  zoneLabel: string | null;
+  channelProgress: number;
+  channelTargetLabel: string | null;
+  hp: number;
+  maxHp: number;
+  integridad: number;
+  platica: number;
+  walletPlatica: number;
+  popularidad: number;
+  score: number;
+  alliesCount: number;
+  honestChoices: number;
+  corruptChoices: number;
+  protestCostModifier: number;
+  activeConsequenceLabel: string | null;
+  dashReadyRatio: number;
+  denunciaReadyRatio: number;
+  marchReadyRatio: number;
+  megaReadyRatio: number;
+  healReadyRatio: number;
+  nearbyPrompt: string | null;
+  blackoutDark: boolean;
+  activeCallout: { text: string; color: string; id: number; sfxLabel?: string } | null;
+}
+
+export interface ActiveDialogue {
+  eraId: string;
+  kind: 'era_intro' | 'npc_chat' | 'era_decision' | 'era_result';
+  title: string;
+  subtitle: string;
+  yearTag: string;
+  locationLabel: string;
+  beats: DialogueBeat[];
+  historicalNote?: string;
+  missionGoal?: string;
+  choices?: [PoliticalChoice, PoliticalChoice];
+  stamp?: string;
+  consequenceTitle?: string;
+  consequenceEffect?: string;
+  chapterReflection?: string;
+  canAdvanceEra?: boolean;
+}
+
+export interface PoliticalVerdict {
+  rankTitle: string;
+  headline: string;
+  summary: string;
+  reflection: string;
+  badgeColor: string;
+}
+
+export interface ColliderBox {
+  minX: number;
+  maxX: number;
+  minZ: number;
+  maxZ: number;
+}
+
+export interface SaveProgress {
+  highestEraIndex: number;
+  completedEras: number[];
+  bestScore: number;
+  walletPlatica: number;
+  selectedSkinId: string;
+  unlockedSkins: string[];
+  unlockedUpgrades: ShopUpgradeId[];
+  difficulty: DifficultyId;
+  muted: boolean;
+}

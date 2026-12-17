@@ -1,0 +1,8 @@
+{
+  "name": "Crónicas de Carondelet",
+  "description": "Juego 3D satírico tipo cómic sobre la vida y la política del Ecuador desde su fundación en 1830 hasta la actualidad, con misiones basadas en hechos reales y personajes ecuatorianos animados.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

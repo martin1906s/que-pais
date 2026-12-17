@@ -1,0 +1,222 @@
+import type { OnomatopoeiaSfx } from './types';
+
+export class EcuadorAudioSynth {
+  private ctx: AudioContext | null = null;
+  private muted: boolean;
+
+  constructor(initialMuted = false) {
+    this.muted = initialMuted;
+  }
+
+  public isMuted(): boolean {
+    return this.muted;
+  }
+
+  public setMuted(muted: boolean): void {
+    this.muted = muted;
+  }
+
+  public toggleMute(): boolean {
+    this.muted = !this.muted;
+    return this.muted;
+  }
+
+  private ensureContext(): AudioContext | null {
+    if (this.muted) return null;
+    if (typeof window === 'undefined') return null;
+    const AudioCtx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+    if (!AudioCtx) return null;
+    if (!this.ctx) {
+      this.ctx = new AudioCtx();
+    }
+    if (this.ctx.state === 'suspended') {
+      void this.ctx.resume();
+    }
+    return this.ctx;
+  }
+
+  private playTone(
+    freqStart: number,
+    freqEnd: number,
+    duration: number,
+    type: OscillatorType,
+    volume: number,
+    delay = 0,
+  ): void {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const now = ctx.currentTime + delay;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freqStart, now);
+    if (freqEnd !== freqStart) {
+      osc.frequency.exponentialRampToValueAtTime(Math.max(30, freqEnd), now + duration);
+    }
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.linearRampToValueAtTime(volume, now + 0.014);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + duration + 0.02);
+  }
+
+  private playNoiseBurst(duration: number, volume: number, delay = 0): void {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const now = ctx.currentTime + delay;
+    const sampleCount = Math.max(1, Math.floor(ctx.sampleRate * duration));
+    const buffer = ctx.createBuffer(1, sampleCount, ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < sampleCount; i++) {
+      data[i] = (Math.random() * 2 - 1) * (1 - i / sampleCount);
+    }
+    const src = ctx.createBufferSource();
+    src.buffer = buffer;
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(volume, now);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+    src.connect(gain);
+    gain.connect(ctx.destination);
+    src.start(now);
+  }
+
+  private jitter(): number {
+    return 0.92 + Math.random() * 0.16;
+  }
+
+  public playOnomatopoeia(sfx: OnomatopoeiaSfx): void {
+    switch (sfx) {
+      case 'boom':
+        this.playTone(135, 38, 0.28, 'sine', 0.22);
+        this.playNoiseBurst(0.18, 0.14);
+        break;
+      case 'chuta':
+        // Classic comic descending trombone/slide groan
+        this.playTone(420, 290, 0.16, 'sawtooth', 0.09, 0);
+        this.playTone(280, 145, 0.28, 'sawtooth', 0.1, 0.15);
+        break;
+      case 'tren':
+        // Steam locomotive double horn whistle
+        this.playTone(587.3, 587.3, 0.22, 'triangle', 0.12, 0);
+        this.playTone(740, 740, 0.22, 'triangle', 0.1, 0);
+        this.playTone(587.3, 554, 0.34, 'triangle', 0.12, 0.26);
+        this.playTone(740, 698, 0.34, 'triangle', 0.1, 0.26);
+        this.playNoiseBurst(0.14, 0.08, 0.06);
+        break;
+      case 'billete':
+        // Bright cash-register ka-ching!
+        this.playTone(987.7, 987.7, 0.09, 'square', 0.07, 0);
+        this.playTone(1318.5, 1318.5, 0.24, 'triangle', 0.14, 0.07);
+        this.playTone(1975.5, 1975.5, 0.18, 'sine', 0.09, 0.09);
+        break;
+      case 'sirena':
+        // Emergency police siren sweep
+        this.playTone(540, 920, 0.22, 'sawtooth', 0.07, 0);
+        this.playTone(920, 560, 0.24, 'sawtooth', 0.07, 0.22);
+        break;
+      case 'corte_micro':
+        // Hilarious QuitoFest mic feedback squeal + abrupt switch cut pop!
+        this.playTone(1450, 2250, 0.16, 'sine', 0.09, 0);
+        this.playTone(180, 55, 0.09, 'square', 0.12, 0.17);
+        this.playNoiseBurst(0.06, 0.11, 0.17);
+        break;
+      case 'aplauso':
+        // Festive Andean brass & crowd cheer chord
+        this.playTone(523.25, 523.25, 0.16, 'triangle', 0.13, 0);
+        this.playTone(659.25, 659.25, 0.18, 'triangle', 0.13, 0.07);
+        this.playTone(783.99, 783.99, 0.28, 'triangle', 0.15, 0.14);
+        this.playNoiseBurst(0.24, 0.06, 0.1);
+        break;
+      case 'justicia':
+        // Resonant civic chime chord
+        this.playTone(440, 440, 0.32, 'sine', 0.13, 0);
+        this.playTone(659.25, 659.25, 0.36, 'triangle', 0.12, 0.08);
+        this.playTone(880, 880, 0.42, 'sine', 0.12, 0.16);
+        break;
+      case 'zas':
+        // Comic whip-crack / punch impact
+        this.playTone(760, 140, 0.12, 'sawtooth', 0.13, 0);
+        this.playNoiseBurst(0.09, 0.13, 0.02);
+        break;
+      case 'apagon':
+        // Power grid blackout transformer wind-down
+        this.playTone(260, 48, 0.36, 'sawtooth', 0.1, 0);
+        this.playTone(130, 36, 0.36, 'triangle', 0.12, 0.04);
+        break;
+    }
+  }
+
+  public playJump(): void {
+    const j = this.jitter();
+    this.playTone(260 * j, 520 * j, 0.13, 'triangle', 0.14);
+  }
+
+  public playLand(): void {
+    const j = this.jitter();
+    this.playTone(130 * j, 65 * j, 0.08, 'sine', 0.12);
+  }
+
+  public playDash(): void {
+    const j = this.jitter();
+    this.playTone(420 * j, 190 * j, 0.14, 'sawtooth', 0.08);
+    this.playTone(620 * j, 340 * j, 0.11, 'triangle', 0.09, 0.02);
+  }
+
+  public playDenuncia(hitCount: number): void {
+    const j = this.jitter();
+    this.playTone(330 * j, 495 * j, 0.16, 'sawtooth', 0.11);
+    this.playTone(440 * j, 660 * j, 0.18, 'triangle', 0.14, 0.03);
+    if (hitCount > 0) {
+      this.playTone(660, 880, 0.14, 'square', 0.09, 0.06);
+      this.playNoiseBurst(0.08, 0.1, 0.04);
+    }
+  }
+
+  public playPickup(): void {
+    const j = this.jitter();
+    this.playTone(587 * j, 587 * j, 0.11, 'triangle', 0.14, 0);
+    this.playTone(698 * j, 698 * j, 0.11, 'triangle', 0.14, 0.06);
+    this.playTone(880 * j, 880 * j, 0.18, 'sine', 0.15, 0.12);
+  }
+
+  public playTelegraph(): void {
+    this.playTone(320, 680, 0.24, 'sawtooth', 0.06);
+  }
+
+  public playHurt(): void {
+    const j = this.jitter();
+    this.playTone(210 * j, 75 * j, 0.24, 'sawtooth', 0.16);
+    this.playTone(165 * j, 90 * j, 0.2, 'square', 0.1, 0.03);
+  }
+
+  public playDialoguePop(): void {
+    const j = this.jitter();
+    this.playTone(480 * j, 610 * j, 0.07, 'triangle', 0.1);
+  }
+
+  public playChoice(isHonest: boolean): void {
+    if (isHonest) {
+      this.playOnomatopoeia('justicia');
+    } else {
+      this.playOnomatopoeia('billete');
+    }
+  }
+
+  public playVictoryFanfare(): void {
+    const notes = [523.25, 659.25, 783.99, 1046.5, 987.77, 1046.5];
+    const times = [0, 0.11, 0.22, 0.34, 0.48, 0.6];
+    notes.forEach((n, idx) => {
+      this.playTone(n, n, idx === notes.length - 1 ? 0.42 : 0.14, 'triangle', 0.15, times[idx]);
+    });
+  }
+
+  public playDefeatSting(): void {
+    this.playTone(392, 370, 0.22, 'sawtooth', 0.1, 0);
+    this.playTone(349, 330, 0.22, 'sawtooth', 0.1, 0.22);
+    this.playTone(311, 233, 0.48, 'sawtooth', 0.12, 0.44);
+  }
+}
