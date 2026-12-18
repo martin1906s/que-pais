@@ -6,8 +6,6 @@ coverage/
 *.log
 .env*
 !.env.example
-
-# Firma de Android (nunca subir)
 *.jks
 *.keystore
 keystore.properties
