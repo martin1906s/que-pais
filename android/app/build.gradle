@@ -13,14 +13,25 @@ def junitVersion = rootProject.ext.junitVersion
 def androidxJunitVersion = rootProject.ext.androidxJunitVersion
 def androidxEspressoCoreVersion = rootProject.ext.androidxEspressoCoreVersion
 
+// La versión la inyecta el pipeline de release (-PappVersionCode / -PappVersionName).
+// En builds locales se usan estos valores por defecto.
+def appVersionCode = (project.findProperty('appVersionCode') ?: '2').toString().toInteger()
+def appVersionName = (project.findProperty('appVersionName') ?: '1.0.1').toString()
+
+// Firma de release:
+//  - En GitHub Actions: variables de entorno (secretos del repo).
+//  - En local: android/keystore.properties (no se sube al repo).
+def releaseKeystorePath = System.getenv('ANDROID_KEYSTORE_PATH')
+def hasReleaseSigning = releaseKeystorePath || keystorePropsFile.exists()
+
 android {
     namespace = "com.tindev.quepaisecuador3d"
     compileSdk = rootProject.ext.compileSdkVersion
     defaultConfig {
         applicationId "com.tindev.quepaisecuador3d"
         minSdkVersion rootProject.ext.minSdkVersion
-        versionCode 2
-        versionName "1.0.1"
+        versionCode appVersionCode
+        versionName appVersionName
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -30,7 +41,12 @@ android {
     }
     signingConfigs {
         release {
-            if (keystorePropsFile.exists()) {
+            if (releaseKeystorePath) {
+                storeFile file(releaseKeystorePath)
+                storePassword System.getenv('ANDROID_KEYSTORE_PASSWORD')
+                keyAlias System.getenv('ANDROID_KEY_ALIAS')
+                keyPassword System.getenv('ANDROID_KEY_PASSWORD')
+            } else if (keystorePropsFile.exists()) {
                 storeFile rootProject.file(keystoreProps['storeFile'])
                 storePassword keystoreProps['storePassword']
                 keyAlias keystoreProps['keyAlias']
@@ -40,11 +56,11 @@ android {
     }
     buildTypes {
         release {
-            minifyEnabled true
-            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
-            if (keystorePropsFile.exists()) {
+            if (hasReleaseSigning) {
                 signingConfig signingConfigs.release
             }
+            minifyEnabled true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
     }
 }
