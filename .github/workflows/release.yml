@@ -145,6 +145,33 @@ jobs:
             --notes "versionCode: ${{ steps.version.outputs.code }}" \
             --generate-notes
 
+      # Sube el AAB a Google Play. Requiere el secreto PLAY_SERVICE_ACCOUNT_JSON.
+      # Pista y estado se cambian con variables del repo (Settings → Variables → Actions):
+      #   PLAY_TRACK:          internal (defecto) | alpha (prueba cerrada) | beta | production
+      #   PLAY_RELEASE_STATUS: completed (defecto) | draft (si la app aún está en borrador en Play)
+      - name: Comprobar credenciales de Google Play
+        id: play
+        env:
+          PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+        run: |
+          if [ -n "$PLAY_SERVICE_ACCOUNT_JSON" ]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::Sin secreto PLAY_SERVICE_ACCOUNT_JSON: no se sube a Google Play (la release de GitHub sí se creó)."
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Subir a Google Play
+        if: steps.play.outputs.enabled == 'true'
+        uses: r0adkll/upload-google-play@v1
+        with:
+          serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          packageName: com.tindev.quepaisecuador3d
+          releaseFiles: ${{ steps.aab.outputs.file }}
+          releaseName: v${{ steps.version.outputs.version }}
+          track: ${{ vars.PLAY_TRACK || 'internal' }}
+          status: ${{ vars.PLAY_RELEASE_STATUS || 'completed' }}
+
       - name: Borrar keystore
         if: always()
         run: rm -f "$RUNNER_TEMP/release.jks"
