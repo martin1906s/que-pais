@@ -17,4 +17,4 @@ Todos los gráficos, retratos, efectos de sonido y el tema musical son locales o
 *Crónicas de Carondelet* es una obra independiente de ficción histórica y opinión cívica. **No representa ni está afiliada a ninguna entidad gubernamental, estatal ni partido político.**
 
 ## 5. Contacto
-Si tienes consultas sobre esta política o sobre el contenido de la aplicación, puedes escribir a: `contacto@cronicasdecarondelet.example` *(reemplaza con tu correo real antes de publicar en Google Play)*.
+Si tienes consultas sobre esta política o sobre el contenido de la aplicación, puedes escribir a: `martin.simbana007@gmail.com`.
