@@ -919,3 +919,228 @@ button.stall-item:active { transform: translate(2px, 2px); box-shadow: 0 0 0 var
   border: 2px solid var(--ec-blue);
   border-radius: 999px;
 }
+
+/* ───────── Resumen histórico como periódico de época ───────── */
+.news-backdrop {
+  --news-ink: #1d1a16;
+  --news-paper: #f3ead6;
+  --news-serif: Georgia, 'Noto Serif', 'Times New Roman', serif;
+}
+.newspaper {
+  color: var(--news-ink);
+  background:
+    radial-gradient(ellipse at 20% 10%, rgb(255 255 255 / 0.55), transparent 55%),
+    radial-gradient(ellipse at 85% 90%, rgb(160 120 60 / 0.18), transparent 60%),
+    repeating-linear-gradient(0deg, rgb(0 0 0 / 0.018) 0 1px, transparent 1px 3px),
+    var(--news-paper);
+  border: 2px solid var(--news-ink);
+  border-radius: 4px;
+  box-shadow: 0 0 0 6px rgb(243 234 214 / 0.15), 8px 10px 0 rgb(0 0 0 / 0.6);
+  font-family: var(--news-serif);
+  animation: paperIn 420ms cubic-bezier(0.2, 0.9, 0.3, 1.1) both;
+}
+@keyframes paperIn {
+  from { opacity: 0; transform: translateY(40px) rotate(-1.5deg) scale(0.97); }
+  to { opacity: 1; transform: none; }
+}
+.news-backdrop { animation: newsFade 220ms ease-out both; }
+@keyframes newsFade { from { opacity: 0; } to { opacity: 1; } }
+
+/* Botonera */
+.news-tools {
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.news-tool-label { font-size: 11px; line-height: 1; }
+.news-tool {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  width: 56px;
+  min-height: 56px;
+  padding: 0;
+  font-family: var(--font-headline);
+  font-size: 14px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--news-ink);
+  background: var(--news-paper);
+  border: 2px solid var(--news-ink);
+  border-radius: 6px;
+  box-shadow: 2px 2px 0 var(--news-ink);
+  cursor: pointer;
+  transition: transform 120ms ease-out, box-shadow 120ms ease-out;
+}
+.news-tool:active { transform: translate(2px, 2px); box-shadow: none; }
+.news-tool.is-on { color: #fff; background: var(--ec-red); }
+.news-tool:disabled { opacity: 0.45; cursor: default; }
+.news-close { order: -1; color: #fff; background: var(--news-ink); }
+.news-tool:focus-visible { outline: 3px solid var(--ec-blue); outline-offset: 2px; }
+
+/* Cabecera */
+.news-masthead {
+  padding-top: 8px;
+  text-align: center;
+}
+.news-title {
+  font-family: var(--news-serif);
+  font-weight: 900;
+  font-size: clamp(24px, 4.2vw, 40px);
+  line-height: 1.05;
+  letter-spacing: -0.01em;
+  padding: 4px 0;
+  font-variant: small-caps;
+}
+.news-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11px;
+  font-style: italic;
+  padding: 3px 0;
+  border-bottom: 1px solid var(--news-ink);
+}
+.news-meta:first-child { border-bottom: none; border-top: 3px double var(--news-ink); }
+.news-meta-bottom { border-top: 1px solid var(--news-ink); border-bottom: 3px double var(--news-ink); }
+.news-tricolor {
+  flex: 0 0 64px;
+  height: 6px;
+  background: linear-gradient(90deg, var(--ec-yellow) 0 50%, var(--ec-blue) 50% 75%, var(--ec-red) 75% 100%);
+  border: 1px solid var(--news-ink);
+}
+
+/* Titular */
+.news-headline {
+  margin-top: 10px;
+  font-family: var(--font-headline);
+  font-size: clamp(30px, 5.6vw, 56px);
+  line-height: 1.12;
+  text-transform: uppercase;
+  text-align: center;
+  letter-spacing: 0.01em;
+}
+.news-deck {
+  margin: 2px auto 10px;
+  max-width: 60ch;
+  font-size: 15px;
+  font-style: italic;
+  text-align: center;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--news-ink);
+}
+
+/* Columnas */
+.news-columns {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 14px;
+}
+@media (min-width: 640px) {
+  .news-columns { grid-template-columns: 1.25fr 0.8fr 1.15fr; gap: 0; }
+  .news-columns > section { padding: 0 14px; }
+  .news-columns > section + section { border-left: 1px solid var(--news-ink); }
+  .news-columns > section:first-child { padding-left: 0; }
+  .news-columns > section:last-child { padding-right: 0; }
+}
+.news-kicker {
+  font-family: var(--font-headline);
+  font-size: 14px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  padding-bottom: 2px;
+  margin-bottom: 4px;
+  border-bottom: 2px solid var(--news-ink);
+}
+.news-text {
+  font-size: 14px;
+  line-height: 1.5;
+  text-align: justify;
+  hyphens: auto;
+}
+.news-dropcap::first-letter {
+  float: left;
+  font-family: var(--font-headline);
+  font-size: 46px;
+  line-height: 0.85;
+  padding: 4px 6px 0 0;
+  color: var(--ec-red);
+}
+
+/* Grabado del protagonista */
+.news-engraving {
+  border: 2px solid var(--news-ink);
+  padding: 4px;
+  background: rgb(255 255 255 / 0.35);
+}
+.news-engraving img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
+  object-fit: cover;
+  object-position: top;
+  filter: grayscale(1) sepia(0.55) contrast(1.15) brightness(0.98);
+  mix-blend-mode: multiply;
+}
+.news-engraving figcaption {
+  margin-top: 4px;
+  font-size: 11px;
+  font-style: italic;
+  text-align: center;
+}
+.news-figures { font-size: 14px; line-height: 1.35; }
+.news-figures li { padding: 4px 0; border-bottom: 1px dotted rgb(29 26 22 / 0.45); }
+.news-figures li::before { content: '✦ '; color: var(--ec-blue); }
+
+/* Cita y sello */
+.news-quote {
+  margin-top: 12px;
+  padding: 10px 12px;
+  font-size: 16px;
+  font-style: italic;
+  line-height: 1.4;
+  border-top: 3px double var(--news-ink);
+  border-bottom: 3px double var(--news-ink);
+  background: rgb(255 209 0 / 0.18);
+}
+.news-quote-label {
+  display: block;
+  font-family: var(--font-headline);
+  font-style: normal;
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  color: var(--ec-red);
+}
+.news-seal {
+  width: 96px;
+  height: 96px;
+  margin: 14px 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  color: #9b1c1c;
+  border: 3px double #9b1c1c;
+  border-radius: 50%;
+  font-family: var(--font-headline);
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.15em;
+  transform: rotate(-12deg);
+  opacity: 0.85;
+  animation: sealStamp 420ms cubic-bezier(0.3, 1.6, 0.5, 1) 380ms both;
+}
+.news-seal strong { font-size: 17px; letter-spacing: 0.02em; line-height: 1.1; }
+@keyframes sealStamp {
+  from { opacity: 0; transform: rotate(-12deg) scale(1.8); }
+  to { opacity: 0.85; transform: rotate(-12deg) scale(1); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .newspaper, .news-backdrop, .news-seal { animation: none; }
+}
