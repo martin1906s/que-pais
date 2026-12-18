@@ -194,3 +194,124 @@ body,
   transform-origin: bottom;
   animation: eqPulse 0.72s ease-in-out infinite;
 }
+
+/* ───────────── Identidad «¡Qué País!»: portada de diario + cartel de protesta ───────────── */
+
+@font-face {
+  font-family: 'Anton';
+  src: url('./assets/fonts/anton-latin.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Permanent Marker';
+  src: url('./assets/fonts/permanent-marker-latin.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+:root {
+  --font-headline: 'Anton', 'Impact', 'Arial Narrow', sans-serif;
+  --font-marker: 'Permanent Marker', 'Comic Sans MS', cursive;
+  --ec-yellow: #ffd100;
+  --ec-blue: #034ea2;
+  --ec-red: #ed1c24;
+  --ink: #111111;
+}
+
+.font-headline {
+  font-family: var(--font-headline);
+  font-weight: 400;
+  letter-spacing: 0.01em;
+}
+
+.font-marker {
+  font-family: var(--font-marker);
+  font-weight: 400;
+}
+
+/* Franja tricolor (amarillo doble, azul, rojo) */
+.tricolor {
+  background: linear-gradient(90deg, var(--ec-yellow) 0 50%, var(--ec-blue) 50% 75%, var(--ec-red) 75% 100%);
+}
+
+/* Titular con sombra dura de cartel serigrafiado */
+.poster-title {
+  color: #ffffff;
+  text-shadow:
+    3px 3px 0 var(--ink),
+    0 6px 18px rgba(0, 0, 0, 0.55);
+}
+
+/* Etiqueta tipo cinta adhesiva / sticker */
+.sticker {
+  display: inline-block;
+  background: var(--ec-yellow);
+  color: var(--ink);
+  border: 2px solid var(--ink);
+  box-shadow: 3px 3px 0 var(--ink);
+}
+
+/* Botones de cartel: borde negro y sombra dura, sin degradados brillantes */
+.poster-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  font-family: var(--font-headline);
+  font-weight: 400;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  border: 2px solid var(--ink);
+  border-radius: 10px;
+  box-shadow: 3px 3px 0 var(--ink);
+  cursor: pointer;
+  transition: transform 90ms ease, box-shadow 90ms ease;
+}
+.poster-btn:active {
+  transform: translate(2px, 2px);
+  box-shadow: 1px 1px 0 var(--ink);
+}
+.poster-btn:focus-visible {
+  outline: 3px solid #ffffff;
+  outline-offset: 2px;
+}
+.poster-btn-yellow { background: var(--ec-yellow); color: var(--ink); }
+.poster-btn-blue { background: var(--ec-blue); color: #ffffff; }
+.poster-btn-red { background: var(--ec-red); color: #ffffff; }
+.poster-btn-paper { background: var(--paper); color: var(--ink); }
+.poster-btn-dark { background: rgba(17, 17, 17, 0.86); color: #ffffff; border-color: rgba(255, 255, 255, 0.85); box-shadow: 2px 2px 0 rgba(0, 0, 0, 0.9); }
+
+/* Cinta de datos curiosos que pasa en bucle */
+.ticker {
+  overflow: hidden;
+  white-space: nowrap;
+  mask-image: linear-gradient(90deg, transparent 0, #000 24px, #000 calc(100% - 24px), transparent 100%);
+}
+.ticker-track {
+  display: inline-flex;
+  animation: tickerScroll 38s linear infinite;
+  will-change: transform;
+}
+@keyframes tickerScroll {
+  from { transform: translateX(0); }
+  to { transform: translateX(-50%); }
+}
+
+/* Hoja de papel para el aviso legal */
+.paper-doc {
+  background: var(--paper);
+  color: #1c1917;
+  border: 2px solid var(--ink);
+  border-radius: 6px;
+  box-shadow: 6px 6px 0 rgba(0, 0, 0, 0.85);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ticker-track { animation: none; }
+  .poster-btn, .poster-btn:active { transition: none; }
+}

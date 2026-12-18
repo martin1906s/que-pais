@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { ERAS } from '../game/eras';
 import { historicalAudio, type AudioPlaybackState } from '../game/historicalAudio';
 import { DIFFICULTY_CONFIGS } from '../game/skinsAndShop';
+import { FUN_FACTS, pickTagline } from '../game/titleCopy';
 import type { DifficultyId, SaveProgress } from '../game/types';
 
 interface TitleScreenProps {
@@ -35,6 +36,7 @@ export function TitleScreen({
   const [audioState, setAudioState] = useState<AudioPlaybackState>(() =>
     historicalAudio.getState(),
   );
+  const [tagline] = useState(pickTagline);
   const difficulties: DifficultyId[] = ['facil', 'normal', 'dificil'];
   const continueIndex = Math.min(save.highestEraIndex, ERAS.length - 1);
 
@@ -47,109 +49,127 @@ export function TitleScreen({
         ? 'Media'
         : 'Auto';
 
+  // La cinta se duplica para que el bucle de la animación no tenga saltos.
+  const news = [...FUN_FACTS, ...FUN_FACTS];
+
   return (
-    <div className="fixed inset-0 z-20 pointer-events-none flex flex-col justify-between safe-hud">
-      {/* Subtle left gradient scrim so the live 3D Palace fills the screen unobstructed */}
+    <div className="fixed inset-0 z-20 pointer-events-none flex safe-hud">
+      {/* Velo a la izquierda para leer el texto sobre el Palacio en 3D */}
       <div
-        className="fixed inset-y-0 left-0 w-[72%] max-w-[460px] pointer-events-none"
+        className="fixed inset-y-0 left-0 w-[78%] max-w-[520px] pointer-events-none"
         style={{
           background:
-            'linear-gradient(90deg, rgba(6,10,20,0.82) 0%, rgba(6,10,20,0.38) 68%, rgba(6,10,20,0) 100%)',
+            'linear-gradient(90deg, rgba(8,8,10,0.86) 0%, rgba(8,8,10,0.5) 62%, rgba(8,8,10,0) 100%)',
         }}
       />
 
-      {/* Top-Right: Tiny Floating Utility Pills */}
-      <div className="relative z-10 self-end flex items-center gap-1.5 pointer-events-auto">
+      <div className="relative z-10 flex-1 min-w-0 min-h-0">
+      {/* Utilidades arriba a la derecha (flotan: no restan altura a la portada) */}
+      <div className="absolute top-0 right-0 flex items-center gap-1.5 pointer-events-auto">
         <button
           type="button"
           onClick={onCycleGraphics}
-          className="game-btn game-btn-dark text-[11px] px-3 h-8"
+          className="poster-btn poster-btn-dark text-[12px] px-2.5 h-8"
           aria-label="Calidad gráfica"
         >
-          <Sliders className="w-3.5 h-3.5 text-sky-300" />
+          <Sliders className="w-3.5 h-3.5 text-[var(--ec-yellow)]" />
           <span>3D: {qualityLabel}</span>
         </button>
-
         <button
           type="button"
           onClick={() => historicalAudio.toggleAnthem()}
-          className={`game-btn w-8 h-8 p-0 ${
-            audioState.anthemPlaying ? 'game-btn-gold' : 'game-btn-dark'
+          className={`poster-btn w-8 h-8 p-0 ${
+            audioState.anthemPlaying ? 'poster-btn-yellow' : 'poster-btn-dark'
           }`}
           aria-label="Música"
+          aria-pressed={audioState.anthemPlaying}
         >
           <Music className="w-3.5 h-3.5" />
         </button>
-
         <button
           type="button"
           onClick={onOpenAchievements}
-          className="game-btn game-btn-dark w-8 h-8 p-0"
+          className="poster-btn poster-btn-dark w-8 h-8 p-0"
           aria-label="Logros"
         >
-          <Trophy className="w-3.5 h-3.5 text-amber-400" />
+          <Trophy className="w-3.5 h-3.5 text-[var(--ec-yellow)]" />
         </button>
-
         <button
           type="button"
           onClick={onOpenSettings}
-          className="game-btn game-btn-dark w-8 h-8 p-0"
+          className="poster-btn poster-btn-dark w-8 h-8 p-0"
           aria-label="Ajustes"
         >
-          <Settings className="w-3.5 h-3.5 text-slate-200" />
+          <Settings className="w-3.5 h-3.5" />
         </button>
-
         <button
           type="button"
           onClick={onOpenLegal}
-          className="game-btn game-btn-dark w-8 h-8 p-0"
+          className="poster-btn poster-btn-dark w-8 h-8 p-0"
           aria-label="Aviso legal"
         >
-          <ShieldCheck className="w-3.5 h-3.5 text-amber-300" />
+          <ShieldCheck className="w-3.5 h-3.5" />
         </button>
       </div>
 
-      {/* Left-Anchored Floating Hero Title & Actions */}
-      <div className="relative z-10 my-auto max-w-sm pointer-events-auto">
-        <div className="flex w-24 h-1 rounded-full overflow-hidden mb-2.5 shadow">
-          <span className="flex-[2] bg-amber-400" />
-          <span className="flex-1 bg-blue-600" />
-          <span className="flex-1 bg-red-600" />
+      {/* Portada: titular, frase y acciones */}
+      <div className="h-full flex flex-col justify-center max-w-[340px] pointer-events-auto">
+        <div className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.18em] text-white/85">
+          <span className="bg-[var(--ec-red)] text-white px-1.5 py-0.5 rounded-sm">Aventura 3D</span>
+          <span className="hud-shadow">
+            {ERAS.length} lugares · {save.foundRelics.length} reliquias
+          </span>
         </div>
 
-        <h1 className="font-game text-3xl sm:text-5xl font-black text-white leading-[0.95] tracking-tight hud-shadow">
-          ¡QUÉ PAÍS!
-          <span className="block text-amber-400">ECUADOR 3D</span>
+        <h1 className="mt-1.5 leading-none">
+          <span className="block font-headline poster-title text-[52px] sm:text-[64px] [@media(max-height:380px)]:text-[44px] uppercase leading-[0.92]">
+            ¡Qué País!
+          </span>
+          <span className="sticker font-headline uppercase text-[20px] sm:text-[24px] [@media(max-height:380px)]:text-[18px] leading-none px-2 pt-1 pb-0.5 mt-1 -rotate-2">
+            Ecuador 3D
+          </span>
         </h1>
 
-        <div className="mt-4 flex flex-col gap-2 max-w-[280px]">
+        <div
+          className="tricolor w-28 h-1.5 mt-2.5 border border-black/70 [@media(max-height:380px)]:hidden"
+          aria-hidden="true"
+        />
+
+        <p className="font-marker text-[13px] sm:text-[15px] text-white/95 mt-1.5 hud-shadow leading-snug">
+          {tagline}
+        </p>
+
+        <div className="mt-3 [@media(max-height:380px)]:mt-2 flex flex-col gap-2 w-full max-w-[290px]">
           <button
             type="button"
             data-start="true"
             onClick={() => onStart(continueIndex)}
-            className="game-btn game-btn-gold w-full text-base sm:text-lg py-2.5 uppercase tracking-wider"
+            className="poster-btn poster-btn-yellow w-full text-[20px] sm:text-[22px] h-12 [@media(max-height:420px)]:h-10"
           >
             <Play className="w-5 h-5 fill-current" />
             <span>{continueIndex > 0 ? 'Continuar' : 'Jugar'}</span>
+            <span className="font-marker normal-case text-[11px] tracking-normal absolute -top-2.5 -right-2 bg-[var(--ec-red)] text-white px-1.5 py-0.5 rounded-sm rotate-6 border-2 border-black">
+              ¡de una!
+            </span>
           </button>
 
           <div className="grid grid-cols-2 gap-2">
             <button
               type="button"
               onClick={onOpenEpisodes}
-              className="game-btn game-btn-dark text-xs sm:text-sm py-2"
+              className="poster-btn poster-btn-paper text-[14px] h-9 [@media(max-height:380px)]:h-8"
             >
-              <Layers className="w-4 h-4 text-sky-300" />
+              <Layers className="w-4 h-4" />
               <span>Capítulos</span>
             </button>
-
             <button
               type="button"
               onClick={onOpenShop}
-              className="game-btn game-btn-blue text-xs sm:text-sm py-2"
+              className="poster-btn poster-btn-blue text-[14px] h-9 [@media(max-height:380px)]:h-8"
+              aria-label={`Bazar, tienes ${save.walletPlatica} de platica`}
             >
               <ShoppingBag className="w-4 h-4" />
-              <span>${save.walletPlatica}</span>
+              <span>Bazar · ${save.walletPlatica}</span>
             </button>
           </div>
 
@@ -157,7 +177,7 @@ export function TitleScreen({
             <button
               type="button"
               onClick={onStartEndless}
-              className="game-btn game-btn-crimson text-[11px] sm:text-xs py-2 uppercase"
+              className="poster-btn poster-btn-red text-[13px] h-9 [@media(max-height:380px)]:h-8"
             >
               <Flame className="w-3.5 h-3.5" />
               <span>Infinito{save.endlessBestWave > 1 ? ` · ${save.endlessBestWave}` : ''}</span>
@@ -165,37 +185,57 @@ export function TitleScreen({
             <button
               type="button"
               onClick={onStartDaily}
-              className="game-btn game-btn-emerald text-[11px] sm:text-xs py-2 uppercase"
+              className="poster-btn poster-btn-paper text-[13px] h-9 [@media(max-height:380px)]:h-8"
             >
               <Calendar className="w-3.5 h-3.5" />
-              <span>Reto Diario</span>
+              <span>Reto diario</span>
             </button>
           </div>
-        </div>
 
-        {/* Minimal Floating Difficulty Selector */}
-        <div className="mt-3.5 inline-flex items-center gap-1 floating-glass p-1 rounded-full">
-          {difficulties.map((d) => {
-            const active = save.difficulty === d;
-            return (
-              <button
-                key={d}
-                type="button"
-                onClick={() => onSelectDifficulty(d)}
-                className={`px-3 py-1 rounded-full text-[11px] font-bold transition-colors cursor-pointer ${
-                  active ? 'bg-amber-400 text-slate-950' : 'text-slate-200 hover:text-white'
-                }`}
-              >
-                {DIFFICULTY_CONFIGS[d].label}
-              </button>
-            );
-          })}
+          <div
+            className="flex items-center gap-1 bg-black/80 border-2 border-white/85 rounded-[10px] p-1"
+            role="radiogroup"
+            aria-label="Dificultad"
+          >
+            {difficulties.map((d) => {
+              const active = save.difficulty === d;
+              return (
+                <button
+                  key={d}
+                  type="button"
+                  role="radio"
+                  aria-checked={active}
+                  onClick={() => onSelectDifficulty(d)}
+                  className={`flex-1 h-7 rounded-md font-headline uppercase tracking-wide text-[12px] cursor-pointer transition-colors ${
+                    active
+                      ? 'bg-[var(--ec-yellow)] text-[var(--ink)]'
+                      : 'text-white/80 hover:text-white'
+                  }`}
+                >
+                  {DIFFICULTY_CONFIGS[d].label}
+                </button>
+              );
+            })}
+          </div>
         </div>
       </div>
 
-      {/* Tiny Bottom-Left Credit Tag */}
-      <div className="relative z-10 text-[10px] font-medium text-white/60 hud-shadow">
-        Ficción histórica y sátira · {ERAS.length} lugares · {save.foundRelics.length} reliquias
+      {/* Cinta de datos curiosos, abajo a la derecha de la columna */}
+      <div className="absolute bottom-0 right-0 left-[356px] flex items-stretch h-6 border-2 border-black bg-[var(--paper)] text-[var(--ink)] rounded-sm overflow-hidden pointer-events-none">
+        <span className="shrink-0 flex items-center bg-[var(--ec-red)] text-white font-headline uppercase tracking-wider text-[12px] px-2 border-r-2 border-black">
+          ¿Sabías que?
+        </span>
+        <div className="ticker flex-1 flex items-center" aria-hidden="true">
+          <div className="ticker-track">
+            {news.map((headline, i) => (
+              <span key={i} className="text-[12px] font-semibold px-4">
+                <span className="text-[var(--ec-blue)] mr-2">★</span>
+                {headline}
+              </span>
+            ))}
+          </div>
+        </div>
+      </div>
       </div>
     </div>
   );

@@ -9,4 +9,5 @@ export const LEGAL_NOTICE = {
   privacyNote:
     'Privacidad: esta app funciona de manera local. Tu progreso se guarda únicamente en tu dispositivo; no recopilamos, vendemos ni compartimos datos personales.',
   acceptLabel: 'Entendido · Continuar',
+  kicker: 'Antes de empezar',
 };
