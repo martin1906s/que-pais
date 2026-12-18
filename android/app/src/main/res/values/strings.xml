@@ -2,6 +2,6 @@
 <resources>
     <string name="app_name">¡Qué País! Ecuador 3D</string>
     <string name="title_activity_main">¡Qué País! Ecuador 3D</string>
-    <string name="package_name">com.cronicasdecarondelet.app</string>
-    <string name="custom_url_scheme">com.cronicasdecarondelet.app</string>
+    <string name="package_name">com.tindev.quepaisecuador3d</string>
+    <string name="custom_url_scheme">com.tindev.quepaisecuador3d</string>
 </resources>

@@ -1,4 +1,4 @@
-package com.cronicasdecarondelet.app;
+package com.tindev.quepaisecuador3d;
 
 import android.os.Build;
 import android.os.Bundle;

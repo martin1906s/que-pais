@@ -1,7 +1,7 @@
 import type { CapacitorConfig } from '@capacitor/cli';
 
 const config: CapacitorConfig = {
-  appId: 'com.cronicasdecarondelet.app',
+  appId: 'com.tindev.quepaisecuador3d',
   appName: '¡Qué País! Ecuador 3D',
   webDir: 'dist',
   server: {

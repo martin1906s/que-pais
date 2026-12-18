@@ -8,10 +8,10 @@ def androidxJunitVersion = rootProject.ext.androidxJunitVersion
 def androidxEspressoCoreVersion = rootProject.ext.androidxEspressoCoreVersion
 
 android {
-    namespace = "com.cronicasdecarondelet.app"
+    namespace = "com.tindev.quepaisecuador3d"
     compileSdk = rootProject.ext.compileSdkVersion
     defaultConfig {
-        applicationId "com.cronicasdecarondelet.app"
+        applicationId "com.tindev.quepaisecuador3d"
         minSdkVersion rootProject.ext.minSdkVersion
         versionCode 1
         versionName "1.0"
