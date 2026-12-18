@@ -39,14 +39,14 @@ const FORBIDDEN_ALIAS_SUBSTRINGS = [
 ];
 
 test('historical timeline covers 15 standalone Ecuadorian eras, 15 unique 3D venues, and all 5 dynamic mission modes', () => {
-  assert.equal(ERAS.length, 16);
+  assert.equal(ERAS.length, 26);
   assert.equal(ERA_GROUPS.length, 4);
 
   const venues = new Set(ERAS.map((e) => e.venue));
-  assert.equal(venues.size, 16, 'Every single episode must have its own distinct 3D venue');
+  assert.equal(venues.size, 26, 'Every single episode must have its own distinct 3D venue');
 
   const modes = new Set(ERAS.map((e) => e.missionMode));
-  assert.equal(modes.size, 11, 'Campaign must use all 11 dynamic mission modes');
+  assert.equal(modes.size, 13, 'Campaign must use all 13 dynamic mission modes');
   assert.ok(modes.has('marcha_recoleccion'));
   assert.ok(modes.has('sabotaje_corrupcion'));
   assert.ok(modes.has('encender_protesta'));
@@ -242,7 +242,7 @@ test('difficulty levels, defeat at 0 HP, and strict chronological ordering (1830
   assert.equal(defeated, true);
 
   assert.equal(getNextEraIndex(0), 1);
-  assert.equal(getNextEraIndex(15), null);
+  assert.equal(getNextEraIndex(25), null);
 
   assert.equal(ERAS[0].sortYear, 1830);
   assert.ok(ERAS[ERAS.length - 1].sortYear >= 2024.12);

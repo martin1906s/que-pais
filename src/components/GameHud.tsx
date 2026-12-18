@@ -1,5 +1,5 @@
-import { BookOpen, Clock, Eye, FastForward, Heart, MessageCircle, Music, Pause, Share2, Swords, Video, Volume2, VolumeX, Zap } from 'lucide-react';
-import { useMemo, useRef } from 'react';
+import { BookOpen, Camera, Clock, Eye, FastForward, Heart, MessageCircle, Music, Pause, Share2, Swords, Video, Volume2, VolumeX, Zap } from 'lucide-react';
+import { useMemo, useRef, useState } from 'react';
 import { isTouchDevice } from '../game/native';
 import { computeAdjustedActionCost } from '../game/rules';
 import { getPlayerUpgradeModifiers } from '../game/skinsAndShop';
@@ -8,6 +8,10 @@ import { TouchControls } from './TouchControls';
 
 interface GameHudProps {
   hud: HudSnapshot;
+  showMinimap: boolean;
+  showTutorial: boolean;
+  onDismissTutorial: () => void;
+  onExitFreeRoam: () => void;
   unlockedUpgrades: ShopUpgradeId[];
   muted: boolean;
   onToggleMute: () => void;
@@ -41,6 +45,10 @@ function HeartIcon({ filled }: { filled: boolean }) {
 
 export function GameHud({
   hud,
+  showMinimap,
+  showTutorial,
+  onDismissTutorial,
+  onExitFreeRoam,
   unlockedUpgrades,
   muted,
   onToggleMute,
@@ -60,6 +68,17 @@ export function GameHud({
 }: GameHudProps) {
   const showTouch = useMemo(() => isTouchDevice(), []);
   const lookPointerRef = useRef<{ id: number; x: number; y: number } | null>(null);
+  const [photoMode, setPhotoMode] = useState(false);
+
+  if (photoMode) {
+    return (
+      <div
+        className="fixed inset-0 z-50 pointer-events-auto"
+        onPointerDown={() => setPhotoMode(false)}
+        aria-label="Salir de modo foto"
+      />
+    );
+  }
   const mods = getPlayerUpgradeModifiers(unlockedUpgrades);
   const marchCost = computeAdjustedActionCost(
     Math.round(50 * mods.protestCostMult),
@@ -236,11 +255,60 @@ export function GameHud({
             </div>
             </>
           )}
+          {/* Compact Circular Floating Minimap */}
+          {showMinimap && hud.minimap && (
+            <div className="relative w-14 h-14 sm:w-16 sm:h-16 rounded-full bg-slate-950/75 border border-white/25 overflow-hidden mt-1">
+              {hud.minimap.enemies.map((en, i) => {
+                const dx = ((en.x - hud.minimap!.px) / 24) * 28;
+                const dz = ((en.z - hud.minimap!.pz) / 24) * 28;
+                return (
+                  <span
+                    key={i}
+                    className="absolute w-1.5 h-1.5 rounded-full bg-red-500 -translate-x-1/2 -translate-y-1/2"
+                    style={{ left: `${50 + Math.max(-44, Math.min(44, dx))}%`, top: `${50 + Math.max(-44, Math.min(44, dz))}%` }}
+                  />
+                );
+              })}
+              {hud.minimap.target && (
+                <span
+                  className="absolute w-2 h-2 rounded-full bg-amber-400 -translate-x-1/2 -translate-y-1/2 shadow"
+                  style={{
+                    left: `${50 + Math.max(-42, Math.min(42, ((hud.minimap.target.x - hud.minimap.px) / 24) * 28))}%`,
+                    top: `${50 + Math.max(-42, Math.min(42, ((hud.minimap.target.z - hud.minimap.pz) / 24) * 28))}%`,
+                  }}
+                />
+              )}
+              <span className="absolute left-1/2 top-1/2 w-2 h-2 rounded-full bg-emerald-400 border border-white -translate-x-1/2 -translate-y-1/2" />
+            </div>
+          )}
         </div>
 
         {/* Top-Center: Dynamic Floating Objective / Timer / Wave / Event / Combo / Minigame */}
         <div className="flex flex-col items-center gap-1.5 max-w-[48vw]">
           <div className="flex items-center gap-1.5 flex-wrap justify-center">
+            {hud.isFreeRoam && (
+              <button
+                type="button"
+                onClick={onExitFreeRoam}
+                className="pointer-events-auto floating-glass px-3 py-1 rounded-full text-[11px] font-black text-sky-300 border-sky-400/60"
+              >
+                Turismo Libre · Salir
+              </button>
+            )}
+            {hud.raceProgress !== null && (
+              <div className="floating-glass px-3 py-1 rounded-full flex items-center gap-2">
+                <span className="text-[10px] font-black text-amber-300">META</span>
+                <div className="w-24 sm:w-36 h-2 bg-slate-900 rounded-full overflow-hidden">
+                  <div
+                    className="h-full bg-gradient-to-r from-amber-400 to-emerald-400 origin-left"
+                    style={{ transform: `scaleX(${Math.max(0.03, hud.raceProgress)})` }}
+                  />
+                </div>
+                <span className="font-mono-num text-[11px] font-bold text-white">
+                  {Math.round(hud.raceProgress * 100)}%
+                </span>
+              </div>
+            )}
             {hud.soccerScoreText && (
               <div className="floating-glass px-4 py-1 rounded-full font-mono-num text-sm sm:text-base font-black text-amber-300 border-amber-400/70">
                 {hud.soccerScoreText}
@@ -415,6 +483,15 @@ export function GameHud({
           <div className="pointer-events-auto flex items-center gap-1">
             <button
               type="button"
+              onClick={() => setPhotoMode(true)}
+              className="game-btn game-btn-dark w-8 h-8 sm:w-9 sm:h-9 p-0"
+              aria-label="Modo foto"
+              title="Modo foto"
+            >
+              <Camera className="w-3.5 h-3.5 text-emerald-300" />
+            </button>
+            <button
+              type="button"
               onClick={onToggleCamera}
               className={`game-btn w-8 h-8 sm:w-9 sm:h-9 p-0 ${
                 hud.cameraMode === 'first' ? 'game-btn-blue' : 'game-btn-dark'
@@ -512,6 +589,8 @@ export function GameHud({
       {showTouch && (
         <TouchControls
           hud={hud}
+          showTutorial={showTutorial}
+          onDismissTutorial={onDismissTutorial}
           marchCost={marchCost}
           megaCost={megaCost}
           healCost={healCost}

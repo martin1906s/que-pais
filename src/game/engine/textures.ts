@@ -505,6 +505,70 @@ export function createEcuadorFlagTexture(maxAnisotropy: number): THREE.CanvasTex
   return tex;
 }
 
+/** Classic white & black-pentagon soccer ball procedural texture */
+export function createSoccerBallTexture(): THREE.CanvasTexture {
+  const [canvas, ctx] = createCanvas(256, 128);
+  ctx.fillStyle = '#f8fafc';
+  ctx.fillRect(0, 0, 256, 128);
+  ctx.fillStyle = '#111827';
+  const drawPent = (cx: number, cy: number, r: number) => {
+    ctx.beginPath();
+    for (let i = 0; i < 5; i++) {
+      const a = (i * 2 * Math.PI) / 5 - Math.PI / 2;
+      const x = cx + Math.cos(a) * r;
+      const y = cy + Math.sin(a) * r;
+      if (i === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+    ctx.closePath();
+    ctx.fill();
+  };
+  for (let row = 0; row < 3; row++) {
+    for (let col = 0; col < 5; col++) {
+      const x = col * 52 + (row % 2) * 26;
+      const y = 24 + row * 40;
+      drawPent(x, y, 13);
+    }
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  return tex;
+}
+
+/** Gothic stained-glass rose window texture for La Basílica del Voto Nacional */
+export function createRoseWindowTexture(): THREE.CanvasTexture {
+  const [canvas, ctx] = createCanvas(256, 256);
+  ctx.fillStyle = '#1e1b4b';
+  ctx.beginPath();
+  ctx.arc(128, 128, 124, 0, Math.PI * 2);
+  ctx.fill();
+  const colors = ['#facc15', '#38bdf8', '#ef4444', '#a855f7', '#22c55e', '#f97316'];
+  for (let i = 0; i < 12; i++) {
+    const a0 = (i * Math.PI) / 6;
+    const a1 = a0 + Math.PI / 6;
+    ctx.fillStyle = colors[i % colors.length];
+    ctx.beginPath();
+    ctx.moveTo(128, 128);
+    ctx.arc(128, 128, 108, a0, a1);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = 4;
+    ctx.stroke();
+  }
+  ctx.fillStyle = '#fde047';
+  ctx.beginPath();
+  ctx.arc(128, 128, 28, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+
+
 /**
  * Subtle shared procedural fabric weave bump texture for realistic PBR clothing
  * without extra draw calls or heavy memory usage.
@@ -603,3 +667,5 @@ export function createComicSignTexture(
   tex.anisotropy = maxAnisotropy;
   return tex;
 }
+
+

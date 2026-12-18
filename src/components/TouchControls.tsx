@@ -13,6 +13,8 @@ import type { HudSnapshot } from '../game/types';
 
 interface TouchControlsProps {
   hud: HudSnapshot;
+  showTutorial?: boolean;
+  onDismissTutorial?: () => void;
   marchCost: number;
   megaCost: number;
   healCost: number;
@@ -28,6 +30,8 @@ const MAX_RADIUS = 44;
 
 export function TouchControls({
   hud,
+  showTutorial,
+  onDismissTutorial,
   marchCost,
   megaCost,
   healCost,
@@ -42,6 +46,12 @@ export function TouchControls({
   const pointerIdRef = useRef<number | null>(null);
   const [knob, setKnob] = useState({ x: 0, y: 0 });
   const [active, setActive] = useState(false);
+
+  useEffect(() => {
+    if (!showTutorial || !onDismissTutorial) return;
+    const t = window.setTimeout(onDismissTutorial, 5500);
+    return () => window.clearTimeout(t);
+  }, [showTutorial, onDismissTutorial]);
 
   // CRITICAL: Always reset joystick & interact when unmounting (dialogue/pause/era change)
   useEffect(() => {
@@ -78,6 +88,7 @@ export function TouchControls({
 
   const hasPrompt = Boolean(hud.nearbyPrompt || hud.timingGame?.active);
   const isSoccerKick = hud.nearBall && hud.missionMode === 'partido_gol_2001';
+  const isRace = hud.missionMode === 'marcha_olimpica' || hud.missionMode === 'ciclismo_cumbre';
   const canMarch = hud.walletPlatica >= marchCost && hud.marchReadyRatio >= 0.99;
   const canMega = hud.walletPlatica >= megaCost && hud.megaReadyRatio >= 0.99;
   const canHeal = hud.walletPlatica >= healCost && hud.healReadyRatio >= 0.99;
@@ -91,6 +102,7 @@ export function TouchControls({
         onPointerDown={(e) => {
           if (pointerIdRef.current !== null) return;
           e.preventDefault();
+          onDismissTutorial?.();
           pointerIdRef.current = e.pointerId;
           e.currentTarget.setPointerCapture(e.pointerId);
           setActive(true);
@@ -113,6 +125,11 @@ export function TouchControls({
         }`}
         aria-label="Joystick de movimiento"
       >
+        {showTutorial && (
+          <span className="absolute -top-9 left-1/2 -translate-x-1/2 px-2.5 py-0.5 rounded-full bg-amber-400 text-slate-950 text-[10px] font-black whitespace-nowrap animate-bounce shadow-lg">
+            Muévete aquí
+          </span>
+        )}
         <div
           className={`w-12 h-12 sm:w-14 sm:h-14 rounded-full shadow-lg border-2 ${
             active
@@ -127,7 +144,7 @@ export function TouchControls({
 
       {/* RIGHT: Ultimate + Skill Pills + Instant Action Arc */}
       <div className="pointer-events-none flex flex-col items-end gap-2">
-        {!hud.isMemorial && hud.missionMode !== 'partido_gol_2001' && (
+        {!hud.isMemorial && hud.missionMode !== 'partido_gol_2001' && !isRace && !hud.isFreeRoam && (
           <div className="pointer-events-auto flex items-center gap-1.5 pr-1">
             {ultReady && (
               <button
@@ -238,6 +255,7 @@ export function TouchControls({
             onPointerDown={(e) => {
               e.preventDefault();
               e.stopPropagation();
+              onDismissTutorial?.();
               e.currentTarget.setPointerCapture(e.pointerId);
               onInteractHeld(true);
             }}
@@ -256,12 +274,19 @@ export function TouchControls({
             }`}
             aria-label="Acción"
           >
+            {showTutorial && (
+              <span className="absolute -top-9 right-0 px-2.5 py-0.5 rounded-full bg-amber-400 text-slate-950 text-[10px] font-black whitespace-nowrap animate-bounce shadow-lg">
+                Acción / Usar
+              </span>
+            )}
             {hasPrompt ? <Hand className="w-8 h-8" /> : <Megaphone className="w-8 h-8" />}
             <span className="text-[10px] font-black tracking-wider uppercase leading-none mt-0.5">
               {hud.timingGame?.active
                 ? '¡YA!'
                 : isSoccerKick
                   ? 'GOL'
+                : isRace
+                  ? 'RITMO'
                   : hasPrompt
                     ? 'USAR'
                     : 'VOZ'}

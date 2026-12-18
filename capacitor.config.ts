@@ -2,7 +2,7 @@ import type { CapacitorConfig } from '@capacitor/cli';
 
 const config: CapacitorConfig = {
   appId: 'com.cronicasdecarondelet.app',
-  appName: 'Crónicas de Carondelet',
+  appName: '¡Qué País! Ecuador 3D',
   webDir: 'dist',
   server: {
     androidScheme: 'https',

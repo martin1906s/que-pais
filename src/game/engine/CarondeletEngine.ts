@@ -47,7 +47,7 @@ import {
   type AnimatedCharacterRig,
 } from './characters';
 import { buildPlazaWorld, type PlazaWorldHandles } from './plazaWorld';
-import { createContactShadowTexture } from './textures';
+import { createContactShadowTexture, createSoccerBallTexture } from './textures';
 
 export interface EngineCallbacks {
   onPhaseChange: (phase: GamePhase, outcome: GameOutcome, stats: RunStats, eraIndex: number) => void;
@@ -57,6 +57,8 @@ export interface EngineCallbacks {
   onWalletChange: (deltaPlatica: number) => void;
   onRelicFound?: (eraId: string) => void;
   onEndlessWave?: (wave: number) => void;
+  onAchievement?: (achievementId: string) => void;
+  onDailyComplete?: () => void;
   onToggleSummary?: () => void;
 }
 
@@ -267,6 +269,16 @@ export class CarondeletEngine {
   private cameraMode: CameraMode = 'third';
   private fpYaw = Math.PI;
   private fpPitch = -0.06;
+  private fpSensitivity = 1.0;
+  private dailyModifier: 'none' | 'first_person' | 'rain' | 'double_speed' = 'none';
+  private isDailyRun = false;
+  private playerBike: THREE.Group | null = null;
+  private bossWaveRing: THREE.Mesh | null = null;
+  private bossWaveRadius = 0;
+  private bossWaveActive = false;
+  private bossWaveCooldown = 4.2;
+  private bossWaveOriginX = 0;
+  private bossWaveOriginZ = 0;
 
   // Game State
   private phase: GamePhase = 'title';
@@ -342,6 +354,7 @@ export class CarondeletEngine {
   private ultimateCharge = 0;
   private maxComboInEra = 0;
   private isEndless = false;
+  private isFreeRoam = false;
   private relicMesh: THREE.Mesh | null = null;
   private relicCollected = false;
 
@@ -603,8 +616,13 @@ export class CarondeletEngine {
       this.shadowTex,
       1.05,
     );
-    this.playerRig.root.position.set(this.px, this.py, this.pz);
+    this.playerRig.root.position.set(this.px, this.playerBike ? this.py + 0.35 : this.py, this.pz);
     this.playerRig.root.rotation.y = this.pFacing;
+    if (this.playerBike) {
+      this.playerBike.position.set(this.px, this.py, this.pz);
+      this.playerBike.rotation.y = this.pFacing;
+      this.playerBike.visible = this.cameraMode !== 'first' || this.phase !== 'playing';
+    }
     this.playerRig.root.visible = this.cameraMode !== 'first' || this.phase !== 'playing';
     this.scene.add(this.playerRig.root);
   }
@@ -631,9 +649,36 @@ export class CarondeletEngine {
 
   public rotateFirstPerson(deltaX: number, deltaY: number): void {
     if (this.cameraMode !== 'first' || this.phase !== 'playing' || this.activeDialogue) return;
-    this.fpYaw -= deltaX * 0.0055;
-    this.fpPitch = clamp(this.fpPitch - deltaY * 0.004, -0.52, 0.42);
+    this.fpYaw -= deltaX * 0.0055 * this.fpSensitivity;
+    this.fpPitch = clamp(this.fpPitch - deltaY * 0.004 * this.fpSensitivity, -0.52, 0.42);
     this.pFacing = this.fpYaw;
+  }
+
+  public setFpSensitivity(sens: number): void {
+    this.fpSensitivity = clamp(sens, 0.5, 2.0);
+  }
+
+  public startDailyChallenge(eraIndex: number, modifier: 'first_person' | 'rain' | 'double_speed'): void {
+    this.isEndless = false;
+    this.isDailyRun = true;
+    this.dailyModifier = modifier;
+    this.startNewGame(eraIndex, true);
+    if (modifier === 'first_person') {
+      this.cameraMode = 'first';
+      this.playerRig.root.visible = false;
+    } else if (modifier === 'rain') {
+      this.isRaining = true;
+      this.rainTimer = 999;
+      this.audio.setRainAmbient(true);
+    }
+    const label =
+      modifier === 'first_person'
+        ? 'RETO DIARIO · 1ª PERSONA'
+        : modifier === 'rain'
+          ? 'RETO DIARIO · TORMENTA'
+          : 'RETO DIARIO · TURBO x2';
+    this.triggerEventBanner(label, '#FACC15');
+    this.emitHud(true);
   }
 
   public setMenuScreen(screen: 'title' | 'episodes' | 'shop'): void {
@@ -957,10 +1002,33 @@ export class CarondeletEngine {
   }
 
   public startEndlessMode(): void {
+    this.isFreeRoam = false;
     this.isEndless = true;
     const idx = ERAS.findIndex((e) => e.id === 'era_2010_30s');
     this.startNewGame(idx >= 0 ? idx : 0, true);
     this.showCallout('¡PLAZA SIN FIN · OLEADA 1!', '#F59E0B');
+  }
+
+  public startFreeRoam(eraIndex: number): void {
+    this.isEndless = false;
+    this.isDailyRun = false;
+    this.dailyModifier = 'none';
+    this.isFreeRoam = true;
+    this.startNewGame(eraIndex, true);
+    // Remove enemies, timers, and objective markers for pure peaceful 3D exploration & photo mode!
+    for (const e of this.enemies) {
+      e.rig.root.visible = false;
+      e.telegraphRing.visible = false;
+      if (e.visionCone) e.visionCone.visible = false;
+    }
+    this.enemies = [];
+    this.objectives.forEach((o) => { o.group.visible = false; });
+    if (this.relayRing) this.relayRing.visible = false;
+    if (this.extractionPortal) this.extractionPortal.visible = false;
+    this.missionTimerSec = null;
+    this.compassArrow.visible = false;
+    this.showCallout('TURISMO LIBRE · EXPLORA', '#38BDF8');
+    this.emitHud(true);
   }
 
   private addCombo(amount = 1): void {
@@ -969,6 +1037,7 @@ export class CarondeletEngine {
     if (this.comboCount > this.maxComboInEra) this.maxComboInEra = this.comboCount;
     this.comboTimer = 4.6;
     this.ultimateCharge = Math.min(100, this.ultimateCharge + 14 * amount * passive.ultGainMult);
+    if (this.comboCount >= 5) this.callbacks.onAchievement?.('combo_5');
     if (this.comboCount >= 2) {
       this.stats.score += 15 * this.comboCount;
     }
@@ -1123,6 +1192,11 @@ export class CarondeletEngine {
     this.playerHasBall = false;
     this.ballStealCooldown = 0;
     this.celebrationFans = [];
+    this.playerBike = null;
+    this.bossWaveRing = null;
+    this.bossWaveActive = false;
+    this.bossWaveCooldown = 4.2;
+    this.audio.setRainAmbient(false);
     this.relicMesh = null;
     this.relicCollected = false;
     while (this.eraActorsGroup.children.length > 0) {
@@ -1255,11 +1329,54 @@ export class CarondeletEngine {
       era.missionMode === 'escape_ciudad' ||
       era.missionMode === 'oleada_resistencia' ||
       era.missionMode === 'relevo_mensajero' ||
-      era.missionMode === 'partido_gol_2001'
+      era.missionMode === 'partido_gol_2001' ||
+      era.missionMode === 'marcha_olimpica' ||
+      era.missionMode === 'ciclismo_cumbre'
     ) {
       this.objectives.forEach((o) => {
         o.group.visible = false;
       });
+    }
+
+    if (era.missionMode === 'marcha_olimpica' || era.missionMode === 'ciclismo_cumbre') {
+      if (this.leaderRig) this.leaderRig.root.visible = false;
+      if (this.leaderMarker) this.leaderMarker.visible = false;
+      if (this.informantRig) this.informantRig.root.visible = false;
+      this.missionTimerSec = 28;
+      // 4 glowing turbo/water pads along the track
+      for (const [bx, bz] of [[-4, 12], [4, 7], [-3.5, 2], [3.5, -2]]) {
+        const pad = new THREE.Mesh(
+          new THREE.CylinderGeometry(1.35, 1.5, 0.1, 14),
+          new THREE.MeshBasicMaterial({
+            color: era.missionMode === 'ciclismo_cumbre' ? 0xec4899 : 0xfacc15,
+            transparent: true,
+            opacity: 0.72,
+            depthWrite: false,
+          }),
+        );
+        pad.position.set(bx, 0.06, bz);
+        this.eraActorsGroup.add(pad);
+        this.boostPads.push({ mesh: pad, x: bx, z: bz, cd: 0 });
+      }
+      if (era.missionMode === 'ciclismo_cumbre') {
+        const bike = new THREE.Group();
+        const wheelGeo = new THREE.TorusGeometry(0.36, 0.06, 8, 16);
+        const wheelMat = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.7 });
+        const frameMat = new THREE.MeshStandardMaterial({ color: 0xec4899, metalness: 0.7, roughness: 0.25 });
+        const wFront = new THREE.Mesh(wheelGeo, wheelMat);
+        wFront.rotation.y = Math.PI / 2;
+        wFront.position.set(0, 0.36, 0.62);
+        const wBack = new THREE.Mesh(wheelGeo, wheelMat);
+        wBack.rotation.y = Math.PI / 2;
+        wBack.position.set(0, 0.36, -0.58);
+        const frame = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.18, 1.2), frameMat);
+        frame.position.set(0, 0.62, 0.02);
+        const handle = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.08, 0.1), frameMat);
+        handle.position.set(0, 0.98, 0.56);
+        bike.add(wFront, wBack, frame, handle);
+        this.eraActorsGroup.add(bike);
+        this.playerBike = bike;
+      }
     }
 
     if (era.missionMode === 'partido_gol_2001') {
@@ -1268,10 +1385,11 @@ export class CarondeletEngine {
       if (this.leaderMarker) this.leaderMarker.visible = false;
       if (this.informantRig) this.informantRig.root.visible = false;
 
-      // Spawn 3D soccer ball
+      // Spawn 3D soccer ball with classic black-pentagon texture!
+      const ballTex = createSoccerBallTexture();
       const ball = new THREE.Mesh(
-        new THREE.IcosahedronGeometry(0.42, 1),
-        new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.35, metalness: 0.08 }),
+        new THREE.SphereGeometry(0.42, 16, 12),
+        new THREE.MeshStandardMaterial({ map: ballTex, roughness: 0.32, metalness: 0.06 }),
       );
       this.bx = 0;
       this.by = 0.42;
@@ -1387,7 +1505,11 @@ export class CarondeletEngine {
     }
 
     // Spawn 4 interactive Role NPCs so every plaza feels alive (except pure soccer pitch!)
-    if (era.missionMode !== 'partido_gol_2001') {
+    if (
+      era.missionMode !== 'partido_gol_2001' &&
+      era.missionMode !== 'marcha_olimpica' &&
+      era.missionMode !== 'ciclismo_cumbre'
+    ) {
       this.spawnRoleNpcs(era);
     }
 
@@ -1490,6 +1612,10 @@ export class CarondeletEngine {
       this.px = 0;
       this.pz = 11.5;
       this.pFacing = Math.PI;
+    } else if (era.missionMode === 'marcha_olimpica' || era.missionMode === 'ciclismo_cumbre') {
+      this.px = 0;
+      this.pz = 17.5;
+      this.pFacing = Math.PI;
     } else {
       this.px = PLAYER_SPAWN.x;
       this.pz = PLAYER_SPAWN.z;
@@ -1527,8 +1653,12 @@ export class CarondeletEngine {
     this.callbacks.onPhaseChange('playing', 'none', { ...this.stats }, this.eraIndex);
 
     const era = ERAS[this.eraIndex];
-    if (era.missionMode === 'partido_gol_2001') {
-      // No dialogue on the soccer pitch — jump straight into panoramic stadium intro!
+    if (this.isFreeRoam) return;
+    if (
+      era.missionMode === 'partido_gol_2001' ||
+      era.missionMode === 'marcha_olimpica' ||
+      era.missionMode === 'ciclismo_cumbre'
+    ) {
       this.setDialogue(null);
       this.launchEraIntroCutscene(era);
     } else if (skipIntroComic) {
@@ -1562,6 +1692,10 @@ export class CarondeletEngine {
 
   public returnToTitle(): void {
     this.isEndless = false;
+    this.isFreeRoam = false;
+    this.isDailyRun = false;
+    this.dailyModifier = 'none';
+    this.audio.setRainAmbient(false);
     this.cutscene = null;
     this.clearInputs();
     this.phase = 'title';
@@ -1749,6 +1883,15 @@ export class CarondeletEngine {
         (this.stats.hp >= this.stats.maxHp - 1 ? 1 : 0) +
         (this.maxComboInEra >= 3 ? 1 : 0);
       this.callbacks.onProgressUnlock(this.eraIndex, this.stats.score, stars);
+      this.callbacks.onAchievement?.('first_era');
+      if (this.isDailyRun) {
+        this.callbacks.onDailyComplete?.();
+        this.callbacks.onAchievement?.('daily_win');
+        this.isDailyRun = false;
+        this.dailyModifier = 'none';
+        this.returnToTitle();
+        return;
+      }
       const nextIdx = getNextEraIndex(this.eraIndex);
       if (nextIdx !== null) {
         this.loadEraScene(nextIdx);
@@ -1917,7 +2060,16 @@ export class CarondeletEngine {
       return;
     }
 
-    // 0. If precision timing minigame is open, tapping ACCIÓN locks the cursor!
+    // -0.5. Rhythm sprint tap in marcha_olimpica / ciclismo_cumbre!
+    if (
+      ERAS[this.eraIndex]?.missionMode === 'marcha_olimpica' ||
+      ERAS[this.eraIndex]?.missionMode === 'ciclismo_cumbre'
+    ) {
+      this.speedBoostTimer = Math.max(this.speedBoostTimer, 0.72);
+      void hapticTap('light');
+      this.spawnParticleBurst(this.px, 0.5, this.pz, 4, [0xfacc15, 0xec4899], 2.6);
+      return;
+    }
     if (this.timingGame) {
       this.tapTimingGame();
       return;
@@ -2160,6 +2312,7 @@ export class CarondeletEngine {
     if (deflectedCount > 0) {
       this.addCombo(2);
       this.slowMoTimer = 0.26;
+      this.callbacks.onAchievement?.('parry_master');
       void hapticTap('heavy');
       this.showCallout('¡DEVUELTO!', '#38BDF8', '¡PARRY!');
     }
@@ -2427,7 +2580,10 @@ export class CarondeletEngine {
       }
       if (this.rainTimer > 0) {
         this.rainTimer = Math.max(0, this.rainTimer - simDt);
-        if (this.rainTimer <= 0) this.isRaining = false;
+        if (this.rainTimer <= 0) {
+          this.isRaining = false;
+          this.audio.setRainAmbient(false);
+        }
       }
       if (this.activeEventBanner) {
         this.activeEventBanner.timer -= simDt;
@@ -2652,8 +2808,9 @@ export class CarondeletEngine {
       this.dashTimer = Math.max(0, this.dashTimer - dt);
     } else {
       const boostMult = this.speedBoostTimer > 0 ? 1.44 : 1.0;
+      const dailyMult = this.dailyModifier === 'double_speed' ? 1.38 : 1.0;
       const passive = getSkinPassive(this.selectedSkinId);
-      const moveSpeed = 8.4 * mods.moveSpeedMult * passive.speedMult * boostMult;
+      const moveSpeed = 8.4 * mods.moveSpeedMult * passive.speedMult * boostMult * dailyMult;
       const targetVx = ix * moveSpeed;
       const targetVz = iz * moveSpeed;
       const accel = 1 - Math.exp(-15 * dt);
@@ -2698,8 +2855,13 @@ export class CarondeletEngine {
     }
 
     this.walkPhase += movedDist * 3.1;
-    this.playerRig.root.position.set(this.px, this.py, this.pz);
+    this.playerRig.root.position.set(this.px, this.playerBike ? this.py + 0.35 : this.py, this.pz);
     this.playerRig.root.rotation.y = this.pFacing;
+    if (this.playerBike) {
+      this.playerBike.position.set(this.px, this.py, this.pz);
+      this.playerBike.rotation.y = this.pFacing;
+      this.playerBike.visible = this.cameraMode !== 'first' || this.phase !== 'playing';
+    }
     this.playerRig.shadowMesh.position.y = 0.018 - this.py;
     this.playerRig.shadowMesh.scale.setScalar(clamp(1 - this.py * 0.14, 0.45, 1.05));
 
@@ -3141,7 +3303,15 @@ export class CarondeletEngine {
   }
 
   private damagePlayer(damage: number, platicaLoss: number, fromX: number, fromZ: number): void {
-    if (ERAS[this.eraIndex]?.missionMode === 'partido_gol_2001') return; // No HP damage in soccer!
+    const mode = ERAS[this.eraIndex]?.missionMode;
+    if (mode === 'partido_gol_2001') return;
+    if (mode === 'marcha_olimpica' || mode === 'ciclismo_cumbre') {
+      // Gentle bump instead of HP loss in sports races
+      this.pz = Math.min(18.5, this.pz + 1.1);
+      this.speedBoostTimer = 0;
+      void hapticTap('light');
+      return;
+    }
     if (this.invulnTimer > 0 || this.phase !== 'playing') return;
     // Taking damage interrupts active vigil channeling or timing minigame!
     this.channelProgress = 0;
@@ -3502,8 +3672,12 @@ export class CarondeletEngine {
       }
     }
 
-    // Skip random events in pure soccer match
-    if (era.missionMode === 'partido_gol_2001') return;
+    if (this.isFreeRoam) return;
+    if (
+      era.missionMode === 'partido_gol_2001' ||
+      era.missionMode === 'marcha_olimpica' ||
+      era.missionMode === 'ciclismo_cumbre'
+    ) return;
 
     // Trigger dynamic world event every ~19–24 seconds
     this.eventCooldown -= dt;
@@ -3513,6 +3687,7 @@ export class CarondeletEngine {
       if (roll === 0) {
         this.isRaining = true;
         this.rainTimer = 14;
+        this.audio.setRainAmbient(true);
         this.triggerEventBanner('Llovizna andina en la plaza', '#38BDF8');
       } else if (roll === 1) {
         this.spawnAlly(this.px + (Math.random() > 0.5 ? 2.5 : -2.5), this.pz + 1.5, false, this.allies.length % 3);
@@ -3539,6 +3714,7 @@ export class CarondeletEngine {
   }
 
   private completeAllMissionObjectives(calloutText: string): void {
+    if (this.isFreeRoam) return;
     const era = ERAS[this.eraIndex];
     if (this.objectives.every((o) => o.collected)) return;
     this.objectives.forEach((o) => {
@@ -3569,7 +3745,10 @@ export class CarondeletEngine {
         this.waveCurrent += 1;
         this.waveDefeated = 0;
         this.waveNeeded = 2 + this.waveCurrent;
-        if (this.isEndless) this.callbacks.onEndlessWave?.(this.waveCurrent);
+        if (this.isEndless) {
+          this.callbacks.onEndlessWave?.(this.waveCurrent);
+          if (this.waveCurrent >= 5) this.callbacks.onAchievement?.('endless_5');
+        }
         this.spawnDynamicEnemy(1.05, 'Refuerzo de Oleada');
         if (this.waveCurrent % 3 === 0) {
           this.spawnDynamicEnemy(1.48, 'Jefe de Operaciones');
@@ -3586,6 +3765,7 @@ export class CarondeletEngine {
   }
 
   private updateSpecialModes(dt: number): void {
+    if (this.isFreeRoam) return;
     const era = ERAS[this.eraIndex];
     if (this.objectives.every((o) => o.collected)) return;
 
@@ -3595,6 +3775,84 @@ export class CarondeletEngine {
         this.damagePlayer(1, 0, this.px, this.pz - 1);
         this.missionTimerSec = 12;
         this.showCallout('¡TIEMPO EXTRA +12s!', '#EF4444');
+      }
+    }
+
+    if (era.missionMode === 'marcha_olimpica' || era.missionMode === 'ciclismo_cumbre') {
+      for (const pad of this.boostPads) {
+        if (pad.cd > 0) pad.cd = Math.max(0, pad.cd - dt);
+        pad.mesh.scale.setScalar(1 + Math.sin(this.elapsed * 6 + pad.x) * 0.08);
+        if (pad.cd <= 0 && Math.hypot(this.px - pad.x, this.pz - pad.z) < 1.9) {
+          pad.cd = 3.0;
+          this.speedBoostTimer = 2.6;
+          this.audio.playDash();
+          void hapticTap('medium');
+          this.spawnParticleBurst(pad.x, 0.5, pad.z, 10, [0xfacc15, 0xec4899], 4.5);
+        }
+      }
+      if (this.pz <= -5.2) {
+        this.slowMoTimer = 0.3;
+        this.audio.playStadiumGoalRoar();
+        this.spawnParticleBurst(this.px, 2.0, this.pz, 36, [0xfacc15, 0x1d4ed8, 0xdc2626], 7.0);
+        this.objectives.forEach((o) => { o.collected = true; });
+        this.missionTimerSec = null;
+        this.callbacks.onProgressUnlock(this.eraIndex, this.stats.score + 250, 3);
+        this.callbacks.onAchievement?.('first_era');
+        this.setDialogue({
+          eraId: era.id,
+          kind: 'era_decision',
+          title: era.title,
+          subtitle: era.subtitle,
+          yearTag: era.yearLabel,
+          locationLabel: era.locationLabel,
+          beats: [{ side: 'left', speaker: era.leaderName, role: era.leaderRole, portraitId: era.leaderPortrait, quote: era.leaderResolutionPrompt, accentHex: '#FACC15' }],
+          choices: era.choices,
+        });
+        this.emitHud(true);
+      }
+      return;
+    }
+
+    // Mini-Boss jumpable shockwave ring in wave/endless mode!
+    if ((era.missionMode === 'oleada_resistencia' || this.isEndless) && this.waveCurrent >= 3) {
+      if (!this.bossWaveActive) {
+        this.bossWaveCooldown -= dt;
+        const boss = this.enemies.find((e) => e.name.includes('Jefe') && e.state !== 'stunned');
+        if (boss && this.bossWaveCooldown <= 0) {
+          this.bossWaveCooldown = 4.8;
+          this.bossWaveActive = true;
+          this.bossWaveRadius = 1.0;
+          this.bossWaveOriginX = boss.x;
+          this.bossWaveOriginZ = boss.z;
+          if (!this.bossWaveRing) {
+            this.bossWaveRing = new THREE.Mesh(
+              new THREE.RingGeometry(0.85, 1.0, 28),
+              new THREE.MeshBasicMaterial({ color: 0xef4444, side: THREE.DoubleSide, transparent: true, opacity: 0.85, depthWrite: false }),
+            );
+            this.bossWaveRing.rotation.x = -Math.PI / 2;
+            this.eraActorsGroup.add(this.bossWaveRing);
+          }
+          this.bossWaveRing.position.set(boss.x, 0.12, boss.z);
+          this.bossWaveRing.visible = true;
+          this.audio.playTelegraph();
+        }
+      } else if (this.bossWaveRing) {
+        const prevR = this.bossWaveRadius;
+        this.bossWaveRadius += dt * 7.5;
+        this.bossWaveRing.scale.setScalar(this.bossWaveRadius);
+        const distP = Math.hypot(this.px - this.bossWaveOriginX, this.pz - this.bossWaveOriginZ);
+        if (distP >= prevR - 0.3 && distP <= this.bossWaveRadius + 0.3) {
+          if (this.py < 0.5) {
+            this.damagePlayer(1, 0, this.bossWaveOriginX, this.bossWaveOriginZ);
+          } else {
+            this.addCombo(1);
+            this.showCallout('¡SALTADO!', '#38BDF8');
+          }
+        }
+        if (this.bossWaveRadius >= 14.5) {
+          this.bossWaveActive = false;
+          this.bossWaveRing.visible = false;
+        }
       }
     }
 
@@ -3749,6 +4007,7 @@ export class CarondeletEngine {
         this.clearInputs();
         this.world.setStadiumGoalScored(true, this.renderer.capabilities.getMaxAnisotropy());
         this.audio.playStadiumGoalRoar();
+        this.callbacks.onAchievement?.('gol_2001');
         void hapticTap('heavy');
 
         // Spawn 2 yellow teammates running to celebrate with player
@@ -3810,7 +4069,9 @@ export class CarondeletEngine {
     // 4. Update 3D Compass Arrow pointing to active target
     let tx: number | null = null;
     let tz: number | null = null;
-    if (era.missionMode === 'partido_gol_2001' && !this.goalScored2001) {
+    if (era.missionMode === 'marcha_olimpica' || era.missionMode === 'ciclismo_cumbre') {
+      tx = 0; tz = -6.2;
+    } else if (era.missionMode === 'partido_gol_2001' && !this.goalScored2001) {
       if (!this.playerHasBall) {
         tx = this.bx; tz = this.bz;
       } else {
@@ -3837,7 +4098,7 @@ export class CarondeletEngine {
         tz = LEADER_POS.z;
       }
     }
-    if (tx !== null && tz !== null && this.phase === 'playing' && !this.activeDialogue && !this.cutscene) {
+    if (tx !== null && tz !== null && this.phase === 'playing' && !this.activeDialogue && !this.cutscene && !this.isFreeRoam) {
       const ang = Math.atan2(tx - this.px, tz - this.pz);
       this.compassArrow.visible = true;
       this.compassArrow.position.set(this.px + Math.sin(ang) * 1.55, 0.35 + Math.sin(this.elapsed * 6) * 0.08, this.pz + Math.cos(ang) * 1.55);
@@ -3876,19 +4137,20 @@ export class CarondeletEngine {
       return;
     }
 
+    this.audio.playEraMotif(era.sortYear);
     if (era.id === 'era_2024_quitofest_lolabum') {
       this.cutscene = {
         kind: 'tiktok',
         timer: 5.8,
-        handle: '@PalacioTrends · En vivo',
-        caption: 'Cuando se va la luz pero toca subir trend',
+        handle: '@DaniloNobita · Parodia',
+        caption: 'Danilo Nobita: cuando se va la luz pero toca subir trend',
         subtext: '♪ Sonido original — Apagón Remix (Parodia)',
       };
     } else if (era.id === 'era_1996_abdala') {
       this.cutscene = {
         kind: 'intro_dance',
         timer: 3.8,
-        caption: '¡Arranca el show de la tarima!',
+        caption: '¡Abdalón Búcaro prende la tarima!',
         subtext: 'Luces, micrófono y promesas en el malecón',
       };
     } else if (era.id === 'era_2001_clasificacion') {
@@ -3910,9 +4172,13 @@ export class CarondeletEngine {
   }
 
   private getNearbyPrompt(): string | null {
-    if (this.phase !== 'playing' || this.activeDialogue || this.cutscene) return null;
+    if (this.phase !== 'playing' || this.activeDialogue || this.cutscene || this.isFreeRoam) return null;
     const era = ERAS[this.eraIndex];
-    if (era.missionMode === 'partido_gol_2001') return null;
+    if (
+      era.missionMode === 'partido_gol_2001' ||
+      era.missionMode === 'marcha_olimpica' ||
+      era.missionMode === 'ciclismo_cumbre'
+    ) return null;
 
     if (era.missionMode === 'encender_protesta') {
       for (const obj of this.objectives) {
@@ -4010,12 +4276,29 @@ export class CarondeletEngine {
       ultimateRatio: this.ultimateCharge / 100,
       relicFound: this.relicCollected,
       isEndless: this.isEndless,
+      isFreeRoam: this.isFreeRoam,
       nearBall: this.nearBall,
       soccerScoreText:
         era.missionMode === 'partido_gol_2001'
           ? this.goalScored2001
             ? 'ECU 1 - 1 URU'
             : 'ECU 0 - 1 URU'
+          : null,
+      raceProgress:
+        era.missionMode === 'marcha_olimpica' || era.missionMode === 'ciclismo_cumbre'
+          ? clamp((17.5 - this.pz) / (17.5 - -5.2), 0, 1)
+          : null,
+      minimap:
+        this.phase === 'playing' && !this.activeDialogue && !this.cutscene
+          ? {
+              px: this.px,
+              pz: this.pz,
+              facing: this.pFacing,
+              enemies: this.enemies.map((e) => ({ x: e.x, z: e.z })),
+              target: this.compassArrow.visible
+                ? { x: this.compassArrow.position.x + Math.sin(this.compassArrow.rotation.y) * 8, z: this.compassArrow.position.z + Math.cos(this.compassArrow.rotation.y) * 8 }
+                : null,
+            }
           : null,
       cutscene: this.cutscene
         ? {

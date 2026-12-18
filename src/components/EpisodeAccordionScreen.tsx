@@ -1,4 +1,4 @@
-import { ArrowLeft, BookOpen, Check, Gem, Play, Star } from 'lucide-react';
+import { ArrowLeft, BookOpen, Check, Compass, Gem, Play, Star } from 'lucide-react';
 import { useState } from 'react';
 import { ERA_GROUPS, ERAS } from '../game/eras';
 import { PORTRAIT_ASSETS } from '../game/portraits';
@@ -8,6 +8,7 @@ interface EpisodeAccordionScreenProps {
   save: SaveProgress;
   onSelectDifficulty: (difficulty: SaveProgress['difficulty']) => void;
   onStartEra: (eraIndex: number) => void;
+  onStartFreeRoam: (eraIndex: number) => void;
   onOpenSummary: (eraId: string) => void;
   onBack: () => void;
 }
@@ -15,6 +16,7 @@ interface EpisodeAccordionScreenProps {
 export function EpisodeAccordionScreen({
   save,
   onStartEra,
+  onStartFreeRoam,
   onOpenSummary,
   onBack,
 }: EpisodeAccordionScreenProps) {
@@ -99,6 +101,15 @@ export function EpisodeAccordionScreen({
               aria-label="Resumen"
             >
               <BookOpen className="w-4 h-4 text-sky-300" />
+            </button>
+            <button
+              type="button"
+              onClick={() => onStartFreeRoam(activeEra.index)}
+              className="game-btn game-btn-blue text-xs px-3.5 py-2.5"
+              title="Turismo Libre (sin enemigos)"
+            >
+              <Compass className="w-4 h-4" />
+              <span className="hidden sm:inline">Pasear</span>
             </button>
             <button
               type="button"

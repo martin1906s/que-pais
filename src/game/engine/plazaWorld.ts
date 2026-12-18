@@ -8,6 +8,7 @@ import {
   createEcuadorFlagTexture,
   createGrassTextures,
   createPlazaCobbleTextures,
+  createRoseWindowTexture,
   createSkyDomeTexture,
   createTerracottaRoofTextures,
   createWaterBumpTexture,
@@ -976,7 +977,7 @@ export function buildPlazaWorld(
       venueGroup.add(studio, screen, onAir);
       sirenLights.push(onAir);
 
-      addSignboard('SEÑAL EN VIVO', 'ESTUDIOS CANAL 10 · FICCIÓN', 0, 8.2, -8.1, 14, 1.9, 0, aniso);
+      addSignboard('SEÑAL EN VIVO', 'ESTUDIOS CANAL X · FICCIÓN', 0, 8.2, -8.1, 14, 1.9, 0, aniso);
 
       // Satellite Broadcast Van on Right (center studio floor stays open for Defense Zone!)
       const van = new THREE.Mesh(new THREE.BoxGeometry(5.6, 2.8, 3.4), mats.hospitalWhite);
@@ -998,7 +999,7 @@ export function buildPlazaWorld(
       trussTop.position.set(0, 10.8, -11.4);
       venueGroup.add(stageDeck, rigWall, trussTop);
 
-      addSignboard('PARQUE BICENTENARIO · NOCHE DE APAGONES', 'FESTIVAL ANDINO · LOS PARARRAYOS', 0, 7.8, -13.8, 15, 2.0, 0, aniso);
+      addSignboard('PARQUE BICENTENARIO · NOCHE DE APAGONES', 'QUITOROCK · LOLABUMBUM', 0, 7.8, -13.8, 15, 2.0, 0, aniso);
       addFlagPole(15, 2.2, -10.5, 5.2);
 
       [-13.1, 13.1].forEach((sx) => {
@@ -1243,6 +1244,325 @@ export function buildPlazaWorld(
       }
       addFlagPole(-18, 0, -9.8, 2.2);
       addFlagPole(18, 0, -9.8, 2.2);
+    } else if (v === 'basilica_quito') {
+      // BASÍLICA DEL VOTO NACIONAL — QUITO (NEOGÓTICA)
+      plazaFloor.material = mats.cobble;
+      const stoneDark = new THREE.MeshStandardMaterial({ color: 0x6b6760, roughness: 0.86, bumpMap: carondeletStucco.bumpMap, bumpScale: 0.08 });
+      const nave = new THREE.Mesh(new THREE.BoxGeometry(22, 16, 12), stoneDark);
+      nave.position.set(0, 8, -16);
+      nave.castShadow = true;
+      venueGroup.add(nave);
+      // Twin Neo-Gothic Towers with pointed spires & golden crosses
+      for (const tx of [-8.2, 8.2]) {
+        const tower = new THREE.Mesh(new THREE.BoxGeometry(5.2, 26, 5.2), stoneDark);
+        tower.position.set(tx, 13, -12.2);
+        tower.castShadow = true;
+        const spire = new THREE.Mesh(new THREE.ConeGeometry(3.4, 11, 4), stoneDark);
+        spire.position.set(tx, 31.5, -12.2);
+        spire.rotation.y = Math.PI / 4;
+        const cross = new THREE.Mesh(new THREE.BoxGeometry(0.35, 2.4, 0.35), mats.gold);
+        cross.position.set(tx, 38, -12.2);
+        const crossBar = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.35, 0.35), mats.gold);
+        crossBar.position.set(tx, 38.4, -12.2);
+        // Gothic arched window slot
+        const arch = new THREE.Mesh(new THREE.BoxGeometry(1.6, 5.2, 0.3), mats.warmWindowGlow);
+        arch.position.set(tx, 17, -9.5);
+        venueGroup.add(tower, spire, cross, crossBar, arch);
+      }
+      // Glowing Rose Window in center
+      const roseTex = createRoseWindowTexture();
+      activeSignTextures.push(roseTex);
+      const rose = new THREE.Mesh(
+        new THREE.CircleGeometry(2.9, 24),
+        new THREE.MeshBasicMaterial({ map: roseTex }),
+      );
+      rose.position.set(0, 12.2, -9.85);
+      venueGroup.add(rose);
+      // Central portal & grand steps
+      const portal = new THREE.Mesh(new THREE.BoxGeometry(4.2, 6.2, 0.6), mats.wood);
+      portal.position.set(0, 3.1, -9.9);
+      venueGroup.add(portal);
+      for (let s = 0; s < 4; s++) {
+        const step = new THREE.Mesh(new THREE.BoxGeometry(24 - s * 1.2, 0.25, 1.4), mats.stone);
+        step.position.set(0, 0.12 + s * 0.22, -7.2 - s * 0.9);
+        venueGroup.add(step);
+      }
+      addSignboard('QUITO · PATRIMONIO CULTURAL', 'BASÍLICA DEL VOTO NACIONAL', 0, 17.5, -9.8, 12, 1.7, 0, aniso);
+      addInstancedLamps([[-14, -2], [14, -2], [-14, 15], [14, 15]]);
+      addInstancedTrees([[-19, 2], [19, 2], [-19, 14], [19, 14]], false, 0x2f6f3e);
+    } else if (v === 'panecillo_quito') {
+      // EL PANECILLO — QUITO (VIRGEN ALADA Y MIRADOR)
+      plazaFloor.material = mats.cobble;
+      const plazaDisk = new THREE.Mesh(new THREE.CylinderGeometry(18, 22, 0.25, 32), mats.stone);
+      plazaDisk.position.set(0, -0.05, 6);
+      venueGroup.add(plazaDisk);
+      // Monumental Pedestal & Winged Virgin Statue (silver-aluminum finish)
+      const pedBase = new THREE.Mesh(new THREE.CylinderGeometry(3.4, 4.4, 3.5, 12), mats.stone);
+      pedBase.position.set(0, 1.75, -10.5);
+      const pedMid = new THREE.Mesh(new THREE.CylinderGeometry(2.4, 3.2, 6.5, 12), mats.stone);
+      pedMid.position.set(0, 6.75, -10.5);
+      const globe = new THREE.Mesh(new THREE.SphereGeometry(2.0, 16, 12), mats.steel);
+      globe.position.set(0, 11.4, -10.5);
+      const silverMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.78, roughness: 0.25, envMapIntensity: 1.4 });
+      const robe = new THREE.Mesh(new THREE.ConeGeometry(1.85, 8.8, 14), silverMat);
+      robe.position.set(0, 16.8, -10.5);
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.82, 12, 10), silverMat);
+      head.position.set(0, 21.8, -10.5);
+      const halo = new THREE.Mesh(new THREE.TorusGeometry(1.25, 0.1, 8, 20), mats.gold);
+      halo.position.set(0, 22.4, -10.5);
+      // Wide iconic wings!
+      for (const side of [-1, 1]) {
+        const wing = new THREE.Mesh(new THREE.BoxGeometry(4.8, 2.2, 0.3), silverMat);
+        wing.position.set(side * 2.9, 18.8, -11.4);
+        wing.rotation.z = side * 0.48;
+        wing.rotation.y = side * -0.25;
+        venueGroup.add(wing);
+      }
+      venueGroup.add(pedBase, pedMid, globe, robe, head, halo);
+      // Central decorative mirador planter (matches collider)
+      const planter = new THREE.Mesh(new THREE.CylinderGeometry(2.8, 3.1, 0.85, 16), mats.stone);
+      planter.position.set(0, 0.42, 11.5);
+      const flowers = new THREE.Mesh(new THREE.CylinderGeometry(2.5, 2.5, 0.35, 14), mats.grassField);
+      flowers.position.set(0, 0.9, 11.5);
+      venueGroup.add(planter, flowers);
+      // Mirador perimeter railing
+      for (let i = -20; i <= 20; i += 2.5) {
+        const rail = new THREE.Mesh(new THREE.BoxGeometry(2.4, 1.0, 0.16), mats.iron);
+        rail.position.set(i, 0.5, -6.8);
+        venueGroup.add(rail);
+      }
+      addSignboard('MIRADOR DE QUITO · 1975', 'EL PANECILLO · VIRGEN ALADA', 0, 5.2, -7.2, 11, 1.5, 0, aniso);
+      addInstancedLamps([[-12, -4], [12, -4], [-14, 10], [14, 10]]);
+    } else if (v === 'galapagos_tortugas') {
+      // PARQUE NACIONAL GALÁPAGOS — PLAYA Y TORTUGAS GIGANTES
+      plazaFloor.material = new THREE.MeshStandardMaterial({ color: 0xf3dfb6, roughness: 0.92, bumpMap: earthTex.bumpMap, bumpScale: 0.04 });
+      // Turquoise ocean on south edge
+      activeWaterMesh = new THREE.Mesh(new THREE.PlaneGeometry(60, 14), mats.water);
+      activeWaterMesh.rotation.x = -Math.PI / 2;
+      activeWaterMesh.position.set(0, 0.04, 19.5);
+      venueGroup.add(activeWaterMesh);
+      // Black volcanic rocks
+      const lavaMat = new THREE.MeshStandardMaterial({ color: 0x1f2428, roughness: 0.94 });
+      for (const [rx, rz, rs] of [[-13, 6, 1.8], [13, 6, 1.9], [-18, -6, 3.2], [18, -6, 3.0], [0, -13, 4.5]]) {
+        const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(rs, 1), lavaMat);
+        rock.position.set(rx, rs * 0.55, rz);
+        rock.scale.set(1.2, 0.72, 1.0);
+        venueGroup.add(rock);
+      }
+      // 3 Iconic Giant Galápagos Tortoises!
+      const shellMat = new THREE.MeshStandardMaterial({ color: 0x3f4a3c, roughness: 0.85 });
+      for (const [tx, tz, rot] of [[-7, -5.5, 0.6], [7.5, -6.0, -0.8], [14, 11.5, -2.2]]) {
+        const shell = new THREE.Mesh(new THREE.SphereGeometry(0.95, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.55), shellMat);
+        shell.position.set(tx, 0.25, tz);
+        shell.scale.set(1.0, 0.85, 1.25);
+        const tHead = new THREE.Mesh(new THREE.SphereGeometry(0.26, 8, 6), shellMat);
+        tHead.position.set(tx + Math.sin(rot) * 1.15, 0.55, tz + Math.cos(rot) * 1.15);
+        venueGroup.add(shell, tHead);
+      }
+      addSignboard('ISLAS ENCANTADAS · 1959', 'PARQUE NACIONAL GALÁPAGOS', 0, 6.2, -10.5, 14, 1.9, 0, aniso);
+      addInstancedTrees([[-19, 1], [19, 1], [-16, 13], [16, 13]], true, 0x228b22);
+    } else if (v === 'atlanta_1996') {
+      // PISTA OLÍMPICA ATLANTA 1996 — JEFFERSON PÉREZ
+      plazaFloor.material = new THREE.MeshStandardMaterial({ color: 0xb5442e, roughness: 0.84, bumpMap: asphalt.bumpMap, bumpScale: 0.04 });
+      // White running lanes
+      for (let lx = -8; lx <= 8; lx += 2.66) {
+        const lane = new THREE.Mesh(new THREE.PlaneGeometry(0.16, 36), mats.whiteLine);
+        lane.rotation.x = -Math.PI / 2;
+        lane.position.set(lx, 0.03, 5);
+        venueGroup.add(lane);
+      }
+      // Olympic Finish Line Arch
+      const arch = new THREE.Mesh(new THREE.TorusGeometry(8.5, 0.45, 10, 24, Math.PI), mats.gold);
+      arch.position.set(0, 0.2, -6.5);
+      venueGroup.add(arch);
+      // Olympic Torch with flickering flame
+      const torch = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 0.4, 9, 12), mats.steel);
+      torch.position.set(0, 4.5, -13.5);
+      const flame = new THREE.Mesh(new THREE.ConeGeometry(1.3, 2.8, 10), mats.fireGlow);
+      flame.position.set(0, 10.4, -13.5);
+      flickeringFlames.push(flame);
+      venueGroup.add(torch, flame);
+      // Side stands
+      for (const sx of [-15.5, 15.5]) {
+        const stand = new THREE.Mesh(new THREE.BoxGeometry(8, 6, 36), mats.stone);
+        stand.position.set(sx, 3, 5);
+        venueGroup.add(stand);
+      }
+      addSignboard('26 JUL 1996 · 20 KM MARCHA', 'ATLANTA · ORO OLÍMPICO', 0, 10.5, -8.0, 14, 1.8, 0, aniso);
+    } else if (v === 'giro_carapaz_2019') {
+      // CUMBRE Y PÁRAMO — GIRO DE ITALIA 2019 (RICHARD CARAPAZ)
+      plazaFloor.material = mats.asphalt;
+      const pinkMat = new THREE.MeshStandardMaterial({ color: 0xec4899, roughness: 0.45, emissive: 0xbe185d, emissiveIntensity: 0.35 });
+      // Pink & tricolor summit banners along road edges
+      for (let z = -6; z <= 18; z += 4.5) {
+        for (const sx of [-9.4, 9.4]) {
+          const bar = new THREE.Mesh(new THREE.BoxGeometry(0.35, 1.15, 3.8), pinkMat);
+          bar.position.set(sx, 0.58, z);
+          venueGroup.add(bar);
+        }
+      }
+      // Dashed yellow road centerline
+      for (let z = -5; z <= 18; z += 3.5) {
+        const dash = new THREE.Mesh(new THREE.PlaneGeometry(0.28, 1.8), mats.gold);
+        dash.rotation.x = -Math.PI / 2;
+        dash.position.set(0, 0.03, z);
+        venueGroup.add(dash);
+      }
+      // Snowy Alpine/Andean peaks flanking the summit
+      for (const [mx, mz, mh, mr] of [[-22, -14, 24, 14], [22, -14, 26, 15], [0, -24, 30, 18]]) {
+        const peak = new THREE.Mesh(new THREE.ConeGeometry(mr, mh, 6), mats.stone);
+        peak.position.set(mx, mh / 2 - 2, mz);
+        const snow = new THREE.Mesh(new THREE.ConeGeometry(mr * 0.48, mh * 0.48, 6), mats.snow);
+        snow.position.set(mx, mh * 0.74 - 2, mz);
+        venueGroup.add(peak, snow);
+      }
+      const finishArch = new THREE.Mesh(new THREE.TorusGeometry(8.5, 0.5, 10, 24, Math.PI), pinkMat);
+      finishArch.position.set(0, 0.2, -6.5);
+      venueGroup.add(finishArch);
+      addSignboard('2 JUN 2019 · MAGLIA ROSA', 'CUMBRE · CAMPEÓN DEL GIRO', 0, 10.5, -8.0, 14, 1.8, 0, aniso);
+    } else if (v === 'mitad_del_mundo') {
+      // MITAD DEL MUNDO — QUITO (MONUMENTO Y LÍNEA 0°00'00")
+      plazaFloor.material = mats.cobble;
+      // Iconic yellow equatorial line crossing the entire plaza!
+      const eqLine = new THREE.Mesh(new THREE.PlaneGeometry(50, 0.55), mats.gold);
+      eqLine.rotation.x = -Math.PI / 2;
+      eqLine.position.set(0, 0.035, 10.5);
+      venueGroup.add(eqLine);
+      // Monumental truncated pyramid in the center (matches collider)
+      const base = new THREE.Mesh(new THREE.BoxGeometry(7.2, 1.8, 7.2), mats.stone);
+      base.position.set(0, 0.9, 10.5);
+      const shaft = new THREE.Mesh(new THREE.CylinderGeometry(1.75, 3.2, 14.5, 4), mats.stone);
+      shaft.rotation.y = Math.PI / 4;
+      shaft.position.set(0, 9.0, 10.5);
+      shaft.castShadow = true;
+      const cap = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.9, 3.2), mats.stone);
+      cap.position.set(0, 16.6, 10.5);
+      const globe = new THREE.Mesh(new THREE.SphereGeometry(2.1, 16, 12), mats.gold);
+      globe.position.set(0, 19.2, 10.5);
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(2.8, 0.14, 8, 24), mats.gold);
+      ring.position.set(0, 19.2, 10.5);
+      ring.rotation.x = Math.PI * 0.35;
+      venueGroup.add(base, shaft, cap, globe, ring);
+      addSignboard('LATITUD 0° 00\' 00"', 'MITAD DEL MUNDO · QUITO', 0, 6.2, -10.0, 14, 1.8, 0, aniso);
+      addInstancedLamps([[-14, 2], [14, 2], [-14, 16], [14, 16]]);
+      addInstancedTrees([[-19, -2], [19, -2], [-19, 14], [19, 14]], false, 0x2f6f3e);
+    } else if (v === 'catedral_cuenca') {
+      // CATEDRAL NUEVA DE CUENCA — 3 CÚPULAS CELESTES
+      plazaFloor.material = mats.cobble;
+      const brickMat = new THREE.MeshStandardMaterial({ color: 0x9b4436, roughness: 0.84, bumpMap: carondeletStucco.bumpMap, bumpScale: 0.06 });
+      const domeBlue = new THREE.MeshStandardMaterial({ color: 0x38bdf8, roughness: 0.22, metalness: 0.35, envMapIntensity: 1.3 });
+      const facade = new THREE.Mesh(new THREE.BoxGeometry(24, 13.5, 10), brickMat);
+      facade.position.set(0, 6.75, -14.5);
+      facade.castShadow = true;
+      venueGroup.add(facade);
+      // Twin stubby brick towers
+      for (const tx of [-9.5, 9.5]) {
+        const t = new THREE.Mesh(new THREE.BoxGeometry(4.8, 17, 4.8), brickMat);
+        t.position.set(tx, 8.5, -10.8);
+        venueGroup.add(t);
+      }
+      // 3 Iconic Sky-Blue Glazed-Tile Domes!
+      for (const [dx, dz, dr, dy] of [[0, -16, 4.4, 14.5], [-6.8, -17.5, 3.0, 13.8], [6.8, -17.5, 3.0, 13.8]]) {
+        const drum = new THREE.Mesh(new THREE.CylinderGeometry(dr * 0.92, dr * 0.98, 2.6, 16), mats.hospitalWhite);
+        drum.position.set(dx, dy, dz);
+        const dome = new THREE.Mesh(new THREE.SphereGeometry(dr, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.55), domeBlue);
+        dome.position.set(dx, dy + 1.2, dz);
+        const finial = new THREE.Mesh(new THREE.ConeGeometry(0.45, 1.8, 8), mats.gold);
+        finial.position.set(dx, dy + dr + 1.8, dz);
+        venueGroup.add(drum, dome, finial);
+      }
+      addSignboard('PARQUE CALDERÓN · AZUAY', 'CATEDRAL NUEVA DE CUENCA', 0, 11.2, -9.3, 14, 1.7, 0, aniso);
+      addInstancedTrees([[-12.5, 9.5], [12.5, 9.5], [-19, 1], [19, 1]], false, 0x267e36);
+      addInstancedLamps([[-14, -1], [14, -1], [-14, 16], [14, 16]]);
+    } else if (v === 'laguna_quilotoa') {
+      // LAGUNA DEL QUILOTOA — CRÁTER ESMERALDA
+      plazaFloor.material = mats.earthJungle;
+      const woodDeck = new THREE.Mesh(new THREE.BoxGeometry(44, 0.35, 28), mats.wood);
+      woodDeck.position.set(0, -0.05, 7.5);
+      venueGroup.add(woodDeck);
+      // Giant emerald turquoise crater lake below!
+      const emeraldWater = new THREE.MeshStandardMaterial({ color: 0x0d9488, roughness: 0.12, metalness: 0.65, bumpMap: waterBump, bumpScale: 0.15, envMapIntensity: 1.4 });
+      activeWaterMesh = new THREE.Mesh(new THREE.CircleGeometry(36, 32), emeraldWater);
+      activeWaterMesh.rotation.x = -Math.PI / 2;
+      activeWaterMesh.position.set(0, -4.5, -42);
+      venueGroup.add(activeWaterMesh);
+      // Surrounding volcanic crater rim peaks
+      const rimMat = new THREE.MeshStandardMaterial({ color: 0x57534e, roughness: 0.92 });
+      for (let i = 0; i < 12; i++) {
+        const a = Math.PI + (i / 11) * Math.PI;
+        const px = Math.cos(a) * 44;
+        const pz = -42 + Math.sin(a) * 34;
+        const h = 16 + (i % 4) * 5;
+        const peak = new THREE.Mesh(new THREE.ConeGeometry(12, h, 6), rimMat);
+        peak.position.set(px, h / 2 - 6, pz);
+        venueGroup.add(peak);
+      }
+      // Wooden viewpoint railing
+      for (let x = -20; x <= 20; x += 2.5) {
+        const post = new THREE.Mesh(new THREE.BoxGeometry(0.22, 1.25, 0.22), mats.wood);
+        post.position.set(x, 0.62, -6.4);
+        venueGroup.add(post);
+      }
+      const topRail = new THREE.Mesh(new THREE.BoxGeometry(42, 0.18, 0.22), mats.wood);
+      topRail.position.set(0, 1.2, -6.4);
+      venueGroup.add(topRail);
+      addSignboard('COTOPAXI · 3.914 M', 'LAGUNA DEL QUILOTOA', 0, 5.5, -7.2, 13, 1.7, 0, aniso);
+    } else if (v === 'las_penas_guayaquil') {
+      // LAS PEÑAS / CERRO SANTA ANA — GUAYAQUIL
+      plazaFloor.material = mats.cobble;
+      const houseColors = [0xfacc15, 0x38bdf8, 0xfb7185, 0x34d399, 0xfb923c, 0xa78bfa];
+      for (let i = 0; i < 6; i++) {
+        const z = -4 + i * 4.5;
+        for (const side of [-1, 1]) {
+          const hm = new THREE.MeshStandardMaterial({ color: houseColors[(i + (side > 0 ? 3 : 0)) % houseColors.length], roughness: 0.78 });
+          const house = new THREE.Mesh(new THREE.BoxGeometry(8, 7 + (i % 2) * 2, 4.1), hm);
+          house.position.set(side * 14.5, (7 + (i % 2) * 2) / 2, z);
+          venueGroup.add(house);
+        }
+      }
+      // Iconic blue-and-white Lighthouse at the top!
+      const lhBase = new THREE.Mesh(new THREE.CylinderGeometry(1.4, 2.2, 14, 14), mats.hospitalWhite);
+      lhBase.position.set(0, 7, -12.5);
+      const lhStripe = new THREE.Mesh(new THREE.CylinderGeometry(1.55, 1.85, 3.2, 14), mats.blue);
+      lhStripe.position.set(0, 9.5, -12.5);
+      const lhLamp = new THREE.Mesh(new THREE.CylinderGeometry(1.2, 1.2, 2.0, 12), mats.lampGlow);
+      lhLamp.position.set(0, 15.0, -12.5);
+      const lhRoof = new THREE.Mesh(new THREE.ConeGeometry(1.6, 2.4, 12), mats.blue);
+      lhRoof.position.set(0, 17.2, -12.5);
+      venueGroup.add(lhBase, lhStripe, lhLamp, lhRoof);
+      addSignboard('444 ESCALONES · GUAYAQUIL', 'LAS PEÑAS · CERRO SANTA ANA', 0, 5.2, -9.2, 14, 1.7, 0, aniso);
+      addInstancedLamps([[-8.5, 0], [8.5, 0], [-8.5, 12], [8.5, 12]]);
+    } else if (v === 'casa_del_arbol_banos') {
+      // LA CASA DEL ÁRBOL — BAÑOS DE AGUA SANTA
+      plazaFloor.material = mats.grassField;
+      // Giant tree + wooden treehouse on the edge!
+      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 1.6, 11, 10), mats.wood);
+      trunk.position.set(5.5, 5.5, -9.5);
+      const canopy = new THREE.Mesh(new THREE.DodecahedronGeometry(6.2, 1), new THREE.MeshStandardMaterial({ color: 0x166534, roughness: 0.9 }));
+      canopy.position.set(5.5, 13.5, -9.5);
+      canopy.scale.set(1.3, 0.72, 1.2);
+      const cabin = new THREE.Mesh(new THREE.BoxGeometry(4.2, 3.2, 3.8), mats.wood);
+      cabin.position.set(5.5, 8.8, -9.5);
+      const cabinRoof = new THREE.Mesh(new THREE.ConeGeometry(3.4, 2.0, 4), mats.terracotta);
+      cabinRoof.rotation.y = Math.PI / 4;
+      cabinRoof.position.set(5.5, 11.4, -9.5);
+      // Iconic "Columpio del Fin del Mundo" hanging branch & ropes!
+      const branch = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.3, 7.5, 8), mats.wood);
+      branch.rotation.z = Math.PI / 2;
+      branch.position.set(1.2, 9.6, -9.5);
+      const ropeGeo = new THREE.CylinderGeometry(0.04, 0.04, 6.2, 6);
+      const r1 = new THREE.Mesh(ropeGeo, mats.whiteLine); r1.position.set(-1.6, 6.5, -9.5);
+      const r2 = new THREE.Mesh(ropeGeo, mats.whiteLine); r2.position.set(-0.6, 6.5, -9.5);
+      const seat = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.14, 0.5), mats.wood);
+      seat.position.set(-1.1, 3.4, -9.5);
+      venueGroup.add(trunk, canopy, cabin, cabinRoof, branch, r1, r2, seat);
+      // Majestic volcano in the distance!
+      const volc = new THREE.Mesh(new THREE.ConeGeometry(28, 36, 8), mats.stone);
+      volc.position.set(-12, 10, -56);
+      const vSnow = new THREE.Mesh(new THREE.ConeGeometry(11, 14, 8), mats.snow);
+      vSnow.position.set(-12, 22, -56);
+      venueGroup.add(volc, vSnow);
+      addSignboard('TUNGURAHUA · BAÑOS', 'LA CASA DEL ÁRBOL', -6.5, 5.2, -7.2, 11, 1.5, 0, aniso);
     }
   };
 

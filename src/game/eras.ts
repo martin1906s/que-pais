@@ -21,7 +21,7 @@ export const ERA_GROUPS: EraGroupMeta[] = [
     id: 'petroleo_crisis_1972_2000',
     title: 'Petróleo, Resistencia y Feriado',
     span: '1972 — 2000',
-    tagline: 'Lago Agrio, Yambo y los Salazar, Amílcar Paredes y el Feriado Bancario.',
+    tagline: 'Lago Agrio, Yambo y los Salazar, Abdalón Búcaro y el Feriado Bancario.',
     accentHex: '#CA8A04',
   },
   {
@@ -35,7 +35,7 @@ export const ERA_GROUPS: EraGroupMeta[] = [
     id: 'ecuador_actual_2024_2025',
     title: 'Crónicas Contemporáneas',
     span: '2024 — 2025',
-    tagline: 'Canal 10 en Vivo en vivo, Festival Andino y Los Pararrayos, y justicia por los 4 niños de Puerto Sur.',
+    tagline: 'Canal X en Vivo en vivo, QuitoRock y LolaBumBum, y justicia por los 4 niños de Puerto Sur.',
     accentHex: '#D62828',
   },
 ];
@@ -794,8 +794,54 @@ export const ERAS: EraDefinition[] = [
   // =========================================================================
   // 4. 1972 — BOOM PETROLERO EN LAGO AGRIO (AMAZONÍA)
   // =========================================================================
-  {
+    {
     index: 4,
+    id: 'era_1959_galapagos',
+    sortYear: 1959,
+    groupId: 'republica_1830_1922',
+    yearLabel: '1959',
+    locationLabel: 'Islas Galápagos',
+    venue: 'galapagos_tortugas',
+    missionMode: 'escolta_pueblo',
+    missionModeLabel: 'Rescate · Fauna',
+    currencyUnit: 'USD',
+    title: 'Parque Nacional Galápagos',
+    subtitle: 'Conservación de las Islas Encantadas · 1959',
+    skyHex: 0x0284c7,
+    fogHex: 0xbae6fd,
+    sunHex: 0xfffbeb,
+    sunIntensity: 1.5,
+    hemiSkyHex: 0xe0f2fe,
+    hemiGroundHex: 0xd6b888,
+    historicalFact: 'En 1959 el 97% de Galápagos fue declarado Parque Nacional, protegiendo sus tortugas gigantes y ecosistemas únicos.',
+    detailedSummary: ERA_DETAILED_SUMMARIES.era_1959_galapagos,
+    missionSummary: 'Reúne a los 3 voluntarios en la playa para proteger a las tortugas gigantes.',
+    introBeats: [{ side: 'left', speaker: 'GUARDAPARQUE MATEO', role: 'Reserva Galápagos (Ficción)', portraitId: 'defensor', quote: '¡Las islas son un tesoro del mundo entero! Ayúdanos a organizar la protección de la playa.', accentHex: '#FACC15' }],
+    leaderName: 'Guardaparque Mateo',
+    leaderRole: 'Reserva Galápagos (Ficción)',
+    leaderPortrait: 'defensor',
+    leaderLook: { skinColor: 0xd9a17b, coatColor: 0x15803d, pantsColor: 0x78716c, accentColor: 0xfacc15, hatStyle: 'panama', hatColor: 0x1f2937 },
+    leaderPreMissionBeats: [{ side: 'left', speaker: 'GUARDAPARQUE MATEO', role: 'Islas Galápagos', portraitId: 'defensor', quote: 'Reúne a los 3 voluntarios en la playa para proteger a las tortugas gigantes.', accentHex: '#FACC15' }],
+    leaderResolutionPrompt: '¿Qué prioridad das para el futuro de Galápagos?',
+    choices: [
+      { id: 'honest', label: 'Ciencia, control y turismo sostenible', subtitle: '+18 Integridad · +30 Pueblo · +90 USD', consequenceTitle: 'Legado Positivo', consequenceEffect: 'El país celebra y protege su patrimonio y talento.', deltaIntegridad: 18, deltaPlatica: 90, deltaPopularidad: 30, responseSpeaker: 'GUARDAPARQUE MATEO', responsePortraitId: 'defensor', responseQuote: '¡Así se construye un gran país!', comicStamp: '¡ORGULLO!', sfxLabel: '¡BRAVO!', sfxType: 'aplauso' },
+      { id: 'corrupt', label: 'Abrir construcciones masivas sin control', subtitle: '-14 Integridad · +130 USD · -10 Pueblo', consequenceTitle: 'Atajo Cortoplacista', consequenceEffect: 'Se ganó dinero rápido, pero se descuidó lo más valioso.', deltaIntegridad: -14, deltaPlatica: 130, deltaPopularidad: -10, responseSpeaker: 'PERIODISTA', responsePortraitId: 'periodista', responseQuote: '¡No podemos olvidar el cuidado a largo plazo!', comicStamp: '¡OJO!', sfxLabel: '¡UF!', sfxType: 'chuta' },
+    ],
+    informantName: 'Guía Local',
+    informantRole: 'Islas Galápagos',
+    informantPortrait: 'periodista',
+    informantLook: { skinColor: 0xe0b28e, coatColor: 0x0284c7, pantsColor: 0x1e293b, accentColor: 0xfacc15, hatStyle: 'panama', hatColor: 0xf7ecd2 },
+    informantBeats: [[{ side: 'right', speaker: 'GUÍA LOCAL', role: 'Islas Galápagos', portraitId: 'periodista', quote: 'En 1959 el 97% de Galápagos fue declarado Parque Nacional, protegiendo sus tortugas gigantes y ecosistemas únicos.', accentHex: '#38BDF8' }]],
+    objectives: [
+      { id: 'era_1959_galapagos_1', label: 'Punto 1', shortTag: 'OBJ 1', x: -12, z: 3, color: 0xfacc15, shape: 'scroll' },
+      { id: 'era_1959_galapagos_2', label: 'Punto 2', shortTag: 'OBJ 2', x: 12, z: 3, color: 0x38bdf8, shape: 'scroll' },
+      { id: 'era_1959_galapagos_3', label: 'Punto 3', shortTag: 'OBJ 3', x: 0, z: 13, color: 0x22c55e, shape: 'scroll' },
+    ],
+    enemies: [{"archetype":"pipon","name":"Invasor de Playa","x":0,"z":8,"patrolRadius":5, look: { skinColor: 0xdca580, coatColor: 0x334155, pantsColor: 0x0f172a, accentColor: 0xfacc15, hatStyle: 'cap', hatColor: 0x1e293b }}],
+    difficulty: { enemySpeedMult: 0.85, attackCooldownMult: 1.5, maxConcurrentAttackers: 1 },
+  },
+  {
+    index: 5,
     id: 'era_1972_petroleo',
     sortYear: 1972,
     groupId: 'petroleo_crisis_1972_2000',
@@ -806,7 +852,7 @@ export const ERAS: EraDefinition[] = [
     missionModeLabel: 'Auditoría Petrolera',
     currencyUnit: 'Sucres',
     title: 'El Boom Petrolero y la Selva',
-    subtitle: 'Aurelio Mendoza y Hernán Villacís · 1972',
+    subtitle: 'Memo «Mecha» Larrea y Hernán Villacís · 1972',
     skyHex: 0x5fb094,
     fogHex: 0x99cfba,
     sunHex: 0xfff1bf,
@@ -821,7 +867,7 @@ export const ERAS: EraDefinition[] = [
     introBeats: [
       {
         side: 'left',
-        speaker: 'GRAL. AURELIO MENDOZA',
+        speaker: 'GRAL. MEMO «MECHA» LARREA',
         role: 'Jefe Supremo de Gobierno · 1972',
         portraitId: 'general70s',
         quote:
@@ -842,7 +888,7 @@ export const ERAS: EraDefinition[] = [
         accentHex: '#F4C430',
       },
     ],
-    leaderName: 'Gral. Aurelio Mendoza',
+    leaderName: 'Gral. Memo «Mecha» Larrea',
     leaderRole: 'Jefe Supremo · Inicio de la Era Petrolera',
     leaderPortrait: 'general70s',
     leaderLook: {
@@ -859,7 +905,7 @@ export const ERAS: EraDefinition[] = [
     leaderPreMissionBeats: [
       {
         side: 'left',
-        speaker: 'GRAL. AURELIO MENDOZA',
+        speaker: 'GRAL. MEMO «MECHA» LARREA',
         role: 'Campamento Lago Agrio',
         portraitId: 'general70s',
         quote:
@@ -900,7 +946,7 @@ export const ERAS: EraDefinition[] = [
         deltaIntegridad: -20,
         deltaPlatica: 160,
         deltaPopularidad: -18,
-        responseSpeaker: 'GRAL. AURELIO MENDOZA',
+        responseSpeaker: 'GRAL. MEMO «MECHA» LARREA',
         responsePortraitId: 'alfaro',
         responseQuote:
           'El endeudamiento fácil y el descuido ambiental le pasarán una factura muy dura al país durante décadas.',
@@ -981,8 +1027,126 @@ export const ERAS: EraDefinition[] = [
   // =========================================================================
   // 5. 1984–1988 — ALFARO VIVE ¡CARAJO!, ESCUADRONES VOLANTES Y HERMANOS RESTREPO
   // =========================================================================
+    {
+    index: 6,
+    id: 'era_1975_panecillo',
+    sortYear: 1975,
+    groupId: 'petroleo_crisis_1972_2000',
+    yearLabel: '1975',
+    locationLabel: 'El Panecillo (Quito)',
+    venue: 'panecillo_quito',
+    missionMode: 'transmision_ritmo',
+    missionModeLabel: 'Precisión · Luces',
+    currencyUnit: 'USD',
+    title: 'El Mirador de El Panecillo',
+    subtitle: 'Inauguración de la Virgen Alada · 1975',
+    skyHex: 0x6366f1,
+    fogHex: 0xfde68a,
+    sunHex: 0xfdba74,
+    sunIntensity: 1.5,
+    hemiSkyHex: 0xfef3c7,
+    hemiGroundHex: 0x57534e,
+    historicalFact: 'En 1975 se inauguró la Virgen de El Panecillo en Quito, ensamblada con más de 7.000 piezas de aluminio.',
+    detailedSummary: ERA_DETAILED_SUMMARIES.era_1975_panecillo,
+    missionSummary: 'Calibra los 3 reflectores del mirador en la zona verde para iluminar la ciudad.',
+    introBeats: [{ side: 'left', speaker: 'MAESTRA CLARA', role: 'Escultora y Guía (Ficción)', portraitId: 'madre', quote: '¡Desde aquí se ve todo Quito! Sincroniza los reflectores antes de que caiga la noche.', accentHex: '#FACC15' }],
+    leaderName: 'Maestra Clara',
+    leaderRole: 'Escultora y Guía (Ficción)',
+    leaderPortrait: 'madre',
+    leaderLook: { skinColor: 0xd9a17b, coatColor: 0x4f46e5, pantsColor: 0x1e293b, accentColor: 0xfacc15, hatStyle: 'andino', hatColor: 0x1f2937 },
+    leaderPreMissionBeats: [{ side: 'left', speaker: 'MAESTRA CLARA', role: 'El Panecillo (Quito)', portraitId: 'madre', quote: 'Calibra los 3 reflectores del mirador en la zona verde para iluminar la ciudad.', accentHex: '#FACC15' }],
+    leaderResolutionPrompt: '¿Cómo mantienes vivo este mirador icónico?',
+    choices: [
+      { id: 'honest', label: 'Cultura gratuita y cuidado comunitario', subtitle: '+18 Integridad · +30 Pueblo · +90 USD', consequenceTitle: 'Legado Positivo', consequenceEffect: 'El país celebra y protege su patrimonio y talento.', deltaIntegridad: 18, deltaPlatica: 90, deltaPopularidad: 30, responseSpeaker: 'MAESTRA CLARA', responsePortraitId: 'madre', responseQuote: '¡Así se construye un gran país!', comicStamp: '¡ORGULLO!', sfxLabel: '¡BRAVO!', sfxType: 'aplauso' },
+      { id: 'corrupt', label: 'Privatizar toda la vista del mirador', subtitle: '-14 Integridad · +130 USD · -10 Pueblo', consequenceTitle: 'Atajo Cortoplacista', consequenceEffect: 'Se ganó dinero rápido, pero se descuidó lo más valioso.', deltaIntegridad: -14, deltaPlatica: 130, deltaPopularidad: -10, responseSpeaker: 'PERIODISTA', responsePortraitId: 'periodista', responseQuote: '¡No podemos olvidar el cuidado a largo plazo!', comicStamp: '¡OJO!', sfxLabel: '¡UF!', sfxType: 'chuta' },
+    ],
+    informantName: 'Guía Local',
+    informantRole: 'El Panecillo (Quito)',
+    informantPortrait: 'periodista',
+    informantLook: { skinColor: 0xe0b28e, coatColor: 0x0284c7, pantsColor: 0x1e293b, accentColor: 0xfacc15, hatStyle: 'panama', hatColor: 0xf7ecd2 },
+    informantBeats: [[{ side: 'right', speaker: 'GUÍA LOCAL', role: 'El Panecillo (Quito)', portraitId: 'periodista', quote: 'En 1975 se inauguró la Virgen de El Panecillo en Quito, ensamblada con más de 7.000 piezas de aluminio.', accentHex: '#38BDF8' }]],
+    objectives: [
+      { id: 'era_1975_panecillo_1', label: 'Punto 1', shortTag: 'OBJ 1', x: -12, z: 3, color: 0xfacc15, shape: 'scroll' },
+      { id: 'era_1975_panecillo_2', label: 'Punto 2', shortTag: 'OBJ 2', x: 12, z: 3, color: 0x38bdf8, shape: 'scroll' },
+      { id: 'era_1975_panecillo_3', label: 'Punto 3', shortTag: 'OBJ 3', x: 0, z: 17.5, color: 0x22c55e, shape: 'scroll' },
+    ],
+    enemies: [{"archetype":"troll","name":"Cortador de Luz","x":8,"z":6,"patrolRadius":4.5, look: { skinColor: 0xdca580, coatColor: 0x334155, pantsColor: 0x0f172a, accentColor: 0xfacc15, hatStyle: 'cap', hatColor: 0x1e293b }}],
+    difficulty: { enemySpeedMult: 0.85, attackCooldownMult: 1.5, maxConcurrentAttackers: 1 },
+  },
   {
-    index: 5,
+    index: 7,
+    id: 'era_1978_basilica',
+    sortYear: 1978,
+    groupId: 'petroleo_crisis_1972_2000',
+    yearLabel: '1978',
+    locationLabel: 'Basílica del Voto Nacional (Quito)',
+    venue: 'basilica_quito',
+    missionMode: 'relevo_mensajero',
+    missionModeLabel: 'Contrarreloj · Patrimonio',
+    currencyUnit: 'USD',
+    title: 'La Basílica y Quito Patrimonio',
+    subtitle: 'Primer Patrimonio Cultural · 1978',
+    skyHex: 0x2563eb,
+    fogHex: 0xdbeafe,
+    sunHex: 0xfef9c3,
+    sunIntensity: 1.5,
+    hemiSkyHex: 0xe0f2fe,
+    hemiGroundHex: 0x64748b,
+    historicalFact: 'En 1978 Quito fue declarada Primer Patrimonio Cultural de la Humanidad por la UNESCO.',
+    detailedSummary: ERA_DETAILED_SUMMARIES.era_1978_basilica,
+    missionSummary: 'Cruza los 5 anillos dorados frente a la Basílica antes de que se acabe el tiempo.',
+    introBeats: [{ side: 'left', speaker: 'ARQUITECTO LUIS', role: 'Restaurador (Ficción)', portraitId: 'montalvo', quote: '¡Quito hace historia como Patrimonio de la Humanidad! Recorre los 5 puntos de la plaza a tiempo.', accentHex: '#FACC15' }],
+    leaderName: 'Arquitecto Luis',
+    leaderRole: 'Restaurador (Ficción)',
+    leaderPortrait: 'montalvo',
+    leaderLook: { skinColor: 0xd9a17b, coatColor: 0x334155, pantsColor: 0x0f172a, accentColor: 0xfacc15, hatStyle: 'none', hatColor: 0x1f2937 },
+    leaderPreMissionBeats: [{ side: 'left', speaker: 'ARQUITECTO LUIS', role: 'Basílica del Voto Nacional (Quito)', portraitId: 'montalvo', quote: 'Cruza los 5 anillos dorados frente a la Basílica antes de que se acabe el tiempo.', accentHex: '#FACC15' }],
+    leaderResolutionPrompt: '¿Cómo celebras este reconocimiento mundial?',
+    choices: [
+      { id: 'honest', label: 'Restaurar plazas y escuelas de arte', subtitle: '+18 Integridad · +30 Pueblo · +90 USD', consequenceTitle: 'Legado Positivo', consequenceEffect: 'El país celebra y protege su patrimonio y talento.', deltaIntegridad: 18, deltaPlatica: 90, deltaPopularidad: 30, responseSpeaker: 'ARQUITECTO LUIS', responsePortraitId: 'montalvo', responseQuote: '¡Así se construye un gran país!', comicStamp: '¡ORGULLO!', sfxLabel: '¡BRAVO!', sfxType: 'aplauso' },
+      { id: 'corrupt', label: 'Subir impuestos sin restaurar nada', subtitle: '-14 Integridad · +130 USD · -10 Pueblo', consequenceTitle: 'Atajo Cortoplacista', consequenceEffect: 'Se ganó dinero rápido, pero se descuidó lo más valioso.', deltaIntegridad: -14, deltaPlatica: 130, deltaPopularidad: -10, responseSpeaker: 'PERIODISTA', responsePortraitId: 'periodista', responseQuote: '¡No podemos olvidar el cuidado a largo plazo!', comicStamp: '¡OJO!', sfxLabel: '¡UF!', sfxType: 'chuta' },
+    ],
+    informantName: 'Guía Local',
+    informantRole: 'Basílica del Voto Nacional (Quito)',
+    informantPortrait: 'periodista',
+    informantLook: { skinColor: 0xe0b28e, coatColor: 0x0284c7, pantsColor: 0x1e293b, accentColor: 0xfacc15, hatStyle: 'panama', hatColor: 0xf7ecd2 },
+    informantBeats: [[{ side: 'right', speaker: 'GUÍA LOCAL', role: 'Basílica del Voto Nacional (Quito)', portraitId: 'periodista', quote: 'En 1978 Quito fue declarada Primer Patrimonio Cultural de la Humanidad por la UNESCO.', accentHex: '#38BDF8' }]],
+    objectives: [
+      { id: 'era_1978_basilica_1', label: 'Punto 1', shortTag: 'OBJ 1', x: -12, z: 3, color: 0xfacc15, shape: 'scroll' },
+      { id: 'era_1978_basilica_2', label: 'Punto 2', shortTag: 'OBJ 2', x: 12, z: 3, color: 0x38bdf8, shape: 'scroll' },
+      { id: 'era_1978_basilica_3', label: 'Punto 3', shortTag: 'OBJ 3', x: 0, z: 13, color: 0x22c55e, shape: 'scroll' },
+    ],
+    enemies: [{"archetype":"pipon","name":"Inspector Apurado","x":-8,"z":9,"patrolRadius":5, look: { skinColor: 0xdca580, coatColor: 0x334155, pantsColor: 0x0f172a, accentColor: 0xfacc15, hatStyle: 'cap', hatColor: 0x1e293b }}],
+    difficulty: { enemySpeedMult: 0.85, attackCooldownMult: 1.5, maxConcurrentAttackers: 1 },
+  },
+    {
+    index: 8, id: 'era_1982_mitad_mundo', sortYear: 1982, groupId: 'petroleo_crisis_1972_2000', yearLabel: '1982',
+    locationLabel: 'Mitad del Mundo (Quito)', venue: 'mitad_del_mundo', missionMode: 'transmision_ritmo', missionModeLabel: 'Precisión · Huevo en el Clavo',
+    currencyUnit: 'USD', title: 'La Mitad del Mundo', subtitle: 'Latitud 0° · Quito',
+    skyHex: 0x0284c7, fogHex: 0xbae6fd, sunHex: 0xfffbeb, sunIntensity: 1.5, hemiSkyHex: 0xe0f2fe, hemiGroundHex: 0x475569,
+    historicalFact: 'En 1982 se inauguró el monumento a la Mitad del Mundo, celebrando la latitud cero.', detailedSummary: ERA_DETAILED_SUMMARIES.era_1982_mitad_mundo, missionSummary: 'Supera el reto de precisión en los 3 puntos de la línea equinoccial (¡equilibra el huevo!).',
+    introBeats: [{ side: 'left', speaker: 'GUÍA', role: 'Mitad del Mundo (Quito)', portraitId: 'periodista', quote: '¡Bienvenido al centro del planeta! Pon a prueba tu pulso sobre la línea amarilla.', accentHex: '#FACC15' }],
+    leaderName: 'Guía Sofía', leaderRole: 'Mitad del Mundo (Quito)', leaderPortrait: 'periodista',
+    leaderLook: { skinColor: 0xd9a17b, coatColor: 0xf59e0b, pantsColor: 0x1e293b, accentColor: 0xfacc15, hatStyle: 'panama', hatColor: 0xf7ecd2 },
+    leaderPreMissionBeats: [{ side: 'left', speaker: 'GUÍA SOFÍA', role: 'Mitad del Mundo (Quito)', portraitId: 'periodista', quote: 'Supera el reto de precisión en los 3 puntos de la línea equinoccial (¡equilibra el huevo!).', accentHex: '#FACC15' }],
+    leaderResolutionPrompt: '¿Cómo cuidas este tesoro del Ecuador?',
+    choices: [
+      { id: 'honest', label: 'Turismo sostenible y orgullo local', subtitle: '+18 Integridad · +30 Pueblo · +90 USD', consequenceTitle: 'Tesoro Cuidado', consequenceEffect: 'El lugar brilla para locales y visitantes.', deltaIntegridad: 18, deltaPlatica: 90, deltaPopularidad: 30, responseSpeaker: 'GUÍA SOFÍA', responsePortraitId: 'periodista', responseQuote: '¡Gracias por proteger nuestra tierra!', comicStamp: '¡BRAVO!', sfxLabel: '¡GENIAL!', sfxType: 'aplauso' },
+      { id: 'corrupt', label: 'Cobrar de más sin mantenimiento', subtitle: '-12 Integridad · +120 USD · -10 Pueblo', consequenceTitle: 'Descuido Turístico', consequenceEffect: 'Los visitantes piden mayor cuidado.', deltaIntegridad: -12, deltaPlatica: 120, deltaPopularidad: -10, responseSpeaker: 'PERIODISTA', responsePortraitId: 'periodista', responseQuote: '¡Hay que cuidar lo nuestro!', comicStamp: '¡OJO!', sfxLabel: '¡UF!', sfxType: 'chuta' },
+    ],
+    informantName: 'Anfitrión', informantRole: 'Mitad del Mundo (Quito)', informantPortrait: 'periodista',
+    informantLook: { skinColor: 0xe0b28e, coatColor: 0x0284c7, pantsColor: 0x1e293b, accentColor: 0xfacc15, hatStyle: 'cap', hatColor: 0x0284c7 },
+    informantBeats: [[{ side: 'right', speaker: 'ANFITRIÓN', role: 'Mitad del Mundo (Quito)', portraitId: 'periodista', quote: 'En 1982 se inauguró el monumento a la Mitad del Mundo, celebrando la latitud cero.', accentHex: '#38BDF8' }]],
+    objectives: [
+      { id: 'era_1982_mitad_mundo_1', label: 'Huevo Norte', shortTag: '1', x: -6, z: 2, color: 0xfacc15, shape: 'scroll' },
+      { id: 'era_1982_mitad_mundo_2', label: 'Huevo Sur', shortTag: '2', x: 6, z: 2, color: 0x38bdf8, shape: 'scroll' },
+      { id: 'era_1982_mitad_mundo_3', label: 'Línea Cero', shortTag: '3', x: 0, z: 17.2, color: 0x22c55e, shape: 'scroll' },
+    ],
+    enemies: [{ archetype: 'pipon', name: 'Curioso Apurado', x: 6, z: 10, patrolRadius: 3.0, look: { skinColor: 0xdca580, coatColor: 0x334155, pantsColor: 0x0f172a, accentColor: 0xfacc15, hatStyle: 'cap', hatColor: 0x1e293b } }],
+    difficulty: { enemySpeedMult: 0.78, attackCooldownMult: 1.6, maxConcurrentAttackers: 1 },
+  },
+  {
+    index: 9,
     id: 'era_1988_yambo_restrepo',
     sortYear: 1984,
     groupId: 'petroleo_crisis_1972_2000',
@@ -1168,12 +1332,58 @@ export const ERAS: EraDefinition[] = [
   },
 
   // =========================================================================
-  // 6. 1996–1997 / 2017 — PRESIDENCIA Y REGRESO DE AMÍLCAR PAREDES
+  // 6. 1996–1997 / 2017 — PRESIDENCIA Y REGRESO DE ABDALÓN BÚCARO
   // =========================================================================
+    {
+    index: 10,
+    id: 'era_1996_jefferson',
+    sortYear: 1996.07,
+    groupId: 'petroleo_crisis_1972_2000',
+    yearLabel: '1996',
+    locationLabel: 'Pista Olímpica · Atlanta',
+    venue: 'atlanta_1996',
+    missionMode: 'marcha_olimpica',
+    missionModeLabel: 'Marcha · Oro Olímpico',
+    currencyUnit: 'USD',
+    title: 'Oro Olímpico: Jefferson Pérez',
+    subtitle: '26 Jul 1996 · 20 km Marcha · Atlanta',
+    skyHex: 0x0284c7,
+    fogHex: 0xfed7aa,
+    sunHex: 0xfef08a,
+    sunIntensity: 1.5,
+    hemiSkyHex: 0xe0f2fe,
+    hemiGroundHex: 0x9a3412,
+    historicalFact: 'El 26 de julio de 1996 Jefferson Pérez ganó la primera medalla olímpica —y de oro— de Ecuador en Atlanta.',
+    detailedSummary: ERA_DETAILED_SUMMARIES.era_1996_jefferson,
+    missionSummary: 'Corre hacia la meta tocando USAR/RITMO para acelerar y esquiva a los rivales en la pista.',
+    introBeats: [{ side: 'left', speaker: 'JEFFERSON PÉREZ', role: 'Campeón Olímpico 1996', portraitId: 'hero', quote: '¡Últimos metros en Atlanta! Mantén el ritmo y cruza la meta para darle el primer oro al Ecuador.', accentHex: '#FACC15' }],
+    leaderName: 'Jefferson Pérez',
+    leaderRole: 'Campeón Olímpico 1996',
+    leaderPortrait: 'hero',
+    leaderLook: { skinColor: 0xd9a17b, coatColor: 0xfacc15, pantsColor: 0x1d4ed8, accentColor: 0xfacc15, hatStyle: 'cap', hatColor: 0x1f2937 },
+    leaderPreMissionBeats: [{ side: 'left', speaker: 'JEFFERSON PÉREZ', role: 'Pista Olímpica · Atlanta', portraitId: 'hero', quote: 'Corre hacia la meta tocando USAR/RITMO para acelerar y esquiva a los rivales en la pista.', accentHex: '#FACC15' }],
+    leaderResolutionPrompt: '¡Medalla de oro histórica! ¿Cuál es tu mensaje al país?',
+    choices: [
+      { id: 'honest', label: 'Becas y apoyo real a nuevos atletas', subtitle: '+18 Integridad · +30 Pueblo · +90 USD', consequenceTitle: 'Legado Positivo', consequenceEffect: 'El país celebra y protege su patrimonio y talento.', deltaIntegridad: 18, deltaPlatica: 90, deltaPopularidad: 30, responseSpeaker: 'JEFFERSON PÉREZ', responsePortraitId: 'hero', responseQuote: '¡Así se construye un gran país!', comicStamp: '¡ORGULLO!', sfxLabel: '¡BRAVO!', sfxType: 'aplauso' },
+      { id: 'corrupt', label: 'Promesas solo para la foto oficial', subtitle: '-14 Integridad · +130 USD · -10 Pueblo', consequenceTitle: 'Atajo Cortoplacista', consequenceEffect: 'Se ganó dinero rápido, pero se descuidó lo más valioso.', deltaIntegridad: -14, deltaPlatica: 130, deltaPopularidad: -10, responseSpeaker: 'PERIODISTA', responsePortraitId: 'periodista', responseQuote: '¡No podemos olvidar el cuidado a largo plazo!', comicStamp: '¡OJO!', sfxLabel: '¡UF!', sfxType: 'chuta' },
+    ],
+    informantName: 'Guía Local',
+    informantRole: 'Pista Olímpica · Atlanta',
+    informantPortrait: 'periodista',
+    informantLook: { skinColor: 0xe0b28e, coatColor: 0x0284c7, pantsColor: 0x1e293b, accentColor: 0xfacc15, hatStyle: 'panama', hatColor: 0xf7ecd2 },
+    informantBeats: [[{ side: 'right', speaker: 'GUÍA LOCAL', role: 'Pista Olímpica · Atlanta', portraitId: 'periodista', quote: 'El 26 de julio de 1996 Jefferson Pérez ganó la primera medalla olímpica —y de oro— de Ecuador en Atlanta.', accentHex: '#38BDF8' }]],
+    objectives: [
+      { id: 'era_1996_jefferson_1', label: 'Punto 1', shortTag: 'OBJ 1', x: -5, z: 3, color: 0xfacc15, shape: 'scroll' },
+      { id: 'era_1996_jefferson_2', label: 'Punto 2', shortTag: 'OBJ 2', x: 5, z: 3, color: 0x38bdf8, shape: 'scroll' },
+      { id: 'era_1996_jefferson_3', label: 'Punto 3', shortTag: 'OBJ 3', x: 0, z: 13, color: 0x22c55e, shape: 'scroll' },
+    ],
+    enemies: [{"archetype":"pipon","name":"Rival 1","x":-4,"z":6,"patrolRadius":2.5, look: { skinColor: 0xdca580, coatColor: 0x334155, pantsColor: 0x0f172a, accentColor: 0xfacc15, hatStyle: 'cap', hatColor: 0x1e293b }},{"archetype":"pipon","name":"Rival 2","x":4,"z":0,"patrolRadius":2.5, look: { skinColor: 0xdca580, coatColor: 0x334155, pantsColor: 0x0f172a, accentColor: 0xfacc15, hatStyle: 'cap', hatColor: 0x1e293b }}],
+    difficulty: { enemySpeedMult: 0.85, attackCooldownMult: 1.5, maxConcurrentAttackers: 1 },
+  },
   {
-    index: 6,
+    index: 11,
     id: 'era_1996_abdala',
-    sortYear: 1996,
+    sortYear: 1996.08,
     groupId: 'petroleo_crisis_1972_2000',
     yearLabel: '1996–1997',
     locationLabel: 'Malecón de Guayaquil',
@@ -1182,7 +1392,7 @@ export const ERAS: EraDefinition[] = [
     missionModeLabel: 'Desarmar Propaganda',
     currencyUnit: 'Sucres',
     title: 'El Show de la Tarima',
-    subtitle: 'Amílcar Paredes y Elena Moncayo (Ficción) · 1996–1997',
+    subtitle: 'Abdalón Búcaro y Rosalinda Artieda (Ficción) · 1996–1997',
     skyHex: 0x5ab4f5,
     fogHex: 0x99d2f7,
     sunHex: 0xfff0b3,
@@ -1190,14 +1400,14 @@ export const ERAS: EraDefinition[] = [
     hemiSkyHex: 0x93d4ff,
     hemiGroundHex: 0x8f7a56,
     historicalFact:
-      'Amílcar Paredes gobernó seis meses (1996–1997) antes de ser destituido tras las protestas del 5 de febrero de 1997. En 2017 regresó al país en helicóptero a una tarima en Guayaquil.',
+      'Abdalón Búcaro gobernó seis meses (1996–1997) antes de ser destituido tras las protestas del 5 de febrero de 1997. En 2017 regresó al país en helicóptero a una tarima en Guayaquil.',
     detailedSummary: ERA_DETAILED_SUMMARIES.era_1996_abdala,
     missionSummary:
       'Desactiva los 3 Parlantes de Propaganda golpeándolos dos veces con ACCIÓN Denuncia mientras la ciudadanía exige seriedad.',
     introBeats: [
       {
         side: 'left',
-        speaker: 'AMÍLCAR PAREDES',
+        speaker: 'ABDALÓN BÚCARO',
         role: 'Presidente del Ecuador · 1996–1997',
         portraitId: 'showman',
         quote:
@@ -1208,7 +1418,7 @@ export const ERAS: EraDefinition[] = [
       },
       {
         side: 'right',
-        speaker: 'ELENA MONCAYO',
+        speaker: 'ROSALINDA ARTIEDA',
         role: 'Vicepresidenta Constitucional · 1996–1997',
         portraitId: 'periodista',
         quote:
@@ -1218,7 +1428,7 @@ export const ERAS: EraDefinition[] = [
         accentHex: '#1D4ED8',
       },
     ],
-    leaderName: 'Amílcar Paredes',
+    leaderName: 'Abdalón Búcaro',
     leaderRole: 'Presidente Destituido en Febrero de 1997',
     leaderPortrait: 'showman',
     leaderLook: {
@@ -1237,7 +1447,7 @@ export const ERAS: EraDefinition[] = [
     leaderPreMissionBeats: [
       {
         side: 'left',
-        speaker: 'AMÍLCAR PAREDES',
+        speaker: 'ABDALÓN BÚCARO',
         role: 'Tarima del Malecón',
         portraitId: 'showman',
         quote:
@@ -1260,7 +1470,7 @@ export const ERAS: EraDefinition[] = [
         deltaIntegridad: 18,
         deltaPlatica: 80,
         deltaPopularidad: 28,
-        responseSpeaker: 'ELENA MONCAYO',
+        responseSpeaker: 'ROSALINDA ARTIEDA',
         responsePortraitId: 'periodista',
         responseQuote:
           'La Constitución y la seriedad institucional deben estar siempre por encima del espectáculo político.',
@@ -1278,7 +1488,7 @@ export const ERAS: EraDefinition[] = [
         deltaIntegridad: -18,
         deltaPlatica: 175,
         deltaPopularidad: -15,
-        responseSpeaker: 'AMÍLCAR PAREDES',
+        responseSpeaker: 'ABDALÓN BÚCARO',
         responsePortraitId: 'showman',
         responseQuote:
           'Sube al helicóptero mientras dura la fiesta, aunque en febrero el pueblo suele pasar factura en las calles.',
@@ -1287,7 +1497,7 @@ export const ERAS: EraDefinition[] = [
         sfxType: 'billete',
       },
     ],
-    informantName: 'Elena Moncayo',
+    informantName: 'Rosalinda Artieda',
     informantRole: 'Vicepresidenta y Primera Mujer Presidenta (1997)',
     informantPortrait: 'periodista',
     informantLook: {
@@ -1304,7 +1514,7 @@ export const ERAS: EraDefinition[] = [
       [
         {
           side: 'left',
-          speaker: 'ELENA MONCAYO',
+          speaker: 'ROSALINDA ARTIEDA',
           role: 'Malecón de Guayaquil · 1997',
           portraitId: 'periodista',
           quote:
@@ -1361,9 +1571,9 @@ export const ERAS: EraDefinition[] = [
   // 7. 1999–2000 — FERIADO BANCARIO Y DOLARIZACIÓN
   // =========================================================================
   {
-    index: 7,
+    index: 12,
     id: 'era_1999_feriado',
-    sortYear: 1999,
+    sortYear: 1999.03,
     groupId: 'petroleo_crisis_1972_2000',
     yearLabel: '1999–2000',
     locationLabel: 'Bulevar Bancario Clausurado (Guayaquil y Quito)',
@@ -1372,7 +1582,7 @@ export const ERAS: EraDefinition[] = [
     missionModeLabel: 'Escape · Huye al Portal',
     currencyUnit: 'USD',
     title: 'Feriado Bancario y Dolarización',
-    subtitle: 'Octavio Salcedo y Ramiro Tapia (Ficción) · 1999–2000',
+    subtitle: 'Jamilo Mahuán y Ramiro Tapia (Ficción) · 1999–2000',
     skyHex: 0x73869e,
     fogHex: 0xa4b3c4,
     sunHex: 0xe2e8f0,
@@ -1380,13 +1590,13 @@ export const ERAS: EraDefinition[] = [
     hemiSkyHex: 0xb0bfcf,
     hemiGroundHex: 0x5c5b63,
     historicalFact:
-      'En marzo de 1999 el gobierno de Octavio Salcedo decretó el Feriado Bancario que congeló los ahorros familiares, hundió el sucre a 25.000 por dólar y detonó la dolarización y una masiva migración.',
+      'En marzo de 1999 el gobierno de Jamilo Mahuán decretó el Feriado Bancario que congeló los ahorros familiares, hundió el sucre a 25.000 por dólar y detonó la dolarización y una masiva migración.',
     detailedSummary: ERA_DETAILED_SUMMARIES.era_1999_feriado,
     missionSummary: 'Escapa de la persecución usando las placas turbo y cruza el portal de salida al fondo.',
     introBeats: [
       {
         side: 'left',
-        speaker: 'OCTAVIO SALCEDO',
+        speaker: 'JAMILO MAHUÁN',
         role: 'Presidente del Ecuador · Marzo 1999',
         portraitId: 'banquero',
         quote:
@@ -1407,7 +1617,7 @@ export const ERAS: EraDefinition[] = [
         accentHex: '#F4C430',
       },
     ],
-    leaderName: 'Octavio Salcedo',
+    leaderName: 'Jamilo Mahuán',
     leaderRole: 'Presidente durante el Feriado Bancario',
     leaderPortrait: 'banquero',
     leaderLook: {
@@ -1424,7 +1634,7 @@ export const ERAS: EraDefinition[] = [
     leaderPreMissionBeats: [
       {
         side: 'left',
-        speaker: 'OCTAVIO SALCEDO',
+        speaker: 'JAMILO MAHUÁN',
         role: 'Bulevar Bancario · 1999',
         portraitId: 'banquero',
         quote:
@@ -1465,7 +1675,7 @@ export const ERAS: EraDefinition[] = [
         deltaIntegridad: -24,
         deltaPlatica: 190,
         deltaPopularidad: -24,
-        responseSpeaker: 'OCTAVIO SALCEDO',
+        responseSpeaker: 'JAMILO MAHUÁN',
         responsePortraitId: 'banquero',
         responseQuote:
           'El costo social de este salvataje lo pagarán varias generaciones de ecuatorianos dentro y fuera del país.',
@@ -1547,8 +1757,34 @@ export const ERAS: EraDefinition[] = [
   // =========================================================================
   // 8. 2010 — EL 30-S (HOSPITAL DE LA POLICÍA NACIONAL, QUITO) — DEFENSA DE ZONA!
   // =========================================================================
-    {
-    index: 8,
+      {
+    index: 13, id: 'era_1999_cuenca', sortYear: 1999.12, groupId: 'petroleo_crisis_1972_2000', yearLabel: '1999',
+    locationLabel: 'Parque Calderón (Cuenca)', venue: 'catedral_cuenca', missionMode: 'marcha_recoleccion', missionModeLabel: 'Patrimonio · Cúpulas',
+    currencyUnit: 'USD', title: 'Cuenca Patrimonio', subtitle: 'Catedral Nueva y sus 3 Cúpulas · 1999',
+    skyHex: 0x38bdf8, fogHex: 0xe0f2fe, sunHex: 0xfffbeb, sunIntensity: 1.5, hemiSkyHex: 0xe0f2fe, hemiGroundHex: 0x475569,
+    historicalFact: 'En 1999 Cuenca fue declarada Patrimonio Cultural de la Humanidad por la UNESCO.', detailedSummary: ERA_DETAILED_SUMMARIES.era_1999_cuenca, missionSummary: 'Recoge las 3 postales patrimoniales frente a las famosas cúpulas celestes.',
+    introBeats: [{ side: 'left', speaker: 'GUÍA', role: 'Parque Calderón (Cuenca)', portraitId: 'madre', quote: '¡Qué orgullo las tres cúpulas de Cuenca! Recorre el Parque Calderón y recoge las postales.', accentHex: '#FACC15' }],
+    leaderName: 'Doña Rosa', leaderRole: 'Parque Calderón (Cuenca)', leaderPortrait: 'madre',
+    leaderLook: { skinColor: 0xd9a17b, coatColor: 0xbe123c, pantsColor: 0x1e293b, accentColor: 0xfacc15, hatStyle: 'panama', hatColor: 0xf7ecd2 },
+    leaderPreMissionBeats: [{ side: 'left', speaker: 'DOÑA ROSA', role: 'Parque Calderón (Cuenca)', portraitId: 'madre', quote: 'Recoge las 3 postales patrimoniales frente a las famosas cúpulas celestes.', accentHex: '#FACC15' }],
+    leaderResolutionPrompt: '¿Cómo cuidas este tesoro del Ecuador?',
+    choices: [
+      { id: 'honest', label: 'Turismo sostenible y orgullo local', subtitle: '+18 Integridad · +30 Pueblo · +90 USD', consequenceTitle: 'Tesoro Cuidado', consequenceEffect: 'El lugar brilla para locales y visitantes.', deltaIntegridad: 18, deltaPlatica: 90, deltaPopularidad: 30, responseSpeaker: 'DOÑA ROSA', responsePortraitId: 'madre', responseQuote: '¡Gracias por proteger nuestra tierra!', comicStamp: '¡BRAVO!', sfxLabel: '¡GENIAL!', sfxType: 'aplauso' },
+      { id: 'corrupt', label: 'Cobrar de más sin mantenimiento', subtitle: '-12 Integridad · +120 USD · -10 Pueblo', consequenceTitle: 'Descuido Turístico', consequenceEffect: 'Los visitantes piden mayor cuidado.', deltaIntegridad: -12, deltaPlatica: 120, deltaPopularidad: -10, responseSpeaker: 'PERIODISTA', responsePortraitId: 'periodista', responseQuote: '¡Hay que cuidar lo nuestro!', comicStamp: '¡OJO!', sfxLabel: '¡UF!', sfxType: 'chuta' },
+    ],
+    informantName: 'Anfitrión', informantRole: 'Parque Calderón (Cuenca)', informantPortrait: 'periodista',
+    informantLook: { skinColor: 0xe0b28e, coatColor: 0x0284c7, pantsColor: 0x1e293b, accentColor: 0xfacc15, hatStyle: 'cap', hatColor: 0x0284c7 },
+    informantBeats: [[{ side: 'right', speaker: 'ANFITRIÓN', role: 'Parque Calderón (Cuenca)', portraitId: 'periodista', quote: 'En 1999 Cuenca fue declarada Patrimonio Cultural de la Humanidad por la UNESCO.', accentHex: '#38BDF8' }]],
+    objectives: [
+      { id: 'era_1999_cuenca_1', label: 'Postal Cúpulas', shortTag: '1', x: -6, z: 2, color: 0xfacc15, shape: 'scroll' },
+      { id: 'era_1999_cuenca_2', label: 'Postal Ríos', shortTag: '2', x: 6, z: 2, color: 0x38bdf8, shape: 'scroll' },
+      { id: 'era_1999_cuenca_3', label: 'Postal Plaza', shortTag: '3', x: 0, z: 17.2, color: 0x22c55e, shape: 'scroll' },
+    ],
+    enemies: [{ archetype: 'pipon', name: 'Curioso Apurado', x: 6, z: 10, patrolRadius: 3.0, look: { skinColor: 0xdca580, coatColor: 0x334155, pantsColor: 0x0f172a, accentColor: 0xfacc15, hatStyle: 'cap', hatColor: 0x1e293b } }],
+    difficulty: { enemySpeedMult: 0.78, attackCooldownMult: 1.6, maxConcurrentAttackers: 1 },
+  },
+  {
+    index: 14,
     id: 'era_2001_clasificacion',
     sortYear: 2001,
     groupId: 'petroleo_crisis_1972_2000',
@@ -1692,8 +1928,34 @@ export const ERAS: EraDefinition[] = [
     ],
     difficulty: { enemySpeedMult: 0.72, attackCooldownMult: 1.8, maxConcurrentAttackers: 1 },
   },
+    {
+    index: 15, id: 'era_2002_las_penas', sortYear: 2002, groupId: 'petroleo_crisis_1972_2000', yearLabel: '2002',
+    locationLabel: 'Las Peñas (Guayaquil)', venue: 'las_penas_guayaquil', missionMode: 'relevo_mensajero', missionModeLabel: 'Contrarreloj · 444 Escalones',
+    currencyUnit: 'USD', title: 'Las Peñas y el Faro', subtitle: 'Cerro Santa Ana · Guayaquil · 2002',
+    skyHex: 0x0ea5e9, fogHex: 0xfef3c7, sunHex: 0xfffbeb, sunIntensity: 1.5, hemiSkyHex: 0xe0f2fe, hemiGroundHex: 0x475569,
+    historicalFact: 'En 2002 se renovó el colorido Cerro Santa Ana con sus 444 escalones y el faro.', detailedSummary: ERA_DETAILED_SUMMARIES.era_2002_las_penas, missionSummary: 'Sube cruzando los 5 anillos dorados entre las casas de colores hasta el faro.',
+    introBeats: [{ side: 'left', speaker: 'GUÍA', role: 'Las Peñas (Guayaquil)', portraitId: 'musico', quote: '¡A subir los escalones con vista al Guayas! Cruza los 5 anillos antes del reloj.', accentHex: '#FACC15' }],
+    leaderName: 'Pintor Carlos', leaderRole: 'Las Peñas (Guayaquil)', leaderPortrait: 'musico',
+    leaderLook: { skinColor: 0xd9a17b, coatColor: 0xec4899, pantsColor: 0x1e293b, accentColor: 0xfacc15, hatStyle: 'panama', hatColor: 0xf7ecd2 },
+    leaderPreMissionBeats: [{ side: 'left', speaker: 'PINTOR CARLOS', role: 'Las Peñas (Guayaquil)', portraitId: 'musico', quote: 'Sube cruzando los 5 anillos dorados entre las casas de colores hasta el faro.', accentHex: '#FACC15' }],
+    leaderResolutionPrompt: '¿Cómo cuidas este tesoro del Ecuador?',
+    choices: [
+      { id: 'honest', label: 'Turismo sostenible y orgullo local', subtitle: '+18 Integridad · +30 Pueblo · +90 USD', consequenceTitle: 'Tesoro Cuidado', consequenceEffect: 'El lugar brilla para locales y visitantes.', deltaIntegridad: 18, deltaPlatica: 90, deltaPopularidad: 30, responseSpeaker: 'PINTOR CARLOS', responsePortraitId: 'musico', responseQuote: '¡Gracias por proteger nuestra tierra!', comicStamp: '¡BRAVO!', sfxLabel: '¡GENIAL!', sfxType: 'aplauso' },
+      { id: 'corrupt', label: 'Cobrar de más sin mantenimiento', subtitle: '-12 Integridad · +120 USD · -10 Pueblo', consequenceTitle: 'Descuido Turístico', consequenceEffect: 'Los visitantes piden mayor cuidado.', deltaIntegridad: -12, deltaPlatica: 120, deltaPopularidad: -10, responseSpeaker: 'PERIODISTA', responsePortraitId: 'periodista', responseQuote: '¡Hay que cuidar lo nuestro!', comicStamp: '¡OJO!', sfxLabel: '¡UF!', sfxType: 'chuta' },
+    ],
+    informantName: 'Anfitrión', informantRole: 'Las Peñas (Guayaquil)', informantPortrait: 'periodista',
+    informantLook: { skinColor: 0xe0b28e, coatColor: 0x0284c7, pantsColor: 0x1e293b, accentColor: 0xfacc15, hatStyle: 'cap', hatColor: 0x0284c7 },
+    informantBeats: [[{ side: 'right', speaker: 'ANFITRIÓN', role: 'Las Peñas (Guayaquil)', portraitId: 'periodista', quote: 'En 2002 se renovó el colorido Cerro Santa Ana con sus 444 escalones y el faro.', accentHex: '#38BDF8' }]],
+    objectives: [
+      { id: 'era_2002_las_penas_1', label: 'Mirador 1', shortTag: '1', x: -6, z: 2, color: 0xfacc15, shape: 'scroll' },
+      { id: 'era_2002_las_penas_2', label: 'Mirador 2', shortTag: '2', x: 6, z: 2, color: 0x38bdf8, shape: 'scroll' },
+      { id: 'era_2002_las_penas_3', label: 'El Faro', shortTag: '3', x: 0, z: 17.2, color: 0x22c55e, shape: 'scroll' },
+    ],
+    enemies: [{ archetype: 'pipon', name: 'Curioso Apurado', x: 6, z: 10, patrolRadius: 3.0, look: { skinColor: 0xdca580, coatColor: 0x334155, pantsColor: 0x0f172a, accentColor: 0xfacc15, hatStyle: 'cap', hatColor: 0x1e293b } }],
+    difficulty: { enemySpeedMult: 0.78, attackCooldownMult: 1.6, maxConcurrentAttackers: 1 },
+  },
   {
-    index: 9,
+    index: 16,
     id: 'era_2010_30s',
     sortYear: 2010.09,
     groupId: 'memoria_lucha_2010_2022',
@@ -1704,7 +1966,7 @@ export const ERAS: EraDefinition[] = [
     missionModeLabel: 'Oleadas · 3 Rondas',
     currencyUnit: 'USD',
     title: 'El 30-S: Crisis en el Hospital',
-    subtitle: 'Rodrigo Santamaría y Valeria Cevallos (Ficción) · 30 Sep 2010',
+    subtitle: 'Rafaello Ebilla y Valeria Cevallos (Ficción) · 30 Sep 2010',
     skyHex: 0xba754d,
     fogHex: 0xd49c7b,
     sunHex: 0xffd2a6,
@@ -1712,7 +1974,7 @@ export const ERAS: EraDefinition[] = [
     hemiSkyHex: 0xf0be9c,
     hemiGroundHex: 0x5c4f49,
     historicalFact:
-      'El 30 de septiembre de 2010 una sublevación policial en el Regimiento Quito derivó en gas lacrimógeno, el discurso de Rodrigo Santamaría y un operativo armado nocturno en el Hospital de la Policía.',
+      'El 30 de septiembre de 2010 una sublevación policial en el Regimiento Quito derivó en gas lacrimógeno, el discurso de Rafaello Ebilla y un operativo armado nocturno en el Hospital de la Policía.',
     detailedSummary: ERA_DETAILED_SUMMARIES.era_2010_30s,
     missionSummary: 'Resiste 3 oleadas usando VOZ, parry y habilidades hasta frenar al jefe final.',
     defenseZone: {
@@ -1725,7 +1987,7 @@ export const ERAS: EraDefinition[] = [
     introBeats: [
       {
         side: 'left',
-        speaker: 'RODRIGO SANTAMARÍA',
+        speaker: 'RAFAELLO EBILLA',
         role: 'Presidente del Ecuador · 30 de Septiembre 2010',
         portraitId: 'mandatario',
         quote:
@@ -1746,7 +2008,7 @@ export const ERAS: EraDefinition[] = [
         accentHex: '#1D4ED8',
       },
     ],
-    leaderName: 'Rodrigo Santamaría',
+    leaderName: 'Rafaello Ebilla',
     leaderRole: 'Presidente del Ecuador (2007–2017)',
     leaderPortrait: 'mandatario',
     leaderLook: {
@@ -1762,7 +2024,7 @@ export const ERAS: EraDefinition[] = [
     leaderPreMissionBeats: [
       {
         side: 'left',
-        speaker: 'RODRIGO SANTAMARÍA',
+        speaker: 'RAFAELLO EBILLA',
         role: 'Hospital de la Policía · Quito',
         portraitId: 'mandatario',
         quote:
@@ -1803,7 +2065,7 @@ export const ERAS: EraDefinition[] = [
         deltaIntegridad: -18,
         deltaPlatica: 190,
         deltaPopularidad: -16,
-        responseSpeaker: 'RODRIGO SANTAMARÍA',
+        responseSpeaker: 'RAFAELLO EBILLA',
         responsePortraitId: 'mandatario',
         responseQuote:
           'La versión oficial dominará las pantallas, pero las preguntas sin responder profundizarán la división del país.',
@@ -1883,8 +2145,60 @@ export const ERAS: EraDefinition[] = [
   // =========================================================================
   // 9. 2018 — LOS 3 PERIODISTAS ASESINADOS (MATAJE, FRONTERA NORTE)
   // =========================================================================
+    {
+    index: 17, id: 'era_2012_quilotoa', sortYear: 2012, groupId: 'memoria_lucha_2010_2022', yearLabel: '2012',
+    locationLabel: 'Laguna del Quilotoa', venue: 'laguna_quilotoa', missionMode: 'marcha_recoleccion', missionModeLabel: 'Mirador · Cráter',
+    currencyUnit: 'USD', title: 'Laguna del Quilotoa', subtitle: 'Agua Esmeralda en los Andes',
+    skyHex: 0x2563eb, fogHex: 0x99f6e4, sunHex: 0xfffbeb, sunIntensity: 1.5, hemiSkyHex: 0xe0f2fe, hemiGroundHex: 0x475569,
+    historicalFact: 'El Quilotoa es una caldera volcánica con agua verde esmeralda a casi 4.000 metros.', detailedSummary: ERA_DETAILED_SUMMARIES.era_2012_quilotoa, missionSummary: 'Reúne los 3 puntos panorámicos del mirador de madera sobre el cráter.',
+    introBeats: [{ side: 'left', speaker: 'GUÍA', role: 'Laguna del Quilotoa', portraitId: 'indigena', quote: '¡Respira aire andino! Observa el agua turquesa del Quilotoa y reúne las 3 vistas.', accentHex: '#FACC15' }],
+    leaderName: 'Guía Inti', leaderRole: 'Laguna del Quilotoa', leaderPortrait: 'indigena',
+    leaderLook: { skinColor: 0xd9a17b, coatColor: 0x0d9488, pantsColor: 0x1e293b, accentColor: 0xfacc15, hatStyle: 'panama', hatColor: 0xf7ecd2 },
+    leaderPreMissionBeats: [{ side: 'left', speaker: 'GUÍA INTI', role: 'Laguna del Quilotoa', portraitId: 'indigena', quote: 'Reúne los 3 puntos panorámicos del mirador de madera sobre el cráter.', accentHex: '#FACC15' }],
+    leaderResolutionPrompt: '¿Cómo cuidas este tesoro del Ecuador?',
+    choices: [
+      { id: 'honest', label: 'Turismo sostenible y orgullo local', subtitle: '+18 Integridad · +30 Pueblo · +90 USD', consequenceTitle: 'Tesoro Cuidado', consequenceEffect: 'El lugar brilla para locales y visitantes.', deltaIntegridad: 18, deltaPlatica: 90, deltaPopularidad: 30, responseSpeaker: 'GUÍA INTI', responsePortraitId: 'indigena', responseQuote: '¡Gracias por proteger nuestra tierra!', comicStamp: '¡BRAVO!', sfxLabel: '¡GENIAL!', sfxType: 'aplauso' },
+      { id: 'corrupt', label: 'Cobrar de más sin mantenimiento', subtitle: '-12 Integridad · +120 USD · -10 Pueblo', consequenceTitle: 'Descuido Turístico', consequenceEffect: 'Los visitantes piden mayor cuidado.', deltaIntegridad: -12, deltaPlatica: 120, deltaPopularidad: -10, responseSpeaker: 'PERIODISTA', responsePortraitId: 'periodista', responseQuote: '¡Hay que cuidar lo nuestro!', comicStamp: '¡OJO!', sfxLabel: '¡UF!', sfxType: 'chuta' },
+    ],
+    informantName: 'Anfitrión', informantRole: 'Laguna del Quilotoa', informantPortrait: 'periodista',
+    informantLook: { skinColor: 0xe0b28e, coatColor: 0x0284c7, pantsColor: 0x1e293b, accentColor: 0xfacc15, hatStyle: 'cap', hatColor: 0x0284c7 },
+    informantBeats: [[{ side: 'right', speaker: 'ANFITRIÓN', role: 'Laguna del Quilotoa', portraitId: 'periodista', quote: 'El Quilotoa es una caldera volcánica con agua verde esmeralda a casi 4.000 metros.', accentHex: '#38BDF8' }]],
+    objectives: [
+      { id: 'era_2012_quilotoa_1', label: 'Vista Este', shortTag: '1', x: -6, z: 2, color: 0xfacc15, shape: 'scroll' },
+      { id: 'era_2012_quilotoa_2', label: 'Vista Oeste', shortTag: '2', x: 6, z: 2, color: 0x38bdf8, shape: 'scroll' },
+      { id: 'era_2012_quilotoa_3', label: 'Mirador Central', shortTag: '3', x: 0, z: 17.2, color: 0x22c55e, shape: 'scroll' },
+    ],
+    enemies: [{ archetype: 'pipon', name: 'Curioso Apurado', x: 6, z: 10, patrolRadius: 3.0, look: { skinColor: 0xdca580, coatColor: 0x334155, pantsColor: 0x0f172a, accentColor: 0xfacc15, hatStyle: 'cap', hatColor: 0x1e293b } }],
+    difficulty: { enemySpeedMult: 0.78, attackCooldownMult: 1.6, maxConcurrentAttackers: 1 },
+  },
   {
-    index: 10,
+    index: 18, id: 'era_2015_banos', sortYear: 2015, groupId: 'memoria_lucha_2010_2022', yearLabel: '2015',
+    locationLabel: 'Casa del Árbol (Baños)', venue: 'casa_del_arbol_banos', missionMode: 'transmision_ritmo', missionModeLabel: 'Precisión · Columpio',
+    currencyUnit: 'USD', title: 'La Casa del Árbol', subtitle: 'Baños de Agua Santa · Tungurahua',
+    skyHex: 0x3b82f6, fogHex: 0xdcfce7, sunHex: 0xfffbeb, sunIntensity: 1.5, hemiSkyHex: 0xe0f2fe, hemiGroundHex: 0x475569,
+    historicalFact: 'La Casa del Árbol en Baños nació como mirador del volcán y su columpio dio la vuelta al mundo.', detailedSummary: ERA_DETAILED_SUMMARIES.era_2015_banos, missionSummary: 'Calibra el impulso en los 3 puntos del mirador frente al volcán.',
+    introBeats: [{ side: 'left', speaker: 'GUÍA', role: 'Casa del Árbol (Baños)', portraitId: 'defensor', quote: '¡El columpio del fin del mundo te espera! Mantén el pulso en la zona verde.', accentHex: '#FACC15' }],
+    leaderName: 'Vigía Pablo', leaderRole: 'Casa del Árbol (Baños)', leaderPortrait: 'defensor',
+    leaderLook: { skinColor: 0xd9a17b, coatColor: 0x16a34a, pantsColor: 0x1e293b, accentColor: 0xfacc15, hatStyle: 'panama', hatColor: 0xf7ecd2 },
+    leaderPreMissionBeats: [{ side: 'left', speaker: 'VIGÍA PABLO', role: 'Casa del Árbol (Baños)', portraitId: 'defensor', quote: 'Calibra el impulso en los 3 puntos del mirador frente al volcán.', accentHex: '#FACC15' }],
+    leaderResolutionPrompt: '¿Cómo cuidas este tesoro del Ecuador?',
+    choices: [
+      { id: 'honest', label: 'Turismo sostenible y orgullo local', subtitle: '+18 Integridad · +30 Pueblo · +90 USD', consequenceTitle: 'Tesoro Cuidado', consequenceEffect: 'El lugar brilla para locales y visitantes.', deltaIntegridad: 18, deltaPlatica: 90, deltaPopularidad: 30, responseSpeaker: 'VIGÍA PABLO', responsePortraitId: 'defensor', responseQuote: '¡Gracias por proteger nuestra tierra!', comicStamp: '¡BRAVO!', sfxLabel: '¡GENIAL!', sfxType: 'aplauso' },
+      { id: 'corrupt', label: 'Cobrar de más sin mantenimiento', subtitle: '-12 Integridad · +120 USD · -10 Pueblo', consequenceTitle: 'Descuido Turístico', consequenceEffect: 'Los visitantes piden mayor cuidado.', deltaIntegridad: -12, deltaPlatica: 120, deltaPopularidad: -10, responseSpeaker: 'PERIODISTA', responsePortraitId: 'periodista', responseQuote: '¡Hay que cuidar lo nuestro!', comicStamp: '¡OJO!', sfxLabel: '¡UF!', sfxType: 'chuta' },
+    ],
+    informantName: 'Anfitrión', informantRole: 'Casa del Árbol (Baños)', informantPortrait: 'periodista',
+    informantLook: { skinColor: 0xe0b28e, coatColor: 0x0284c7, pantsColor: 0x1e293b, accentColor: 0xfacc15, hatStyle: 'cap', hatColor: 0x0284c7 },
+    informantBeats: [[{ side: 'right', speaker: 'ANFITRIÓN', role: 'Casa del Árbol (Baños)', portraitId: 'periodista', quote: 'La Casa del Árbol en Baños nació como mirador del volcán y su columpio dio la vuelta al mundo.', accentHex: '#38BDF8' }]],
+    objectives: [
+      { id: 'era_2015_banos_1', label: 'Cuerda 1', shortTag: '1', x: -6, z: 2, color: 0xfacc15, shape: 'scroll' },
+      { id: 'era_2015_banos_2', label: 'Cuerda 2', shortTag: '2', x: 6, z: 2, color: 0x38bdf8, shape: 'scroll' },
+      { id: 'era_2015_banos_3', label: 'Mirador', shortTag: '3', x: 0, z: 17.2, color: 0x22c55e, shape: 'scroll' },
+    ],
+    enemies: [{ archetype: 'pipon', name: 'Curioso Apurado', x: 6, z: 10, patrolRadius: 3.0, look: { skinColor: 0xdca580, coatColor: 0x334155, pantsColor: 0x0f172a, accentColor: 0xfacc15, hatStyle: 'cap', hatColor: 0x1e293b } }],
+    difficulty: { enemySpeedMult: 0.78, attackCooldownMult: 1.6, maxConcurrentAttackers: 1 },
+  },
+  {
+    index: 19,
     id: 'era_2018_nos_faltan_3',
     sortYear: 2018.04,
     groupId: 'memoria_lucha_2010_2022',
@@ -2071,8 +2385,54 @@ export const ERAS: EraDefinition[] = [
   // =========================================================================
   // 10. 2019 / 2022 — PARO NACIONAL DEL PUEBLO (EL ARBOLITO) — DEFENSA DE ZONA!
   // =========================================================================
+    {
+    index: 20,
+    id: 'era_2019_carapaz',
+    sortYear: 2019.06,
+    groupId: 'memoria_lucha_2010_2022',
+    yearLabel: '2019',
+    locationLabel: 'Cumbre · Giro de Italia',
+    venue: 'giro_carapaz_2019',
+    missionMode: 'ciclismo_cumbre',
+    missionModeLabel: 'Ciclismo · Maglia Rosa',
+    currencyUnit: 'USD',
+    title: 'Maglia Rosa: Richard Carapaz',
+    subtitle: 'Jun 2019 · Campeón del Giro de Italia',
+    skyHex: 0x38bdf8,
+    fogHex: 0xfce7f3,
+    sunHex: 0xffffff,
+    sunIntensity: 1.5,
+    hemiSkyHex: 0xfdf2f8,
+    hemiGroundHex: 0x475569,
+    historicalFact: 'En junio de 2019 Richard Carapaz conquistó la Maglia Rosa y se convirtió en el primer ecuatoriano campeón de una Gran Vuelta.',
+    detailedSummary: ERA_DETAILED_SUMMARIES.era_2019_carapaz,
+    missionSummary: 'Pedalea cuesta arriba hasta el arco rosa recogiendo botellas de agua turbo y esquivando rivales.',
+    introBeats: [{ side: 'left', speaker: 'RICHARD CARAPAZ', role: 'Campeón del Giro 2019', portraitId: 'obrero', quote: '¡La cumbre es nuestra, mijo! Sube a tope hacia la meta rosa y lleva la bandera tricolor a lo más alto.', accentHex: '#FACC15' }],
+    leaderName: 'Richard Carapaz',
+    leaderRole: 'Campeón del Giro 2019',
+    leaderPortrait: 'obrero',
+    leaderLook: { skinColor: 0xd9a17b, coatColor: 0xec4899, pantsColor: 0x0f172a, accentColor: 0xfacc15, hatStyle: 'cap', hatColor: 0x1f2937 },
+    leaderPreMissionBeats: [{ side: 'left', speaker: 'RICHARD CARAPAZ', role: 'Cumbre · Giro de Italia', portraitId: 'obrero', quote: 'Pedalea cuesta arriba hasta el arco rosa recogiendo botellas de agua turbo y esquivando rivales.', accentHex: '#FACC15' }],
+    leaderResolutionPrompt: '¡Campeón del Giro de Italia! ¿Cómo impulsas el ciclismo?',
+    choices: [
+      { id: 'honest', label: 'Escuelas de ciclismo y rutas seguras', subtitle: '+18 Integridad · +30 Pueblo · +90 USD', consequenceTitle: 'Legado Positivo', consequenceEffect: 'El país celebra y protege su patrimonio y talento.', deltaIntegridad: 18, deltaPlatica: 90, deltaPopularidad: 30, responseSpeaker: 'RICHARD CARAPAZ', responsePortraitId: 'obrero', responseQuote: '¡Así se construye un gran país!', comicStamp: '¡ORGULLO!', sfxLabel: '¡BRAVO!', sfxType: 'aplauso' },
+      { id: 'corrupt', label: 'Descuidar el deporte tras los aplausos', subtitle: '-14 Integridad · +130 USD · -10 Pueblo', consequenceTitle: 'Atajo Cortoplacista', consequenceEffect: 'Se ganó dinero rápido, pero se descuidó lo más valioso.', deltaIntegridad: -14, deltaPlatica: 130, deltaPopularidad: -10, responseSpeaker: 'PERIODISTA', responsePortraitId: 'periodista', responseQuote: '¡No podemos olvidar el cuidado a largo plazo!', comicStamp: '¡OJO!', sfxLabel: '¡UF!', sfxType: 'chuta' },
+    ],
+    informantName: 'Guía Local',
+    informantRole: 'Cumbre · Giro de Italia',
+    informantPortrait: 'periodista',
+    informantLook: { skinColor: 0xe0b28e, coatColor: 0x0284c7, pantsColor: 0x1e293b, accentColor: 0xfacc15, hatStyle: 'panama', hatColor: 0xf7ecd2 },
+    informantBeats: [[{ side: 'right', speaker: 'GUÍA LOCAL', role: 'Cumbre · Giro de Italia', portraitId: 'periodista', quote: 'En junio de 2019 Richard Carapaz conquistó la Maglia Rosa y se convirtió en el primer ecuatoriano campeón de una Gran Vuelta.', accentHex: '#38BDF8' }]],
+    objectives: [
+      { id: 'era_2019_carapaz_1', label: 'Punto 1', shortTag: 'OBJ 1', x: -5, z: 3, color: 0xfacc15, shape: 'scroll' },
+      { id: 'era_2019_carapaz_2', label: 'Punto 2', shortTag: 'OBJ 2', x: 5, z: 3, color: 0x38bdf8, shape: 'scroll' },
+      { id: 'era_2019_carapaz_3', label: 'Punto 3', shortTag: 'OBJ 3', x: 0, z: 13, color: 0x22c55e, shape: 'scroll' },
+    ],
+    enemies: [{"archetype":"pipon","name":"Escalador 1","x":-3.5,"z":5,"patrolRadius":2.5, look: { skinColor: 0xdca580, coatColor: 0x334155, pantsColor: 0x0f172a, accentColor: 0xfacc15, hatStyle: 'cap', hatColor: 0x1e293b }},{"archetype":"pipon","name":"Escalador 2","x":3.5,"z":-1,"patrolRadius":2.5, look: { skinColor: 0xdca580, coatColor: 0x334155, pantsColor: 0x0f172a, accentColor: 0xfacc15, hatStyle: 'cap', hatColor: 0x1e293b }}],
+    difficulty: { enemySpeedMult: 0.85, attackCooldownMult: 1.5, maxConcurrentAttackers: 1 },
+  },
   {
-    index: 11,
+    index: 21,
     id: 'era_2019_paro_arbolito',
     sortYear: 2019.1,
     groupId: 'memoria_lucha_2010_2022',
@@ -2083,7 +2443,7 @@ export const ERAS: EraDefinition[] = [
     missionModeLabel: 'Defensa de Plaza (0% → 100%)',
     currencyUnit: 'USD',
     title: 'El Arbolito: Paro Nacional',
-    subtitle: 'Segundo Quillupangui e Inti Morales (Ficción) · Oct 2019 y Jun 2022',
+    subtitle: 'Jaimón Vargas-Sol e Leonidón Izueta (Ficción) · Oct 2019 y Jun 2022',
     skyHex: 0x7a6863,
     fogHex: 0xa18f8a,
     sunHex: 0xffcfa3,
@@ -2105,7 +2465,7 @@ export const ERAS: EraDefinition[] = [
     introBeats: [
       {
         side: 'left',
-        speaker: 'SEGUNDO QUILLUPANGUI',
+        speaker: 'JAIMÓN VARGAS-SOL',
         role: 'Presidente de la Confederación Comunitaria · Octubre 2019',
         portraitId: 'indigena',
         quote:
@@ -2116,7 +2476,7 @@ export const ERAS: EraDefinition[] = [
       },
       {
         side: 'right',
-        speaker: 'INTI MORALES',
+        speaker: 'LEONIDÓN IZUETA',
         role: 'Dirigente Indígena · Cotopaxi y Confederación Comunitaria',
         portraitId: 'indigena',
         quote:
@@ -2126,7 +2486,7 @@ export const ERAS: EraDefinition[] = [
         accentHex: '#F4C430',
       },
     ],
-    leaderName: 'Segundo Quillupangui',
+    leaderName: 'Jaimón Vargas-Sol',
     leaderRole: 'Presidente de la Confederación Comunitaria en Octubre 2019',
     leaderPortrait: 'indigena',
     leaderLook: {
@@ -2142,7 +2502,7 @@ export const ERAS: EraDefinition[] = [
     leaderPreMissionBeats: [
       {
         side: 'left',
-        speaker: 'SEGUNDO QUILLUPANGUI',
+        speaker: 'JAIMÓN VARGAS-SOL',
         role: 'Parque El Arbolito · Quito',
         portraitId: 'indigena',
         quote:
@@ -2165,7 +2525,7 @@ export const ERAS: EraDefinition[] = [
         deltaIntegridad: 22,
         deltaPlatica: 105,
         deltaPopularidad: 36,
-        responseSpeaker: 'INTI MORALES',
+        responseSpeaker: 'LEONIDÓN IZUETA',
         responsePortraitId: 'hero',
         responseQuote:
           'Cuando el campo y la ciudad caminan juntos con dignidad, se abren caminos de justicia social. Honor a un comunero caído y a cada caído.',
@@ -2183,7 +2543,7 @@ export const ERAS: EraDefinition[] = [
         deltaIntegridad: -20,
         deltaPlatica: 195,
         deltaPopularidad: -22,
-        responseSpeaker: 'SEGUNDO QUILLUPANGUI',
+        responseSpeaker: 'JAIMÓN VARGAS-SOL',
         responsePortraitId: 'alfaro',
         responseQuote:
           'Patear los problemas con comisiones sin resultados solo acumula más dolor y nuevas movilizaciones.',
@@ -2192,7 +2552,7 @@ export const ERAS: EraDefinition[] = [
         sfxType: 'billete',
       },
     ],
-    informantName: 'Inti Morales',
+    informantName: 'Leonidón Izueta',
     informantRole: 'Dirigente del Movimiento Indígena · 2019 y 2022',
     informantPortrait: 'indigena',
     informantLook: {
@@ -2210,7 +2570,7 @@ export const ERAS: EraDefinition[] = [
       [
         {
           side: 'left',
-          speaker: 'INTI MORALES',
+          speaker: 'LEONIDÓN IZUETA',
           role: 'Parque El Arbolito · Quito',
           portraitId: 'indigena',
           quote:
@@ -2265,7 +2625,7 @@ export const ERAS: EraDefinition[] = [
   // 11. 2022 — CASO UNA JOVEN ABOGADA (PUSUQUÍ)
   // =========================================================================
   {
-    index: 12,
+    index: 22,
     id: 'era_2022_pusuqui',
     sortYear: 2022.09,
     groupId: 'memoria_lucha_2010_2022',
@@ -2451,20 +2811,20 @@ export const ERAS: EraDefinition[] = [
   },
 
   // =========================================================================
-  // 12. ENERO 2024 — CONFLICTO ARMADO INTERNO: ASALTO A CANAL 10 EN VIVO — DEFENSA DE ZONA!
+  // 12. ENERO 2024 — CONFLICTO ARMADO INTERNO: ASALTO A CANAL X EN VIVO — DEFENSA DE ZONA!
   // =========================================================================
   {
-    index: 13,
+    index: 23,
     id: 'era_2024_tc_tv',
     sortYear: 2024.01,
     groupId: 'ecuador_actual_2024_2025',
     yearLabel: 'Ene 2024',
-    locationLabel: 'Estudios de Canal 10 en Vivo (Guayaquil)',
+    locationLabel: 'Estudios de Canal X en Vivo (Guayaquil)',
     venue: 'tc_television',
     missionMode: 'escape_ciudad',
     missionModeLabel: 'Escape · Evacuación',
     currencyUnit: 'USD',
-    title: 'Señal en Vivo: Canal 10',
+    title: 'Señal en Vivo: Canal X',
     subtitle: 'Marcos Almeida y Sofía Delgado (Ficción) · 9 Ene 2024',
     skyHex: 0x22304d,
     fogHex: 0x36476b,
@@ -2473,7 +2833,7 @@ export const ERAS: EraDefinition[] = [
     hemiSkyHex: 0x7c98c9,
     hemiGroundHex: 0x2a3142,
     historicalFact:
-      'El 9 de enero de 2024 hombres armados irrumpieron en vivo en el set de Canal 10 en Vivo en Guayaquil, estremeciendo al país y detonando el Decreto 111 de Conflicto Armado Interno.',
+      'El 9 de enero de 2024 hombres armados irrumpieron en vivo en el set de Canal X en Vivo en Guayaquil, estremeciendo al país y detonando el Decreto 111 de Conflicto Armado Interno.',
     detailedSummary: ERA_DETAILED_SUMMARIES.era_2024_tc_tv,
     missionSummary: 'Evade a los bloqueadores con las placas turbo y llega a la zona segura de evacuación.',
     defenseZone: {
@@ -2481,13 +2841,13 @@ export const ERAS: EraDefinition[] = [
       z: 10.2,
       radius: 5.2,
       durationSec: 17,
-      label: 'Señal de Auxilio · Estudio Canal 10 en Vivo',
+      label: 'Señal de Auxilio · Estudio Canal X en Vivo',
     },
     introBeats: [
       {
         side: 'left',
         speaker: 'MARCOS ALMEIDA',
-        role: 'Presentador de Canal 10 en Vivo · 9 Enero 2024',
+        role: 'Presentador de Canal X en Vivo · 9 Enero 2024',
         portraitId: 'periodista',
         quote:
           'El país entero vio en directo cómo el crimen intentó silenciar un estudio de noticias. Mantuvimos la calma mientras pedíamos auxilio al aire.',
@@ -2498,7 +2858,7 @@ export const ERAS: EraDefinition[] = [
       {
         side: 'right',
         speaker: 'SOFÍA DELGADO',
-        role: 'Periodista de Canal 10 en Vivo · Guayaquil',
+        role: 'Periodista de Canal X en Vivo · Guayaquil',
         portraitId: 'defensor',
         quote:
           'Sostén el perímetro de la señal de emergencia al 100% dentro del estudio hasta asegurar al equipo y alertar a todo el Ecuador.',
@@ -2508,7 +2868,7 @@ export const ERAS: EraDefinition[] = [
       },
     ],
     leaderName: 'Marcos Almeida',
-    leaderRole: 'Presentador de Noticias · Canal 10 en Vivo',
+    leaderRole: 'Presentador de Noticias · Canal X en Vivo',
     leaderPortrait: 'periodista',
     leaderLook: {
       skinColor: 0xdca580,
@@ -2524,7 +2884,7 @@ export const ERAS: EraDefinition[] = [
       {
         side: 'left',
         speaker: 'MARCOS ALMEIDA',
-        role: 'Estudio Principal · Canal 10 en Vivo',
+        role: 'Estudio Principal · Canal X en Vivo',
         portraitId: 'periodista',
         quote:
           'Párate dentro de la zona de transmisión central hasta completar el 100% de la alerta y protege al equipo de estudio.',
@@ -2542,7 +2902,7 @@ export const ERAS: EraDefinition[] = [
         subtitle: '+22 Integridad · +34 Pueblo · +115 USD',
         consequenceTitle: 'Paz con Oportunidades',
         consequenceEffect:
-          'Respaldo social en Festival Andino (+1 aliado inicial y marchas más económicas); los actores de poder intensifican vigilancia.',
+          'Respaldo social en QuitoRock (+1 aliado inicial y marchas más económicas); los actores de poder intensifican vigilancia.',
         deltaIntegridad: 22,
         deltaPlatica: 115,
         deltaPopularidad: 34,
@@ -2560,7 +2920,7 @@ export const ERAS: EraDefinition[] = [
         subtitle: '-20 Integridad · +205 USD · -22 Pueblo',
         consequenceTitle: 'Seguridad de Escaparate',
         consequenceEffect:
-          'Recaudación rápida, pero pierdes aliados iniciales y un censor adicional te enfrentará en Festival Andino.',
+          'Recaudación rápida, pero pierdes aliados iniciales y un censor adicional te enfrentará en QuitoRock.',
         deltaIntegridad: -20,
         deltaPlatica: 205,
         deltaPopularidad: -22,
@@ -2574,7 +2934,7 @@ export const ERAS: EraDefinition[] = [
       },
     ],
     informantName: 'Sofía Delgado',
-    informantRole: 'Periodista de Canal 10 en Vivo · Guayaquil',
+    informantRole: 'Periodista de Canal X en Vivo · Guayaquil',
     informantPortrait: 'defensor',
     informantLook: {
       skinColor: 0xcf936a,
@@ -2590,7 +2950,7 @@ export const ERAS: EraDefinition[] = [
         {
           side: 'left',
           speaker: 'SOFÍA DELGADO',
-          role: 'Set de Canal 10 en Vivo',
+          role: 'Set de Canal X en Vivo',
           portraitId: 'defensor',
           quote:
             'Permanece dentro del anillo azul de señal de auxilio y repele a los intrusos con ACCIÓN Denuncia y [2] Cacerolazo Masivo.',
@@ -2640,21 +3000,21 @@ export const ERAS: EraDefinition[] = [
   },
 
   // =========================================================================
-  // 13. NOVIEMBRE 2024 — FESTIVAL ANDINO: CENSURA A LOS PARARRAYOS Y APAGONES
+  // 13. NOVIEMBRE 2024 — QUITOROCK: CENSURA A LOLABUMBUM Y APAGONES
   // =========================================================================
   {
-    index: 14,
+    index: 24,
     id: 'era_2024_quitofest_lolabum',
     sortYear: 2024.11,
     groupId: 'ecuador_actual_2024_2025',
     yearLabel: 'Nov 2024',
-    locationLabel: 'Parque Bicentenario — Escenario Festival Andino',
+    locationLabel: 'Parque Bicentenario — Escenario QuitoRock',
     venue: 'quitofest_bicentenario',
     missionMode: 'transmision_ritmo',
     missionModeLabel: 'Precisión · Reconectar Sonido',
     currencyUnit: 'USD',
-    title: 'Festival Andino: Noche de Apagones',
-    subtitle: 'Santi Morales y Nico Herrera (Ficción) · Nov 2024',
+    title: 'QuitoRock: Noche de Apagones',
+    subtitle: 'Pedrito Bombo y Nico Herrera (Ficción) · Nov 2024',
     skyHex: 0x1a233d,
     fogHex: 0x2a3554,
     sunHex: 0xfde047,
@@ -2663,15 +3023,15 @@ export const ERAS: EraDefinition[] = [
     hemiGroundHex: 0x252a38,
     isBlackoutEra: true,
     historicalFact:
-      'Durante los apagones de hasta 14 horas diarias en noviembre de 2024, en el Festival Andino del Parque Bicentenario se cortó el sonido a la banda Los Pararrayos tras sus críticas políticas en tarima.',
+      'Durante los apagones de hasta 14 horas diarias en noviembre de 2024, en el QuitoRock del Parque Bicentenario se cortó el sonido a la banda LolaBumBum tras sus críticas políticas en tarima.',
     detailedSummary: ERA_DETAILED_SUMMARIES.era_2024_quitofest_lolabum,
     missionSummary:
-      'Desmantela los 3 Interruptores de Censura golpeándolos dos veces con ACCIÓN en medio del apagón para devolver el sonido a Los Pararrayos.',
+      'Desmantela los 3 Interruptores de Censura golpeándolos dos veces con ACCIÓN en medio del apagón para devolver el sonido a LolaBumBum.',
     introBeats: [
       {
         side: 'left',
-        speaker: 'SANTI MORALES',
-        role: 'Vocalista de Los Pararrayos · Festival Andino Nov 2024',
+        speaker: 'PEDRITO BOMBO',
+        role: 'Vocalista de LolaBumBum · QuitoRock Nov 2024',
         portraitId: 'musico',
         quote:
           'El país soporta 14 horas sin luz cada día, pero cuando la música cuestiona al poder en el escenario nos cortan el sonido al instante.',
@@ -2691,8 +3051,8 @@ export const ERAS: EraDefinition[] = [
         accentHex: '#D62828',
       },
     ],
-    leaderName: 'Santi Morales',
-    leaderRole: 'Vocalista de la Banda Ecuatoriana Los Pararrayos',
+    leaderName: 'Pedrito Bombo',
+    leaderRole: 'Vocalista de la Banda Ecuatoriana LolaBumBum',
     leaderPortrait: 'musico',
     leaderLook: {
       skinColor: 0xdea982,
@@ -2709,8 +3069,8 @@ export const ERAS: EraDefinition[] = [
     leaderPreMissionBeats: [
       {
         side: 'left',
-        speaker: 'SANTI MORALES',
-        role: 'Tarima Festival Andino · Parque Bicentenario',
+        speaker: 'PEDRITO BOMBO',
+        role: 'Tarima QuitoRock · Parque Bicentenario',
         portraitId: 'musico',
         quote:
           'Baja a la pista y golpea dos veces con ACCIÓN los 3 switches de censura para devolver el micrófono al escenario.',
@@ -2732,7 +3092,7 @@ export const ERAS: EraDefinition[] = [
         deltaIntegridad: 22,
         deltaPlatica: 125,
         deltaPopularidad: 36,
-        responseSpeaker: 'SANTI MORALES',
+        responseSpeaker: 'PEDRITO BOMBO',
         responsePortraitId: 'hero',
         responseQuote:
           'Ni los apagones ni la censura pueden callar la voz crítica de la juventud ecuatoriana. La música sigue viva.',
@@ -2832,7 +3192,7 @@ export const ERAS: EraDefinition[] = [
   // 14. DIC 2024–2025 — LOS 4 NIÑOS DE PUERTO SUR (GUAYAQUIL)
   // =========================================================================
   {
-    index: 15,
+    index: 25,
     id: 'era_2024_malvinas',
     sortYear: 2024.12,
     groupId: 'ecuador_actual_2024_2025',

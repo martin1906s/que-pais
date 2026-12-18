@@ -115,6 +115,25 @@ export function getVenueColliders(venue: VenueTheme): ColliderBox[] {
       return [
         { minX: -3.2, maxX: 3.2, minZ: 8.5, maxZ: 14.5 },
       ];
+    case 'mitad_del_mundo':
+      return [
+        { minX: -4.2, maxX: 4.2, minZ: 6.5, maxZ: 14.5 },
+      ];
+    case 'catedral_cuenca':
+      return [
+        { minX: -14.5, maxX: -10.5, minZ: 7.5, maxZ: 11.5 },
+        { minX: 10.5, maxX: 14.5, minZ: 7.5, maxZ: 11.5 },
+      ];
+    case 'laguna_quilotoa':
+    case 'casa_del_arbol_banos':
+      return [
+        { minX: -22.5, maxX: 22.5, minZ: -8.5, maxZ: -6.2 },
+      ];
+    case 'las_penas_guayaquil':
+      return [
+        { minX: -22.5, maxX: -10.0, minZ: -8.0, maxZ: 21.5 },
+        { minX: 10.0, maxX: 22.5, minZ: -8.0, maxZ: 21.5 },
+      ];
     case 'hospital_30s':
       // Open courtyard in center for the 30-S Defense Zone!
       return [
@@ -376,6 +395,7 @@ export function createDefaultSave(): SaveProgress {
     hapticsEnabled: true,
     fpSensitivity: 1.0,
     showMinimap: true,
+    tutorialSeen: false,
   };
 }
 
@@ -439,6 +459,7 @@ export function loadSaveProgress(): SaveProgress {
       hapticsEnabled: parsed.hapticsEnabled !== false,
       fpSensitivity: clamp(Number(parsed.fpSensitivity) || 1.0, 0.5, 2.0),
       showMinimap: parsed.showMinimap !== false,
+      tutorialSeen: Boolean(parsed.tutorialSeen),
     };
   } catch {
     return fallback;

@@ -1,7 +1,7 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <string name="app_name">Crónicas de Carondelet</string>
-    <string name="title_activity_main">Crónicas de Carondelet</string>
+    <string name="app_name">¡Qué País! Ecuador 3D</string>
+    <string name="title_activity_main">¡Qué País! Ecuador 3D</string>
     <string name="package_name">com.cronicasdecarondelet.app</string>
     <string name="custom_url_scheme">com.cronicasdecarondelet.app</string>
 </resources>

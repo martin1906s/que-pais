@@ -1,4 +1,4 @@
-import { Flame, Layers, Music, Play, ShieldCheck, ShoppingBag, Sliders } from 'lucide-react';
+import { Calendar, Flame, Layers, Music, Play, Settings, ShieldCheck, ShoppingBag, Sliders, Trophy } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { ERAS } from '../game/eras';
 import { historicalAudio, type AudioPlaybackState } from '../game/historicalAudio';
@@ -9,8 +9,11 @@ interface TitleScreenProps {
   save: SaveProgress;
   onStart: (eraIndex: number) => void;
   onStartEndless: () => void;
+  onStartDaily: () => void;
   onOpenEpisodes: () => void;
   onOpenShop: () => void;
+  onOpenAchievements: () => void;
+  onOpenSettings: () => void;
   onSelectDifficulty: (difficulty: DifficultyId) => void;
   onCycleGraphics: () => void;
   onOpenLegal: () => void;
@@ -20,8 +23,11 @@ export function TitleScreen({
   save,
   onStart,
   onStartEndless,
+  onStartDaily,
   onOpenEpisodes,
   onOpenShop,
+  onOpenAchievements,
+  onOpenSettings,
   onSelectDifficulty,
   onCycleGraphics,
   onOpenLegal,
@@ -77,6 +83,24 @@ export function TitleScreen({
 
         <button
           type="button"
+          onClick={onOpenAchievements}
+          className="game-btn game-btn-dark w-8 h-8 p-0"
+          aria-label="Logros"
+        >
+          <Trophy className="w-3.5 h-3.5 text-amber-400" />
+        </button>
+
+        <button
+          type="button"
+          onClick={onOpenSettings}
+          className="game-btn game-btn-dark w-8 h-8 p-0"
+          aria-label="Ajustes"
+        >
+          <Settings className="w-3.5 h-3.5 text-slate-200" />
+        </button>
+
+        <button
+          type="button"
           onClick={onOpenLegal}
           className="game-btn game-btn-dark w-8 h-8 p-0"
           aria-label="Aviso legal"
@@ -94,8 +118,8 @@ export function TitleScreen({
         </div>
 
         <h1 className="font-game text-3xl sm:text-5xl font-black text-white leading-[0.95] tracking-tight hud-shadow">
-          CRÓNICAS DE
-          <span className="block text-amber-400">CARONDELET</span>
+          ¡QUÉ PAÍS!
+          <span className="block text-amber-400">ECUADOR 3D</span>
         </h1>
 
         <div className="mt-4 flex flex-col gap-2 max-w-[280px]">
@@ -129,16 +153,24 @@ export function TitleScreen({
             </button>
           </div>
 
-          <button
-            type="button"
-            onClick={onStartEndless}
-            className="game-btn game-btn-crimson w-full text-xs sm:text-sm py-2 uppercase tracking-wider"
-          >
-            <Flame className="w-4 h-4" />
-            <span>
-              Plaza sin Fin{save.endlessBestWave > 1 ? ` · Récord ${save.endlessBestWave}` : ''}
-            </span>
-          </button>
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              onClick={onStartEndless}
+              className="game-btn game-btn-crimson text-[11px] sm:text-xs py-2 uppercase"
+            >
+              <Flame className="w-3.5 h-3.5" />
+              <span>Infinito{save.endlessBestWave > 1 ? ` · ${save.endlessBestWave}` : ''}</span>
+            </button>
+            <button
+              type="button"
+              onClick={onStartDaily}
+              className="game-btn game-btn-emerald text-[11px] sm:text-xs py-2 uppercase"
+            >
+              <Calendar className="w-3.5 h-3.5" />
+              <span>Reto Diario</span>
+            </button>
+          </div>
         </div>
 
         {/* Minimal Floating Difficulty Selector */}
@@ -163,7 +195,7 @@ export function TitleScreen({
 
       {/* Tiny Bottom-Left Credit Tag */}
       <div className="relative z-10 text-[10px] font-medium text-white/60 hud-shadow">
-        Ficción histórica independiente · {ERAS.length} capítulos · {save.foundRelics.length} reliquias
+        Ficción histórica y sátira · {ERAS.length} lugares · {save.foundRelics.length} reliquias
       </div>
     </div>
   );

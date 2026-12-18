@@ -1,18 +1,22 @@
 import { RotateCw } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { AchievementsModal } from './components/AchievementsModal';
 import { ComicDialogueModal } from './components/ComicDialogueModal';
 import { EpisodeAccordionScreen } from './components/EpisodeAccordionScreen';
 import { GameHud } from './components/GameHud';
 import { HistoricalSummaryDrawer } from './components/HistoricalSummaryDrawer';
 import { LegalDisclaimerModal } from './components/LegalDisclaimerModal';
+import { SettingsModal } from './components/SettingsModal';
 import { ShopWardrobeScreen } from './components/ShopWardrobeScreen';
 import { StatusModal } from './components/StatusModal';
 import { TitleScreen } from './components/TitleScreen';
+import { ACHIEVEMENTS } from './game/achievements';
 import { CarondeletEngine } from './game/engine/CarondeletEngine';
 import { ERAS } from './game/eras';
 import { historicalAudio } from './game/historicalAudio';
-import { exitNativeApp, initNativeShell } from './game/native';
+import { exitNativeApp, initNativeShell, setHapticsEnabled } from './game/native';
 import {
+  createDefaultSave,
   createInitialRunStats,
   loadSaveProgress,
   persistSaveProgress,
@@ -80,8 +84,11 @@ function createInitialHud(save: SaveProgress): HudSnapshot {
     ultimateRatio: 0,
     relicFound: false,
     isEndless: false,
+    isFreeRoam: false,
     nearBall: false,
     soccerScoreText: null,
+    raceProgress: null,
+    minimap: null,
     cutscene: null,
     missionTimerSec: null,
     waveInfo: null,
@@ -107,6 +114,8 @@ export default function App() {
   const [muted, setMuted] = useState<boolean>(() => save.muted);
   const [summaryEraId, setSummaryEraId] = useState<string | null>(null);
   const [legalOpen, setLegalOpen] = useState<boolean>(() => !save.disclaimerAccepted);
+  const [achievementsOpen, setAchievementsOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const phaseRef = useRef<GamePhase>(phase);
   phaseRef.current = phase;
 
@@ -122,6 +131,8 @@ export default function App() {
     saveRef.current = updated;
     setSave(updated);
     persistSaveProgress(updated);
+    setHapticsEnabled(updated.hapticsEnabled);
+    engineRef.current?.setFpSensitivity(updated.fpSensitivity);
     engineRef.current?.syncPlayerProfile({
       skinId: updated.selectedSkinId,
       difficulty: updated.difficulty,
@@ -173,11 +184,18 @@ export default function App() {
             ? prev.completedEras
             : [...prev.completedEras, completedEra];
           const prevStars = prev.eraStars[completedEra] ?? 0;
+          const nextStars = { ...prev.eraStars, [completedEra]: Math.max(prevStars, stars) };
+          const totalStars = Object.values(nextStars).reduce((a, b) => a + b, 0);
+          const unlockedSkins =
+            (totalStars >= 25 || prev.foundRelics.length >= 10) && !prev.unlockedSkins.includes('leyenda_tricolor')
+              ? [...prev.unlockedSkins, 'leyenda_tricolor']
+              : prev.unlockedSkins;
           const updated: SaveProgress = {
             ...prev,
             highestEraIndex: Math.max(prev.highestEraIndex, completedEra + 1, 0),
             completedEras,
-            eraStars: { ...prev.eraStars, [completedEra]: Math.max(prevStars, stars) },
+            eraStars: nextStars,
+            unlockedSkins,
             bestScore: Math.max(prev.bestScore, Math.round(score)),
           };
           saveRef.current = updated;
@@ -187,13 +205,41 @@ export default function App() {
         onRelicFound: (eraId) => {
           const prev = saveRef.current;
           if (prev.foundRelics.includes(eraId)) return;
+          const nextRelics = [...prev.foundRelics, eraId];
+          const unlockedSkins =
+            nextRelics.length >= 10 && !prev.unlockedSkins.includes('leyenda_tricolor')
+              ? [...prev.unlockedSkins, 'leyenda_tricolor']
+              : prev.unlockedSkins;
           const updated: SaveProgress = {
             ...prev,
-            foundRelics: [...prev.foundRelics, eraId],
+            foundRelics: nextRelics,
+            unlockedSkins,
           };
           saveRef.current = updated;
           setSave(updated);
           persistSaveProgress(updated);
+        },
+        onAchievement: (id) => {
+          const prev = saveRef.current;
+          if (prev.unlockedAchievements.includes(id)) return;
+          const spec = ACHIEVEMENTS.find((a) => a.id === id);
+          const reward = spec?.reward ?? 50;
+          const updated: SaveProgress = {
+            ...prev,
+            unlockedAchievements: [...prev.unlockedAchievements, id],
+            walletPlatica: prev.walletPlatica + reward,
+          };
+          saveRef.current = updated;
+          setSave(updated);
+          persistSaveProgress(updated);
+        },
+        onDailyComplete: () => {
+          const today = new Date().toISOString().slice(0, 10);
+          commitSave((prev) => ({
+            ...prev,
+            dailyCompletedDate: today,
+            walletPlatica: prev.dailyCompletedDate === today ? prev.walletPlatica + 50 : prev.walletPlatica + 180,
+          }));
         },
         onEndlessWave: (wave) => {
           const prev = saveRef.current;
@@ -228,6 +274,8 @@ export default function App() {
 
     engineRef.current = engine;
     engine.setGraphicsQuality(initial.graphicsQuality);
+    engine.setFpSensitivity(initial.fpSensitivity);
+    setHapticsEnabled(initial.hapticsEnabled);
 
     const params = new URLSearchParams(window.location.search);
     if (params.get('autostart') === '1') {
@@ -386,6 +434,31 @@ export default function App() {
     engineRef.current?.startEndlessMode();
   }, []);
 
+  const handleStartFreeRoam = useCallback((eraIdx: number) => {
+    setSummaryEraId(null);
+    document.body.dataset.state = 'playing';
+    engineRef.current?.startFreeRoam(eraIdx);
+  }, []);
+
+  const handleDismissTutorial = useCallback(() => {
+    commitSave((prev) => (prev.tutorialSeen ? prev : { ...prev, tutorialSeen: true }));
+  }, [commitSave]);
+
+  const handleStartDaily = useCallback(() => {
+    const daySeed = Math.floor(Date.now() / 86400000);
+    const eraIdx = daySeed % ERAS.length;
+    const mods: Array<'first_person' | 'rain' | 'double_speed'> = ['first_person', 'rain', 'double_speed'];
+    const mod = mods[daySeed % mods.length];
+    setSummaryEraId(null);
+    document.body.dataset.state = 'playing';
+    engineRef.current?.startDailyChallenge(eraIdx, mod);
+  }, []);
+
+  const handleResetProgress = useCallback(() => {
+    const fresh = { ...createDefaultSave(), disclaimerAccepted: true };
+    commitSave(() => fresh);
+  }, [commitSave]);
+
   const handleToggleCamera = useCallback(() => {
     engineRef.current?.toggleCameraMode();
   }, []);
@@ -429,8 +502,11 @@ export default function App() {
           save={save}
           onStart={handleStart}
           onStartEndless={handleStartEndless}
+          onStartDaily={handleStartDaily}
           onOpenEpisodes={handleOpenEpisodes}
           onOpenShop={handleOpenShop}
+          onOpenAchievements={() => setAchievementsOpen(true)}
+          onOpenSettings={() => setSettingsOpen(true)}
           onSelectDifficulty={handleSelectDifficulty}
           onCycleGraphics={handleCycleGraphics}
           onOpenLegal={() => setLegalOpen(true)}
@@ -442,6 +518,7 @@ export default function App() {
           save={save}
           onSelectDifficulty={handleSelectDifficulty}
           onStartEra={handleStart}
+          onStartFreeRoam={handleStartFreeRoam}
           onOpenSummary={handleOpenSummary}
           onBack={handleReturnTitle}
         />
@@ -460,6 +537,10 @@ export default function App() {
       {phase === 'playing' && !dialogue && (
         <GameHud
           hud={hud}
+          showMinimap={save.showMinimap}
+          showTutorial={!save.tutorialSeen}
+          onDismissTutorial={handleDismissTutorial}
+          onExitFreeRoam={handleReturnTitle}
           unlockedUpgrades={save.unlockedUpgrades}
           muted={muted}
           onToggleMute={handleToggleMute}
@@ -509,6 +590,14 @@ export default function App() {
       />
 
       <LegalDisclaimerModal open={legalOpen} onAccept={handleAcceptLegal} />
+      <AchievementsModal open={achievementsOpen} save={save} onClose={() => setAchievementsOpen(false)} />
+      <SettingsModal
+        open={settingsOpen}
+        save={save}
+        onUpdate={(patch) => commitSave((prev) => ({ ...prev, ...patch }))}
+        onResetProgress={handleResetProgress}
+        onClose={() => setSettingsOpen(false)}
+      />
 
       {/* Portrait fallback prompt for mobile web browsers */}
       <div className="rotate-overlay fixed inset-0 z-[100] bg-[#070b15] text-white flex-col items-center justify-center gap-3 p-6 text-center">

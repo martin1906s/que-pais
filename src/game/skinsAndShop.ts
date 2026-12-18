@@ -268,6 +268,28 @@ export const ECUADOR_SKINS: SkinSpec[] = [
       scarfColor: 0x16a34a,
     },
   },
+  {
+    id: 'leyenda_tricolor',
+    name: 'Leyenda Tricolor ★',
+    region: 'Secreta · 10 Reliquias o 25 ★',
+    description: 'Traje dorado especial reservado para cronistas legendarios del Ecuador.',
+    price: 9999,
+    swatchHex: '#FACC15',
+    accentHex: '#FFFFFF',
+    look: {
+      skinColor: 0xd9a17b,
+      coatColor: 0xfacc15,
+      shirtColor: 0xffffff,
+      pantsColor: 0x1e3a8a,
+      accentColor: 0xdc2626,
+      hatStyle: 'panama',
+      hatColor: 0xfef08a,
+      outfitStyle: 'jacket',
+      hasSash: true,
+      hasScarf: true,
+      scarfColor: 0xdc2626,
+    },
+  },
 ];
 
 export const SHOP_UPGRADES: ShopUpgradeSpec[] = [
@@ -332,6 +354,8 @@ export function getSkinPassive(skinId: string): {
       return { label: '+12% velocidad', speedMult: 1.12, dashCdMult: 1.0, radiusMult: 1.0, bonusHp: 0, ultGainMult: 1.0 };
     case 'chola_cuencana':
       return { label: '+1 Aguante máx.', speedMult: 1.0, dashCdMult: 1.0, radiusMult: 1.0, bonusHp: 1, ultGainMult: 1.0 };
+    case 'leyenda_tricolor':
+      return { label: '+15% vel · +1 HP · +30% Ulti', speedMult: 1.15, dashCdMult: 0.78, radiusMult: 1.18, bonusHp: 1, ultGainMult: 1.3 };
     default:
       return { label: 'Ulti +20% carga', speedMult: 1.05, dashCdMult: 0.92, radiusMult: 1.06, bonusHp: 0, ultGainMult: 1.2 };
   }

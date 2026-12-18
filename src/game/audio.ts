@@ -3,6 +3,8 @@ import type { OnomatopoeiaSfx } from './types';
 export class EcuadorAudioSynth {
   private ctx: AudioContext | null = null;
   private muted: boolean;
+  private rainGain: GainNode | null = null;
+  private rainSource: AudioBufferSourceNode | null = null;
 
   constructor(initialMuted = false) {
     this.muted = initialMuted;
@@ -274,5 +276,63 @@ export class EcuadorAudioSynth {
     this.playTone(523.25, 523.25, 0.45, 'triangle', 0.16, 0.42);
     this.playTone(659.25, 659.25, 0.65, 'triangle', 0.16, 0.85);
     this.playTone(783.99, 783.99, 1.35, 'triangle', 0.18, 1.45);
+  }
+
+  /** Toggle soft continuous synthesized rain noise during rainy events */
+  public setRainAmbient(active: boolean): void {
+    if (!active || this.muted) {
+      if (this.rainSource) {
+        try { this.rainSource.stop(); } catch { /* ignore */ }
+        this.rainSource.disconnect();
+        this.rainSource = null;
+      }
+      if (this.rainGain) {
+        this.rainGain.disconnect();
+        this.rainGain = null;
+      }
+      return;
+    }
+    if (this.rainSource) return;
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const buf = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
+    const d = buf.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * 0.5;
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    src.loop = true;
+    const flt = ctx.createBiquadFilter();
+    flt.type = 'lowpass';
+    flt.frequency.value = 950;
+    const g = ctx.createGain();
+    g.gain.value = 0.055;
+    src.connect(flt);
+    flt.connect(g);
+    g.connect(ctx.destination);
+    src.start();
+    this.rainSource = src;
+    this.rainGain = g;
+  }
+
+  /** Short distinctive musical motif matching the era's vibe (offline) */
+  public playEraMotif(year: number): void {
+    if (this.muted) return;
+    let notes: number[];
+    let wave: OscillatorType = 'triangle';
+    if (year < 1880) {
+      notes = [293.66, 349.23, 440, 392, 440, 587.33]; // Colonial march
+    } else if (year < 1950) {
+      notes = [329.63, 392, 493.88, 440, 392, 329.63, 493.88]; // Pasacalle motif
+    } else if (year === 1996) {
+      notes = [261.63, 329.63, 392, 523.25, 392, 329.63]; // Festive cumbia
+      wave = 'sine';
+    } else if (year >= 2024) {
+      notes = [220, 261.63, 329.63, 293.66, 329.63, 440]; // Indie synth
+      wave = 'sawtooth';
+    } else {
+      notes = [349.23, 440, 523.25, 659.25, 587.33]; // Epic Andean/sport
+    }
+    const vol = wave === 'sawtooth' ? 0.05 : 0.09;
+    notes.forEach((n, i) => this.playTone(n, n, 0.19, wave, vol, i * 0.17));
   }
 }

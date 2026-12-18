@@ -1,4 +1,4 @@
-# Política de Privacidad — Crónicas de Carondelet
+# Política de Privacidad — ¡Qué País! Ecuador 3D
 
 **Última actualización:** 2026-12-18
 

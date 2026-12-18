@@ -73,7 +73,12 @@ export type VenueTheme =
   | 'giro_carapaz_2019'
   | 'galapagos_tortugas'
   | 'basilica_quito'
-  | 'panecillo_quito';
+  | 'panecillo_quito'
+  | 'mitad_del_mundo'
+  | 'catedral_cuenca'
+  | 'laguna_quilotoa'
+  | 'las_penas_guayaquil'
+  | 'casa_del_arbol_banos';
 
 export type EraGroupId =
   | 'republica_1830_1922'
@@ -355,6 +360,7 @@ export interface HudSnapshot {
   ultimateRatio: number; // 0..1
   relicFound: boolean;
   isEndless: boolean;
+  isFreeRoam: boolean;
   nearBall: boolean;
   soccerScoreText: string | null;
   raceProgress: number | null; // 0..1 for marcha_olimpica / ciclismo_cumbre
@@ -440,4 +446,5 @@ export interface SaveProgress {
   hapticsEnabled: boolean;
   fpSensitivity: number; // 0.6 .. 2.0
   showMinimap: boolean;
+  tutorialSeen: boolean;
 }
