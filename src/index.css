@@ -285,6 +285,16 @@ body,
 .poster-btn-red { background: var(--ec-red); color: #ffffff; }
 .poster-btn-paper { background: var(--paper); color: var(--ink); }
 .poster-btn-dark { background: rgba(17, 17, 17, 0.86); color: #ffffff; border-color: rgba(255, 255, 255, 0.85); box-shadow: 2px 2px 0 rgba(0, 0, 0, 0.9); }
+.poster-btn-green { background: #1f9d55; color: #ffffff; }
+
+/* Superficie oscura con borde claro y sombra dura (HUD, diálogos) */
+.poster-panel {
+  background: rgba(17, 17, 17, 0.88);
+  color: #ffffff;
+  border: 2px solid rgba(255, 255, 255, 0.85);
+  border-radius: 10px;
+  box-shadow: 3px 3px 0 rgba(0, 0, 0, 0.9);
+}
 
 /* Cinta de datos curiosos que pasa en bucle */
 .ticker {
@@ -314,4 +324,16 @@ body,
 @media (prefers-reduced-motion: reduce) {
   .ticker-track { animation: none; }
   .poster-btn, .poster-btn:active { transition: none; }
+}
+
+/* Indicador «Toca para continuar» de los diálogos */
+.tap-hint {
+  animation: tapHint 1.2s ease-in-out infinite;
+}
+@keyframes tapHint {
+  0%, 100% { opacity: 0.55; transform: translateX(0); }
+  50% { opacity: 1; transform: translateX(3px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tap-hint { animation: none; }
 }

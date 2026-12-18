@@ -1,4 +1,5 @@
 import { LEGAL_NOTICE } from '../game/legal';
+import { Button, Panel } from './ui';
 
 interface LegalDisclaimerModalProps {
   open: boolean;
@@ -17,7 +18,7 @@ export function LegalDisclaimerModal({ open, onAccept }: LegalDisclaimerModalPro
       aria-modal="true"
       aria-labelledby="legal-title"
     >
-      <div className="paper-doc relative w-full max-w-3xl max-h-full flex flex-col overflow-hidden">
+      <Panel tone="paper" className="relative w-full max-w-3xl max-h-full flex flex-col overflow-hidden">
         <div className="tricolor h-1.5 shrink-0" aria-hidden="true">
           <span />
           <span />
@@ -56,16 +57,11 @@ export function LegalDisclaimerModal({ open, onAccept }: LegalDisclaimerModalPro
 
         {/* Aceptación */}
         <footer className="shrink-0 flex items-center justify-end px-4 sm:px-6 py-2.5 border-t-2 border-dashed border-black/25">
-          <button
-            type="button"
-            autoFocus
-            onClick={onAccept}
-            className="poster-btn poster-btn-yellow h-12 px-6 text-[18px]"
-          >
+          <Button variant="primary" autoFocus onClick={onAccept} className="px-6">
             {LEGAL_NOTICE.acceptLabel}
-          </button>
+          </Button>
         </footer>
-      </div>
+      </Panel>
     </div>
   );
 }

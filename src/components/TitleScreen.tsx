@@ -5,6 +5,7 @@ import { historicalAudio, type AudioPlaybackState } from '../game/historicalAudi
 import { DIFFICULTY_CONFIGS } from '../game/skinsAndShop';
 import { FUN_FACTS, pickTagline } from '../game/titleCopy';
 import type { DifficultyId, SaveProgress } from '../game/types';
+import { Button, IconButton, SegmentedControl } from './ui';
 
 interface TitleScreenProps {
   save: SaveProgress;
@@ -66,50 +67,30 @@ export function TitleScreen({
       <div className="relative z-10 flex-1 min-w-0 min-h-0">
       {/* Utilidades arriba a la derecha (flotan: no restan altura a la portada) */}
       <div className="absolute top-0 right-0 flex items-center gap-2 pointer-events-auto">
-        <button
-          type="button"
+        <Button
+          variant="dark"
+          size="sm"
+          icon={Sliders}
+          iconClassName="text-[var(--ec-yellow)]"
           onClick={onCycleGraphics}
-          className="poster-btn poster-btn-dark text-[15px] px-3.5 h-11"
           aria-label="Calidad gráfica"
         >
-          <Sliders className="w-5 h-5 text-[var(--ec-yellow)]" />
-          <span>3D: {qualityLabel}</span>
-        </button>
-        <button
-          type="button"
+          3D: {qualityLabel}
+        </Button>
+        <IconButton
+          icon={Music}
+          label="Música"
+          active={audioState.anthemPlaying}
           onClick={() => historicalAudio.toggleAnthem()}
-          className={`poster-btn w-11 h-11 p-0 ${
-            audioState.anthemPlaying ? 'poster-btn-yellow' : 'poster-btn-dark'
-          }`}
-          aria-label="Música"
-          aria-pressed={audioState.anthemPlaying}
-        >
-          <Music className="w-5 h-5" />
-        </button>
-        <button
-          type="button"
+        />
+        <IconButton
+          icon={Trophy}
+          label="Logros"
+          iconClassName="text-[var(--ec-yellow)]"
           onClick={onOpenAchievements}
-          className="poster-btn poster-btn-dark w-11 h-11 p-0"
-          aria-label="Logros"
-        >
-          <Trophy className="w-5 h-5 text-[var(--ec-yellow)]" />
-        </button>
-        <button
-          type="button"
-          onClick={onOpenSettings}
-          className="poster-btn poster-btn-dark w-11 h-11 p-0"
-          aria-label="Ajustes"
-        >
-          <Settings className="w-5 h-5" />
-        </button>
-        <button
-          type="button"
-          onClick={onOpenLegal}
-          className="poster-btn poster-btn-dark w-11 h-11 p-0"
-          aria-label="Aviso legal"
-        >
-          <ShieldCheck className="w-5 h-5" />
-        </button>
+        />
+        <IconButton icon={Settings} label="Ajustes" onClick={onOpenSettings} />
+        <IconButton icon={ShieldCheck} label="Aviso legal" onClick={onOpenLegal} />
       </div>
 
       {/* Portada: titular, frase y acciones */}
@@ -140,83 +121,48 @@ export function TitleScreen({
         </p>
 
         <div className="mt-3 [@media(max-height:380px)]:mt-2.5 flex flex-col gap-2 w-full max-w-[360px]">
-          <button
-            type="button"
+          <Button
+            variant="primary"
+            size="lg"
+            icon={Play}
+            iconClassName="fill-current"
+            badge="¡de una!"
+            fullWidth
             data-start="true"
             onClick={() => onStart(continueIndex)}
-            className="poster-btn poster-btn-yellow w-full text-[24px] h-[52px] [@media(max-height:380px)]:h-12"
           >
-            <Play className="w-6 h-6 fill-current" />
-            <span>{continueIndex > 0 ? 'Continuar' : 'Jugar'}</span>
-            <span className="font-marker normal-case text-[11px] tracking-normal absolute -top-2.5 -right-2 bg-[var(--ec-red)] text-white px-1.5 py-0.5 rounded-sm rotate-6 border-2 border-black">
-              ¡de una!
-            </span>
-          </button>
+            {continueIndex > 0 ? 'Continuar' : 'Jugar'}
+          </Button>
 
           <div className="grid grid-cols-2 gap-2">
-            <button
-              type="button"
-              onClick={onOpenEpisodes}
-              className="poster-btn poster-btn-paper text-[17px] h-12 [@media(max-height:380px)]:h-11"
-            >
-              <Layers className="w-5 h-5" />
-              <span>Capítulos</span>
-            </button>
-            <button
-              type="button"
+            <Button variant="secondary" icon={Layers} onClick={onOpenEpisodes}>
+              Capítulos
+            </Button>
+            <Button
+              variant="info"
+              icon={ShoppingBag}
               onClick={onOpenShop}
-              className="poster-btn poster-btn-blue text-[17px] h-12 [@media(max-height:380px)]:h-11"
               aria-label={`Bazar, tienes ${save.walletPlatica} de platica`}
             >
-              <ShoppingBag className="w-5 h-5" />
-              <span>Bazar · ${save.walletPlatica}</span>
-            </button>
+              Bazar · ${save.walletPlatica}
+            </Button>
           </div>
 
           <div className="grid grid-cols-2 gap-2">
-            <button
-              type="button"
-              onClick={onStartEndless}
-              className="poster-btn poster-btn-red text-[17px] h-12 [@media(max-height:380px)]:h-11"
-            >
-              <Flame className="w-5 h-5" />
-              <span>Infinito{save.endlessBestWave > 1 ? ` · ${save.endlessBestWave}` : ''}</span>
-            </button>
-            <button
-              type="button"
-              onClick={onStartDaily}
-              className="poster-btn poster-btn-paper text-[17px] h-12 [@media(max-height:380px)]:h-11"
-            >
-              <Calendar className="w-5 h-5" />
-              <span>Reto diario</span>
-            </button>
+            <Button variant="danger" icon={Flame} onClick={onStartEndless}>
+              Infinito{save.endlessBestWave > 1 ? ` · ${save.endlessBestWave}` : ''}
+            </Button>
+            <Button variant="secondary" icon={Calendar} onClick={onStartDaily}>
+              Reto diario
+            </Button>
           </div>
 
-          <div
-            className="flex items-center gap-1 bg-black/80 border-2 border-white/85 rounded-[10px] p-1"
-            role="radiogroup"
-            aria-label="Dificultad"
-          >
-            {difficulties.map((d) => {
-              const active = save.difficulty === d;
-              return (
-                <button
-                  key={d}
-                  type="button"
-                  role="radio"
-                  aria-checked={active}
-                  onClick={() => onSelectDifficulty(d)}
-                  className={`flex-1 h-10 [@media(max-height:380px)]:h-9 rounded-md font-headline uppercase tracking-wide text-[15px] cursor-pointer transition-colors ${
-                    active
-                      ? 'bg-[var(--ec-yellow)] text-[var(--ink)]'
-                      : 'text-white/80 hover:text-white'
-                  }`}
-                >
-                  {DIFFICULTY_CONFIGS[d].label}
-                </button>
-              );
-            })}
-          </div>
+          <SegmentedControl
+            label="Dificultad"
+            options={difficulties.map((d) => ({ value: d, label: DIFFICULTY_CONFIGS[d].label }))}
+            value={save.difficulty}
+            onChange={onSelectDifficulty}
+          />
         </div>
       </div>
 
