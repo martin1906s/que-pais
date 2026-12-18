@@ -427,7 +427,9 @@ export function loadSaveProgress(): SaveProgress {
         ? parsed.completedEras.filter((n) => typeof n === 'number')
         : [],
       bestScore: Math.max(0, Number(parsed.bestScore) || 0),
-      walletPlatica: Math.max(0, Number(parsed.walletPlatica) ?? fallback.walletPlatica),
+      walletPlatica: Number.isFinite(Number(parsed.walletPlatica))
+        ? Math.max(0, Number(parsed.walletPlatica))
+        : fallback.walletPlatica,
       selectedSkinId:
         typeof parsed.selectedSkinId === 'string' && unlockedSkins.includes(parsed.selectedSkinId)
           ? parsed.selectedSkinId
