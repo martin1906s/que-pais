@@ -1,14 +1,17 @@
+import { RotateCw } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ComicDialogueModal } from './components/ComicDialogueModal';
 import { EpisodeAccordionScreen } from './components/EpisodeAccordionScreen';
 import { GameHud } from './components/GameHud';
 import { HistoricalSummaryDrawer } from './components/HistoricalSummaryDrawer';
+import { LegalDisclaimerModal } from './components/LegalDisclaimerModal';
 import { ShopWardrobeScreen } from './components/ShopWardrobeScreen';
 import { StatusModal } from './components/StatusModal';
 import { TitleScreen } from './components/TitleScreen';
 import { CarondeletEngine } from './game/engine/CarondeletEngine';
 import { ERAS } from './game/eras';
 import { historicalAudio } from './game/historicalAudio';
+import { exitNativeApp, initNativeShell } from './game/native';
 import {
   createInitialRunStats,
   loadSaveProgress,
@@ -68,6 +71,22 @@ function createInitialHud(save: SaveProgress): HudSnapshot {
     healReadyRatio: 1,
     nearbyPrompt: null,
     blackoutDark: false,
+    isMemorial: Boolean(era.isMemorial),
+    cameraMode: 'third',
+    comboCount: 0,
+    comboTimerRatio: 0,
+    stealthAlertRatio: 0,
+    speedBoostActive: false,
+    ultimateRatio: 0,
+    relicFound: false,
+    isEndless: false,
+    nearBall: false,
+    soccerScoreText: null,
+    cutscene: null,
+    missionTimerSec: null,
+    waveInfo: null,
+    activeEventBanner: null,
+    timingGame: null,
     activeCallout: null,
   };
 }
@@ -87,6 +106,9 @@ export default function App() {
   const [dialogue, setDialogue] = useState<ActiveDialogue | null>(null);
   const [muted, setMuted] = useState<boolean>(() => save.muted);
   const [summaryEraId, setSummaryEraId] = useState<string | null>(null);
+  const [legalOpen, setLegalOpen] = useState<boolean>(() => !save.disclaimerAccepted);
+  const phaseRef = useRef<GamePhase>(phase);
+  phaseRef.current = phase;
 
   const saveRef = useRef<SaveProgress>(save);
   saveRef.current = save;
@@ -105,6 +127,7 @@ export default function App() {
       difficulty: updated.difficulty,
       upgrades: updated.unlockedUpgrades,
       walletPlatica: updated.walletPlatica,
+      graphicsQuality: updated.graphicsQuality,
     });
   }, []);
 
@@ -144,17 +167,38 @@ export default function App() {
         onDialogueChange: (nextDialogue) => {
           setDialogue(nextDialogue);
         },
-        onProgressUnlock: (completedEra, score) => {
+        onProgressUnlock: (completedEra, score, stars = 1) => {
           const prev = saveRef.current;
           const completedEras = prev.completedEras.includes(completedEra)
             ? prev.completedEras
             : [...prev.completedEras, completedEra];
+          const prevStars = prev.eraStars[completedEra] ?? 0;
           const updated: SaveProgress = {
             ...prev,
             highestEraIndex: Math.max(prev.highestEraIndex, completedEra + 1, 0),
             completedEras,
+            eraStars: { ...prev.eraStars, [completedEra]: Math.max(prevStars, stars) },
             bestScore: Math.max(prev.bestScore, Math.round(score)),
           };
+          saveRef.current = updated;
+          setSave(updated);
+          persistSaveProgress(updated);
+        },
+        onRelicFound: (eraId) => {
+          const prev = saveRef.current;
+          if (prev.foundRelics.includes(eraId)) return;
+          const updated: SaveProgress = {
+            ...prev,
+            foundRelics: [...prev.foundRelics, eraId],
+          };
+          saveRef.current = updated;
+          setSave(updated);
+          persistSaveProgress(updated);
+        },
+        onEndlessWave: (wave) => {
+          const prev = saveRef.current;
+          if (wave <= prev.endlessBestWave) return;
+          const updated: SaveProgress = { ...prev, endlessBestWave: wave };
           saveRef.current = updated;
           setSave(updated);
           persistSaveProgress(updated);
@@ -183,6 +227,7 @@ export default function App() {
     );
 
     engineRef.current = engine;
+    engine.setGraphicsQuality(initial.graphicsQuality);
 
     const params = new URLSearchParams(window.location.search);
     if (params.get('autostart') === '1') {
@@ -200,6 +245,27 @@ export default function App() {
       engine.dispose();
       engineRef.current = null;
     };
+  }, []);
+
+  // Initialize native Android shell (landscape lock, immersive fullscreen, hardware back button)
+  useEffect(() => {
+    let cleanup: (() => void) | undefined;
+    void initNativeShell(() => {
+      if (summaryEraIdRef.current) {
+        setSummaryEraId(null);
+      } else if (phaseRef.current === 'playing') {
+        engineRef.current?.setPaused(true);
+      } else if (phaseRef.current === 'paused') {
+        engineRef.current?.setPaused(false);
+      } else if (phaseRef.current === 'episodes' || phaseRef.current === 'shop') {
+        engineRef.current?.returnToTitle();
+      } else if (phaseRef.current === 'title') {
+        exitNativeApp();
+      }
+    }).then((fn) => {
+      cleanup = fn;
+    });
+    return () => cleanup?.();
   }, []);
 
   const handleStart = useCallback((startEra = 0) => {
@@ -286,16 +352,71 @@ export default function App() {
     engineRef.current?.triggerInteractOrDenuncia();
   }, []);
 
+  const handleInteractHeld = useCallback((held: boolean) => {
+    engineRef.current?.setInteractHeld(held);
+  }, []);
+
+  const handleJoystick = useCallback((x: number, y: number) => {
+    engineRef.current?.setVirtualJoystick(x, y);
+  }, []);
+
+  const handleJump = useCallback(() => {
+    engineRef.current?.triggerJump();
+  }, []);
+
+  const handleDash = useCallback(() => {
+    engineRef.current?.triggerDash();
+  }, []);
+
+  const handleTapTiming = useCallback(() => {
+    engineRef.current?.tapTimingGame();
+  }, []);
+
+  const handleUltimate = useCallback(() => {
+    engineRef.current?.triggerUltimate();
+  }, []);
+
+  const handleSkipCutscene = useCallback(() => {
+    engineRef.current?.skipCutscene();
+  }, []);
+
+  const handleStartEndless = useCallback(() => {
+    setSummaryEraId(null);
+    document.body.dataset.state = 'playing';
+    engineRef.current?.startEndlessMode();
+  }, []);
+
+  const handleToggleCamera = useCallback(() => {
+    engineRef.current?.toggleCameraMode();
+  }, []);
+
+  const handleRotateCamera = useCallback((dx: number, dy: number) => {
+    engineRef.current?.rotateFirstPerson(dx, dy);
+  }, []);
+
+  const handlePreviewSkin = useCallback((skinId: string | null) => {
+    engineRef.current?.previewSkin(skinId);
+  }, []);
+
+  const handleCycleGraphics = useCallback(() => {
+    const order: Array<'auto' | 'alta' | 'media'> = ['auto', 'alta', 'media'];
+    commitSave((prev) => {
+      const next = order[(order.indexOf(prev.graphicsQuality) + 1) % order.length];
+      return { ...prev, graphicsQuality: next };
+    });
+  }, [commitSave]);
+
+  const handleAcceptLegal = useCallback(() => {
+    setLegalOpen(false);
+    commitSave((prev) => ({ ...prev, disclaimerAccepted: true }));
+  }, [commitSave]);
+
   const handleProtestAction = useCallback((slot: 1 | 2 | 3) => {
     engineRef.current?.triggerProtestAction(slot);
   }, []);
 
   const handlePlaySfx = useCallback((sfx: OnomatopoeiaSfx) => {
     engineRef.current?.playOnomatopoeia(sfx);
-  }, []);
-
-  const handleToggleAnthem = useCallback(() => {
-    engineRef.current?.toggleHistoricalAudio();
   }, []);
 
   return (
@@ -307,9 +428,12 @@ export default function App() {
         <TitleScreen
           save={save}
           onStart={handleStart}
+          onStartEndless={handleStartEndless}
           onOpenEpisodes={handleOpenEpisodes}
           onOpenShop={handleOpenShop}
           onSelectDifficulty={handleSelectDifficulty}
+          onCycleGraphics={handleCycleGraphics}
+          onOpenLegal={() => setLegalOpen(true)}
         />
       )}
 
@@ -327,6 +451,7 @@ export default function App() {
         <ShopWardrobeScreen
           save={save}
           onSelectOrBuySkin={handleSelectOrBuySkin}
+          onPreviewSkin={handlePreviewSkin}
           onBuyUpgrade={handleBuyUpgrade}
           onBack={handleReturnTitle}
         />
@@ -341,8 +466,16 @@ export default function App() {
           onPause={handlePause}
           onOpenSummary={() => handleOpenSummary(hud.eraId)}
           onInteract={handleInteract}
+          onInteractHeld={handleInteractHeld}
+          onJoystick={handleJoystick}
+          onJump={handleJump}
+          onDash={handleDash}
+          onTapTiming={handleTapTiming}
+          onUltimate={handleUltimate}
+          onSkipCutscene={handleSkipCutscene}
+          onToggleCamera={handleToggleCamera}
+          onRotateCamera={handleRotateCamera}
           onProtestAction={handleProtestAction}
-          onToggleAnthem={handleToggleAnthem}
         />
       )}
 
@@ -374,6 +507,15 @@ export default function App() {
         eraId={summaryEraId}
         onClose={handleCloseSummary}
       />
+
+      <LegalDisclaimerModal open={legalOpen} onAccept={handleAcceptLegal} />
+
+      {/* Portrait fallback prompt for mobile web browsers */}
+      <div className="rotate-overlay fixed inset-0 z-[100] bg-[#070b15] text-white flex-col items-center justify-center gap-3 p-6 text-center">
+        <RotateCw className="w-10 h-10 text-amber-400 animate-spin" style={{ animationDuration: '3s' }} />
+        <p className="font-game text-lg font-bold">Gira tu dispositivo</p>
+        <p className="text-xs text-slate-300">Se juega en modo horizontal</p>
+      </div>
     </main>
   );
 }

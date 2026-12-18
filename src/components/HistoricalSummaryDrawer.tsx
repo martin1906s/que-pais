@@ -94,7 +94,7 @@ export function HistoricalSummaryDrawer({
             }}
             className="game-btn game-btn-dark text-xs px-3 py-1.5 shrink-0"
           >
-            Cerrar [Esc]
+            Cerrar
           </button>
         </header>
 

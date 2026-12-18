@@ -89,6 +89,32 @@ export function getVenueColliders(venue: VenueTheme): ColliderBox[] {
         { minX: 14.2, maxX: 16.8, minZ: 4.5, maxZ: 10.5 },
         { minX: -2.2, maxX: 2.2, minZ: 13.2, maxZ: 16.0 },
       ];
+    case 'estadio_atahualpa_2001':
+      return [
+        { minX: -22.5, maxX: -20.5, minZ: -8.0, maxZ: 21.5 },
+        { minX: 20.5, maxX: 22.5, minZ: -8.0, maxZ: 21.5 },
+      ];
+    case 'atlanta_1996':
+    case 'giro_carapaz_2019':
+      return [
+        { minX: -22.5, maxX: -9.5, minZ: -8.0, maxZ: 21.5 },
+        { minX: 9.5, maxX: 22.5, minZ: -8.0, maxZ: 21.5 },
+      ];
+    case 'galapagos_tortugas':
+      return [
+        { minX: -22.5, maxX: 22.5, minZ: 15.8, maxZ: 22.0 },
+        { minX: -14.5, maxX: -11.5, minZ: 4.5, maxZ: 7.5 },
+        { minX: 11.5, maxX: 14.5, minZ: 4.5, maxZ: 7.5 },
+      ];
+    case 'basilica_quito':
+      return [
+        { minX: -14.5, maxX: -10.5, minZ: 7.5, maxZ: 11.5 },
+        { minX: 10.5, maxX: 14.5, minZ: 7.5, maxZ: 11.5 },
+      ];
+    case 'panecillo_quito':
+      return [
+        { minX: -3.2, maxX: 3.2, minZ: 8.5, maxZ: 14.5 },
+      ];
     case 'hospital_30s':
       // Open courtyard in center for the 30-S Defense Zone!
       return [
@@ -340,6 +366,16 @@ export function createDefaultSave(): SaveProgress {
     unlockedUpgrades: [],
     difficulty: 'normal',
     muted: false,
+    disclaimerAccepted: false,
+    graphicsQuality: 'auto',
+    eraStars: {},
+    foundRelics: [],
+    endlessBestWave: 0,
+    unlockedAchievements: [],
+    dailyCompletedDate: null,
+    hapticsEnabled: true,
+    fpSensitivity: 1.0,
+    showMinimap: true,
   };
 }
 
@@ -380,6 +416,29 @@ export function loadSaveProgress(): SaveProgress {
       unlockedUpgrades,
       difficulty,
       muted: Boolean(parsed.muted),
+      disclaimerAccepted: Boolean(parsed.disclaimerAccepted),
+      graphicsQuality:
+        parsed.graphicsQuality === 'alta' ||
+        parsed.graphicsQuality === 'media' ||
+        parsed.graphicsQuality === 'auto'
+          ? parsed.graphicsQuality
+          : 'auto',
+      eraStars:
+        parsed.eraStars && typeof parsed.eraStars === 'object'
+          ? (parsed.eraStars as Record<number, number>)
+          : {},
+      foundRelics: Array.isArray(parsed.foundRelics)
+        ? parsed.foundRelics.filter((r): r is string => typeof r === 'string')
+        : [],
+      endlessBestWave: Math.max(0, Number(parsed.endlessBestWave) || 0),
+      unlockedAchievements: Array.isArray(parsed.unlockedAchievements)
+        ? parsed.unlockedAchievements.filter((a): a is string => typeof a === 'string')
+        : [],
+      dailyCompletedDate:
+        typeof parsed.dailyCompletedDate === 'string' ? parsed.dailyCompletedDate : null,
+      hapticsEnabled: parsed.hapticsEnabled !== false,
+      fpSensitivity: clamp(Number(parsed.fpSensitivity) || 1.0, 0.5, 2.0),
+      showMinimap: parsed.showMinimap !== false,
     };
   } catch {
     return fallback;

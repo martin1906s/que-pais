@@ -1,11 +1,10 @@
-import { useEffect, useState } from 'react';
-import {
-  historicalAudio,
-  type AudioPlaybackState,
-} from '../game/historicalAudio';
+import { BookOpen, Clock, Eye, FastForward, Heart, MessageCircle, Music, Pause, Share2, Swords, Video, Volume2, VolumeX, Zap } from 'lucide-react';
+import { useMemo, useRef } from 'react';
+import { isTouchDevice } from '../game/native';
 import { computeAdjustedActionCost } from '../game/rules';
 import { getPlayerUpgradeModifiers } from '../game/skinsAndShop';
 import type { HudSnapshot, ShopUpgradeId } from '../game/types';
+import { TouchControls } from './TouchControls';
 
 interface GameHudProps {
   hud: HudSnapshot;
@@ -15,29 +14,27 @@ interface GameHudProps {
   onPause: () => void;
   onOpenSummary: () => void;
   onInteract: () => void;
+  onInteractHeld: (held: boolean) => void;
+  onJoystick: (x: number, y: number) => void;
+  onJump: () => void;
+  onDash: () => void;
+  onTapTiming: () => void;
+  onUltimate: () => void;
+  onSkipCutscene: () => void;
+  onToggleCamera: () => void;
+  onRotateCamera: (dx: number, dy: number) => void;
   onProtestAction: (slot: 1 | 2 | 3) => void;
-  onToggleAnthem: () => void;
 }
 
-function HeartCrestIcon({ filled }: { filled: boolean }) {
+function HeartIcon({ filled }: { filled: boolean }) {
   return (
-    <svg viewBox="0 0 24 24" className="w-5 h-5 sm:w-6 sm:h-6 drop-shadow-[0_2px_4px_rgba(0,0,0,0.75)]" aria-hidden="true">
+    <svg viewBox="0 0 24 24" className="w-4 h-4 sm:w-5 sm:h-5 drop-shadow" aria-hidden="true">
       <path
-        d="M12 21.2 4.2 13.8C2.1 11.7 2.1 8.2 4.3 6.1c2-2 5.3-1.8 7.2.4l.5.6.5-.6c1.9-2.2 5.2-2.4 7.2-.4 2.2 2.1 2.2 5.6.1 7.7L12 21.2z"
-        fill={filled ? '#ef4444' : '#1e293b'}
+        d="M12 21 4.2 13.8C2.1 11.7 2.1 8.2 4.3 6.1c2-2 5.3-1.8 7.2.4l.5.6.5-.6c1.9-2.2 5.2-2.4 7.2-.4 2.2 2.1 2.2 5.6.1 7.7L12 21z"
+        fill={filled ? '#ef4444' : 'rgba(15,23,42,0.55)'}
         stroke="#0f172a"
-        strokeWidth="2.2"
-        strokeLinejoin="round"
+        strokeWidth="2"
       />
-      {filled && (
-        <path
-          d="M6.8 8.3c.7-.8 1.9-.9 2.7-.2"
-          fill="none"
-          stroke="#fde047"
-          strokeWidth="2"
-          strokeLinecap="round"
-        />
-      )}
     </svg>
   );
 }
@@ -50,22 +47,19 @@ export function GameHud({
   onPause,
   onOpenSummary,
   onInteract,
+  onInteractHeld,
+  onJoystick,
+  onJump,
+  onDash,
+  onTapTiming,
+  onUltimate,
+  onSkipCutscene,
+  onToggleCamera,
+  onRotateCamera,
   onProtestAction,
-  onToggleAnthem,
 }: GameHudProps) {
-  const [audioState, setAudioState] = useState<AudioPlaybackState>(() =>
-    historicalAudio.getState(),
-  );
-
-  useEffect(() => {
-    return historicalAudio.subscribe(setAudioState);
-  }, []);
-
-  const integrityColor =
-    hud.integridad >= 65 ? '#10b981' : hud.integridad <= 35 ? '#ef4444' : '#f59e0b';
-  const integrityLabel =
-    hud.integridad >= 65 ? 'Del Pueblo' : hud.integridad <= 35 ? 'Comprometida' : 'Equilibrada';
-
+  const showTouch = useMemo(() => isTouchDevice(), []);
+  const lookPointerRef = useRef<{ id: number; x: number; y: number } | null>(null);
   const mods = getPlayerUpgradeModifiers(unlockedUpgrades);
   const marchCost = computeAdjustedActionCost(
     Math.round(50 * mods.protestCostMult),
@@ -77,56 +71,144 @@ export function GameHud({
   );
   const healCost = 40;
 
-  return (
-    <div className="fixed inset-0 z-10 pointer-events-none flex flex-col justify-between p-4 sm:p-5">
-      {/* Subtle top & bottom gradient scrims so open borderless HUD stays crisp over sunlit 3D */}
-      <div
-        className="fixed inset-x-0 top-0 h-32 pointer-events-none"
-        style={{
-          background:
-            'linear-gradient(180deg, rgba(8,12,22,0.72) 0%, rgba(8,12,22,0.28) 58%, rgba(8,12,22,0) 100%)',
-        }}
-      />
-      <div
-        className="fixed inset-x-0 bottom-0 h-28 pointer-events-none"
-        style={{
-          background:
-            'linear-gradient(0deg, rgba(8,12,22,0.74) 0%, rgba(8,12,22,0.28) 56%, rgba(8,12,22,0) 100%)',
-        }}
-      />
+  const integrityColor =
+    hud.integridad >= 65 ? '#10b981' : hud.integridad <= 35 ? '#ef4444' : '#f59e0b';
 
-      {(hud.hp <= 2 || hud.blackoutDark) && (
+  if (hud.cutscene) {
+    const cs = hud.cutscene;
+    return (
+      <div className="fixed inset-0 z-40 pointer-events-none flex flex-col justify-between safe-hud">
+        {/* Top Skip Pill */}
+        <div className="flex justify-end pointer-events-auto">
+          <button
+            type="button"
+            onPointerDown={(e) => {
+              e.preventDefault();
+              onSkipCutscene();
+            }}
+            className="game-btn game-btn-dark text-xs px-4 py-1.5"
+          >
+            <span>Saltar</span>
+            <FastForward className="w-3.5 h-3.5" />
+          </button>
+        </div>
+
+        {/* TikTok Parody Right Icons */}
+        {cs.kind === 'tiktok' && (
+          <div className="absolute right-4 bottom-20 flex flex-col items-center gap-4 text-white hud-shadow">
+            <div className="flex flex-col items-center">
+              <Heart className="w-7 h-7 text-rose-500 fill-rose-500 animate-bounce" />
+              <span className="text-[10px] font-bold">142K</span>
+            </div>
+            <div className="flex flex-col items-center">
+              <MessageCircle className="w-7 h-7" />
+              <span className="text-[10px] font-bold">8.4K</span>
+            </div>
+            <div className="flex flex-col items-center">
+              <Share2 className="w-7 h-7" />
+              <span className="text-[10px] font-bold">21K</span>
+            </div>
+          </div>
+        )}
+
+        {/* Bottom Caption (cinematic bars for story_pan / memorial / gol_2001) */}
         <div
-          className="fixed inset-0 pointer-events-none"
+          className={`max-w-2xl ${
+            cs.kind === 'gol_2001' || cs.kind === 'memorial' || cs.kind === 'story_pan'
+              ? 'mx-auto text-center mb-4'
+              : 'mb-2 pr-16'
+          } hud-shadow`}
+        >
+          {cs.kind === 'memorial' && (
+            <div className="text-[10px] font-bold uppercase tracking-[0.28em] text-purple-200/80 mb-1.5">
+              Memoria Cívica
+            </div>
+          )}
+          {cs.handle && (
+            <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-rose-600/90 text-white text-[11px] font-black mb-1">
+              <span>●</span>
+              <span>{cs.handle}</span>
+            </div>
+          )}
+          <div
+            className={`font-game font-black ${
+              cs.kind === 'gol_2001'
+                ? 'text-2xl sm:text-4xl text-amber-300'
+                : cs.kind === 'memorial'
+                  ? 'text-lg sm:text-2xl text-slate-100 font-semibold italic'
+                  : 'text-base sm:text-xl text-white'
+            }`}
+          >
+            {cs.caption}
+          </div>
+          {cs.subtext && (
+            <div
+              className={`text-xs sm:text-sm font-semibold text-slate-200 mt-1 flex items-center gap-1.5 ${
+                cs.kind === 'tiktok' ? 'justify-start' : 'justify-center'
+              }`}
+            >
+              {cs.kind === 'tiktok' && <Music className="w-3.5 h-3.5 text-amber-300" />}
+              <span>{cs.subtext}</span>
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="fixed inset-0 z-10 pointer-events-none flex flex-col justify-between safe-hud">
+      {/* Low HP / Blackout / Stealth edge vignette */}
+      {(hud.hp <= 2 || hud.blackoutDark || hud.stealthAlertRatio > 0.35) && (
+        <div
+          className="fixed inset-0 pointer-events-none transition-opacity duration-150"
           style={{
             boxShadow:
-              hud.hp <= 2
-                ? 'inset 0 0 95px rgba(220, 38, 38, 0.55)'
-                : 'inset 0 0 110px rgba(10, 14, 28, 0.72)',
+              hud.hp <= 2 || hud.stealthAlertRatio > 0.7
+                ? 'inset 0 0 85px rgba(220, 38, 38, 0.5)'
+                : hud.stealthAlertRatio > 0.35
+                  ? 'inset 0 0 75px rgba(250, 204, 21, 0.32)'
+                  : 'inset 0 0 100px rgba(8, 12, 24, 0.68)',
           }}
         />
       )}
 
-      {/* TOP ROW: Open Borderless Spatial HUD */}
-      <div className="relative z-10 flex items-start justify-between gap-4">
-        {/* Top-Left: Aguante + Lealtad + Platica + Active Consequence */}
-        <div className="flex flex-col gap-1.5 min-w-[200px] sm:min-w-[260px] max-w-[300px] hud-shadow">
-          <div className="flex items-center justify-between gap-3">
-            <div className="flex items-center gap-0.5" aria-label={`Aguante ${hud.hp} de ${hud.maxHp}`}>
-              {Array.from({ length: hud.maxHp }).map((_, i) => (
-                <HeartCrestIcon key={i} filled={i < hud.hp} />
-              ))}
-            </div>
-            <span className="font-mono-num text-xs font-bold text-amber-300 whitespace-nowrap">
-              {hud.score} pts
-            </span>
-          </div>
+      {/* First-person touch/mouse swipe-to-look layer (right half, behind buttons) */}
+      {hud.cameraMode === 'first' && (
+        <div
+          className="fixed inset-y-0 right-0 left-[32%] z-0 pointer-events-auto touch-none"
+          onPointerDown={(e) => {
+            if (lookPointerRef.current) return;
+            lookPointerRef.current = { id: e.pointerId, x: e.clientX, y: e.clientY };
+            e.currentTarget.setPointerCapture(e.pointerId);
+          }}
+          onPointerMove={(e) => {
+            if (lookPointerRef.current?.id !== e.pointerId) return;
+            const dx = e.clientX - lookPointerRef.current.x;
+            const dy = e.clientY - lookPointerRef.current.y;
+            lookPointerRef.current.x = e.clientX;
+            lookPointerRef.current.y = e.clientY;
+            onRotateCamera(dx, dy);
+          }}
+          onPointerUp={(e) => {
+            if (lookPointerRef.current?.id === e.pointerId) lookPointerRef.current = null;
+          }}
+          onPointerCancel={() => {
+            lookPointerRef.current = null;
+          }}
+        />
+      )}
 
-          <div className="flex items-center justify-between text-[11px] font-semibold text-slate-100">
-            <span className="truncate">Integridad · {integrityLabel}</span>
-            <span className="font-mono-num text-white shrink-0">{hud.integridad}%</span>
+      {/* TOP FLOATING STRIP (zero bulky cards!) */}
+      <div className="relative z-10 flex items-start justify-between gap-2">
+        {/* Top-Left: Hearts + thin integrity hairline + wallet/score */}
+        <div className="flex flex-col gap-1 hud-shadow">
+          <div className="flex items-center gap-0.5">
+            {Array.from({ length: hud.maxHp }).map((_, i) => (
+              <HeartIcon key={i} filled={i < hud.hp} />
+            ))}
           </div>
-          <div className="w-full h-1.5 bg-slate-950/80 rounded-full overflow-hidden">
+          <div className="w-28 sm:w-36 h-1.5 bg-slate-950/70 rounded-full overflow-hidden">
             <div
               className="h-full transition-transform duration-150 origin-left"
               style={{
@@ -135,314 +217,312 @@ export function GameHud({
               }}
             />
           </div>
-
-          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs font-bold text-slate-100">
-            <span className="font-mono-num text-emerald-300" data-testid="hud-wallet">
-              ${hud.walletPlatica}
-            </span>
-            <span aria-hidden="true" className="text-slate-400">·</span>
-            <span className="font-mono-num">Pueblo {hud.popularidad}</span>
-            {hud.alliesCount > 0 && (
-              <>
-                <span aria-hidden="true" className="text-slate-400">·</span>
-                <span className="text-sky-300">+{hud.alliesCount} Aliados</span>
-              </>
-            )}
-          </div>
-
-          {hud.activeConsequenceLabel && (
-            <div
-              className="text-[11px] font-semibold text-amber-300 leading-snug border-l-2 border-amber-400 pl-2 mt-0.5"
-              data-testid="hud-consequence-note"
-            >
-              {hud.activeConsequenceLabel}
+          {!hud.isMemorial && (
+            <>
+              <div className="w-28 sm:w-36 h-1 bg-slate-950/70 rounded-full overflow-hidden">
+                <div
+                  className="h-full bg-amber-400 origin-left"
+                  style={{ transform: `scaleX(${Math.max(0.02, hud.ultimateRatio)})` }}
+                />
+              </div>
+              <div className="flex items-center gap-2 text-[11px] sm:text-xs font-mono-num font-bold text-slate-100">
+              <span className="text-emerald-300" data-testid="hud-wallet">
+                ${hud.walletPlatica}
+              </span>
+              <span className="text-amber-300">{hud.score}</span>
+              {hud.alliesCount > 0 && (
+                <span className="text-sky-300">+{hud.alliesCount}</span>
+              )}
             </div>
+            </>
           )}
         </div>
 
-        {/* Top-Right: Open Mission Readout + Compact Utility Buttons */}
-        <div className="flex items-start gap-3">
-          <div className="text-right max-w-[230px] sm:max-w-[380px] hud-shadow">
-            <div className="flex items-center justify-end gap-2">
-              <span className="font-game text-sm sm:text-base font-bold text-amber-400 whitespace-nowrap">
-                {hud.yearLabel} · {hud.eraIndex + 1}/{hud.eraCount}
-              </span>
-              <span
-                className="font-mono-num text-xs sm:text-sm font-bold text-emerald-300 whitespace-nowrap shrink-0"
-                data-testid="hud-objectives"
+        {/* Top-Center: Dynamic Floating Objective / Timer / Wave / Event / Combo / Minigame */}
+        <div className="flex flex-col items-center gap-1.5 max-w-[48vw]">
+          <div className="flex items-center gap-1.5 flex-wrap justify-center">
+            {hud.soccerScoreText && (
+              <div className="floating-glass px-4 py-1 rounded-full font-mono-num text-sm sm:text-base font-black text-amber-300 border-amber-400/70">
+                {hud.soccerScoreText}
+              </div>
+            )}
+            {hud.missionTimerSec !== null && (
+              <div
+                className={`floating-glass px-3 py-0.5 rounded-full flex items-center gap-1.5 font-mono-num text-xs sm:text-sm font-black ${
+                  hud.missionTimerSec <= 8 ? 'text-red-400 border-red-400/60' : 'text-amber-300'
+                }`}
               >
-                {hud.objectivesCollected}/{hud.objectivesTotal}
-              </span>
-            </div>
-            <div className="flex items-center justify-end gap-1.5 text-[11px] mt-0.5">
-              <span className="font-bold text-sky-300 shrink-0">{hud.missionModeLabel}</span>
-              <span aria-hidden="true" className="text-slate-400">·</span>
-              <span
-                className="font-semibold text-slate-100 truncate"
-                data-testid="hud-location"
-              >
-                {hud.locationLabel}
-              </span>
-            </div>
-            <p className="mt-0.5 text-[11px] sm:text-xs text-slate-200 leading-snug line-clamp-2">
-              {hud.missionSummary}
-            </p>
-            {hud.blackoutDark && (
-              <div className="mt-1 text-[11px] font-bold text-red-300">
-                Corte eléctrico activo: sigue las balizas luminosas.
+                <Clock className="w-3.5 h-3.5" />
+                <span>{hud.missionTimerSec}s</span>
+              </div>
+            )}
+
+            {hud.waveInfo && (
+              <div className="floating-glass px-3 py-0.5 rounded-full flex items-center gap-1.5 text-xs font-bold text-rose-300">
+                <Swords className="w-3.5 h-3.5" />
+                <span className="font-mono-num">
+                  Oleada {hud.waveInfo.current}/{hud.waveInfo.total} · {hud.waveInfo.defeated}/{hud.waveInfo.needed}
+                </span>
+              </div>
+            )}
+
+            {hud.speedBoostActive && (
+              <div className="floating-glass px-2.5 py-0.5 rounded-full flex items-center gap-1 text-[11px] font-black text-cyan-300 border-cyan-400/60">
+                <Zap className="w-3 h-3 fill-current" />
+                <span>TURBO</span>
               </div>
             )}
           </div>
 
-          <div className="flex flex-col sm:flex-row gap-1.5 pointer-events-auto">
-            <button
-              type="button"
-              tabIndex={-1}
-              data-testid="hud-summary-btn"
-              aria-label="Abrir resumen histórico detallado (H)"
-              title="Resumen Histórico [H]"
-              onClick={(e) => {
-                e.currentTarget.blur();
-                onOpenSummary();
-              }}
-              className="game-btn game-btn-blue text-xs px-3 h-9 whitespace-nowrap"
+          {hud.activeEventBanner && (
+            <div
+              key={hud.activeEventBanner.id}
+              className="floating-glass px-3.5 py-1 rounded-full text-[11px] font-extrabold tracking-wide shadow-lg"
+              style={{ color: hud.activeEventBanner.color, borderColor: `${hud.activeEventBanner.color}88` }}
             >
-              <span className="game-keycap">H</span>
-              <span className="hidden sm:inline">Resumen</span>
-            </button>
+              ★ {hud.activeEventBanner.title}
+            </div>
+          )}
+          {hud.comboCount >= 2 && !hud.isMemorial && (
+            <div className="floating-glass px-3 py-0.5 rounded-full flex items-center gap-2">
+              <span className="font-comic text-base sm:text-lg text-amber-300 leading-none">
+                x{hud.comboCount} COMBO
+              </span>
+              <div className="w-12 h-1 bg-white/15 rounded-full overflow-hidden">
+                <div
+                  className="h-full bg-amber-400 origin-left"
+                  style={{ transform: `scaleX(${hud.comboTimerRatio})` }}
+                />
+              </div>
+            </div>
+          )}
 
+          {hud.stealthAlertRatio > 0.03 && (
+            <div className="floating-glass px-3 py-1 rounded-full flex items-center gap-2">
+              <Eye
+                className={`w-3.5 h-3.5 ${
+                  hud.stealthAlertRatio > 0.7 ? 'text-red-400' : 'text-amber-300'
+                }`}
+              />
+              <div className="w-24 sm:w-32 h-1.5 bg-slate-900 rounded-full overflow-hidden">
+                <div
+                  className={`h-full origin-left ${
+                    hud.stealthAlertRatio > 0.7 ? 'bg-red-500' : 'bg-amber-400'
+                  }`}
+                  style={{ transform: `scaleX(${hud.stealthAlertRatio})` }}
+                />
+              </div>
+            </div>
+          )}
+
+          {hud.zoneActive && hud.zoneLabel && (
+            <div className="floating-glass px-3.5 py-1.5 rounded-full flex items-center gap-2.5">
+              <span className="text-[11px] font-bold text-amber-300 whitespace-nowrap">
+                {Math.round(hud.zoneProgress * 100)}%
+              </span>
+              <div className="w-28 sm:w-44 h-2 bg-slate-900 rounded-full overflow-hidden">
+                <div
+                  className="h-full bg-gradient-to-r from-amber-400 to-emerald-400 origin-left"
+                  style={{ transform: `scaleX(${Math.max(0.02, hud.zoneProgress)})` }}
+                />
+              </div>
+            </div>
+          )}
+
+          {hud.channelProgress > 0 && (
+            <div className="floating-glass px-3.5 py-1.5 rounded-full flex items-center gap-2">
+              <div className="w-28 sm:w-40 h-2 bg-slate-900 rounded-full overflow-hidden">
+                <div
+                  className="h-full bg-emerald-400 origin-left"
+                  style={{ transform: `scaleX(${Math.max(0.02, hud.channelProgress)})` }}
+                />
+              </div>
+              <span className="text-[11px] font-mono-num font-bold text-emerald-300">
+                {Math.round(hud.channelProgress * 100)}%
+              </span>
+            </div>
+          )}
+
+          {/* PRECISION TIMING BAR MINIGAME */}
+          {hud.timingGame?.active && (
             <button
               type="button"
-              tabIndex={-1}
-              data-testid="hud-anthem-btn"
-              aria-label="Reproducir o detener Himno Nacional (R)"
-              title="Himno Nacional del Ecuador [R]"
-              onClick={(e) => {
-                e.currentTarget.blur();
-                onToggleAnthem();
+              onPointerDown={(e) => {
+                e.stopPropagation();
+                onTapTiming();
               }}
-              className={`game-btn text-xs px-3 h-9 whitespace-nowrap ${
-                audioState.anthemPlaying ? 'game-btn-crimson' : 'game-btn-dark'
-              }`}
+              className="pointer-events-auto floating-glass px-4 py-2.5 rounded-2xl border-amber-400/60 flex flex-col items-center gap-1.5 shadow-2xl mt-2"
             >
-              <span className="game-keycap">R</span>
-              <span className="hidden md:inline">
-                {audioState.anthemPlaying ? 'Detener Himno' : 'Himno'}
+              <div className="flex items-center justify-between w-52 sm:w-64 text-[11px] font-bold">
+                <span className="text-amber-300 truncate">{hud.timingGame.label}</span>
+                <span className="font-mono-num text-emerald-300">
+                  {hud.timingGame.hits}/{hud.timingGame.needed}
+                </span>
+              </div>
+              <div className="relative w-52 sm:w-64 h-4 bg-slate-950/90 rounded-full overflow-hidden border border-white/20">
+                <div
+                  className="absolute inset-y-0 bg-emerald-400/80"
+                  style={{
+                    left: `${hud.timingGame.zoneStart * 100}%`,
+                    width: `${(hud.timingGame.zoneEnd - hud.timingGame.zoneStart) * 100}%`,
+                  }}
+                />
+                <div
+                  className="absolute top-0 bottom-0 w-1.5 bg-white shadow-[0_0_8px_#fff] rounded-full -translate-x-1/2"
+                  style={{ left: `${hud.timingGame.cursor * 100}%` }}
+                />
+              </div>
+              <span className="text-[10px] font-bold uppercase tracking-widest text-white/85">
+                Toca en la zona verde
               </span>
             </button>
+          )}
 
+          {hud.activeCallout && (
+            <div key={hud.activeCallout.id} className="flex items-center gap-2 mt-1">
+              {hud.activeCallout.sfxLabel && (
+                <span className="font-comic text-xl sm:text-2xl px-2 py-0.5 bg-amber-300 text-red-700 rounded -rotate-6 shadow">
+                  {hud.activeCallout.sfxLabel}
+                </span>
+              )}
+              <span
+                className="font-game font-black text-xs sm:text-sm tracking-wider px-3 py-0.5 rounded-full shadow-lg"
+                style={{
+                  backgroundColor: hud.activeCallout.color,
+                  color:
+                    hud.activeCallout.color === '#D62828' ||
+                    hud.activeCallout.color === '#1D4ED8' ||
+                    hud.activeCallout.color === '#EF4444'
+                      ? '#f8fafc'
+                      : '#0f172a',
+                }}
+              >
+                {hud.activeCallout.text}
+              </span>
+            </div>
+          )}
+        </div>
+
+        {/* Top-Right: Compact Chapter Pill + Icon-Only Floating Buttons */}
+        <div className="flex items-center gap-1.5">
+          <div className="floating-glass px-3 py-1.5 rounded-full text-[11px] sm:text-xs font-bold flex items-center gap-2 hud-shadow">
+            <span className="text-amber-300 font-mono-num">{hud.yearLabel}</span>
+            <span className="text-emerald-300 font-mono-num" data-testid="hud-objectives">
+              {hud.objectivesCollected}/{hud.objectivesTotal}
+            </span>
+          </div>
+
+          <div className="pointer-events-auto flex items-center gap-1">
             <button
               type="button"
-              tabIndex={-1}
-              aria-label={muted ? 'Activar sonido (M)' : 'Silenciar sonido (M)'}
-              title={muted ? 'Activar sonido [M]' : 'Silenciar [M]'}
-              onClick={(e) => {
-                e.currentTarget.blur();
-                onToggleMute();
-              }}
-              className={`game-btn w-9 h-9 p-0 ${muted ? 'game-btn-crimson' : 'game-btn-dark'}`}
+              onClick={onToggleCamera}
+              className={`game-btn w-8 h-8 sm:w-9 sm:h-9 p-0 ${
+                hud.cameraMode === 'first' ? 'game-btn-blue' : 'game-btn-dark'
+              }`}
+              aria-label="Cambiar cámara"
+              title={hud.cameraMode === 'first' ? 'Primera persona' : 'Tercera persona'}
             >
-              {muted ? (
-                <svg viewBox="0 0 24 24" className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2.2">
-                  <path d="M11 5 6 9H3v6h3l5 4V5z" />
-                  <path d="m22 9-6 6M16 9l6 6" strokeLinecap="round" />
-                </svg>
+              {hud.cameraMode === 'first' ? (
+                <Eye className="w-4 h-4 text-white" />
               ) : (
-                <svg viewBox="0 0 24 24" className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2.2">
-                  <path d="M11 5 6 9H3v6h3l5 4V5z" />
-                  <path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13" strokeLinecap="round" />
-                </svg>
+                <Video className="w-4 h-4 text-amber-300" />
               )}
             </button>
-
             <button
               type="button"
-              tabIndex={-1}
-              aria-label="Pausar juego (Esc)"
-              title="Pausa [Esc]"
-              onClick={(e) => {
-                e.currentTarget.blur();
-                onPause();
-              }}
-              className="game-btn game-btn-gold w-9 h-9 p-0"
+              onClick={onOpenSummary}
+              className="game-btn game-btn-dark w-8 h-8 sm:w-9 sm:h-9 p-0"
+              aria-label="Resumen"
             >
-              <svg viewBox="0 0 24 24" className="w-4 h-4 fill-current">
-                <rect x="6" y="5" width="4" height="14" rx="1" />
-                <rect x="14" y="5" width="4" height="14" rx="1" />
-              </svg>
+              <BookOpen className="w-4 h-4 text-sky-300" />
+            </button>
+            <button
+              type="button"
+              onClick={onToggleMute}
+              className={`game-btn w-8 h-8 sm:w-9 sm:h-9 p-0 ${
+                muted ? 'game-btn-crimson' : 'game-btn-dark'
+              }`}
+              aria-label={muted ? 'Activar sonido' : 'Silenciar'}
+            >
+              {muted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
+            </button>
+            <button
+              type="button"
+              onClick={onPause}
+              className="game-btn game-btn-gold w-8 h-8 sm:w-9 sm:h-9 p-0"
+              aria-label="Pausa"
+            >
+              <Pause className="w-4 h-4 fill-current" />
             </button>
           </div>
         </div>
       </div>
 
-      {/* CENTER DYNAMIC MISSION INDICATORS (Defense Zone / Vigil Channeling / Callouts) */}
-      <div className="relative z-10 flex flex-col items-center gap-2 mt-2">
-        {audioState.anthemPlaying && (
-          <div className="flex items-center gap-2 text-xs font-semibold text-amber-300 hud-shadow">
-            <span className="inline-flex items-end gap-0.5 h-3" aria-hidden="true">
-              <span className="w-0.5 h-full bg-amber-400 eq-bar" />
-              <span className="w-0.5 h-full bg-amber-400 eq-bar" style={{ animationDelay: '0.18s' }} />
-              <span className="w-0.5 h-full bg-amber-400 eq-bar" style={{ animationDelay: '0.35s' }} />
-            </span>
-            <span>Himno Nacional del Ecuador</span>
-          </div>
-        )}
-
-        {hud.zoneActive && hud.zoneLabel && (
-          <div
-            className="w-full max-w-md mt-2 px-3.5 py-2 rounded-lg bg-slate-950/75 border border-amber-400/35"
-            data-testid="hud-defense-zone-bar"
-          >
-            <div className="flex items-center justify-between text-xs font-game font-bold text-amber-300 mb-1.5">
-              <span>{hud.zoneLabel}</span>
-              <span className="font-mono-num text-white">
-                {Math.round(hud.zoneProgress * 100)}%
-              </span>
-            </div>
-            <div className="w-full h-2.5 bg-slate-900 rounded-full overflow-hidden border border-white/15">
-              <div
-                className="h-full bg-gradient-to-r from-amber-400 via-emerald-400 to-sky-400 transition-transform duration-100 origin-left"
-                style={{ transform: `scaleX(${Math.max(0.02, hud.zoneProgress)})` }}
-              />
-            </div>
-          </div>
-        )}
-
-        {hud.channelProgress > 0 && hud.channelTargetLabel && (
-          <div
-            className="w-full max-w-xs px-2 hud-shadow"
-            data-testid="hud-channel-bar"
-          >
-            <div className="flex items-center justify-between text-xs font-game font-bold text-emerald-300 mb-1">
-              <span>Mantén [E] · {hud.channelTargetLabel}</span>
-              <span className="font-mono-num">{Math.round(hud.channelProgress * 100)}%</span>
-            </div>
-            <div className="w-full h-2 bg-slate-950/85 rounded-full overflow-hidden border border-emerald-400/50">
-              <div
-                className="h-full bg-emerald-400 origin-left"
-                style={{ transform: `scaleX(${Math.max(0.02, hud.channelProgress)})` }}
-              />
-            </div>
-          </div>
-        )}
-
-        {hud.activeCallout && (
-          <div key={hud.activeCallout.id} className="flex items-center gap-2.5">
-            {hud.activeCallout.sfxLabel && (
-              <span className="font-comic text-2xl sm:text-3xl px-2.5 py-0.5 bg-[#fde047] text-[#d62828] border-2 border-[#0f172a] rounded-md shadow-lg -rotate-6">
-                {hud.activeCallout.sfxLabel}
-              </span>
-            )}
-            <div
-              className="px-4 py-1 font-game font-bold text-sm sm:text-base tracking-wider rounded-md shadow-lg"
-              style={{
-                backgroundColor: hud.activeCallout.color,
-                color:
-                  hud.activeCallout.color === '#D62828' || hud.activeCallout.color === '#1D4ED8'
-                    ? '#f8fafc'
-                    : '#0f172a',
-              }}
-            >
-              {hud.activeCallout.text}
-            </div>
-          </div>
-        )}
-      </div>
-
-      {/* BOTTOM ROW: Contextual Prompt + Sleek Open Action Strip */}
-      <div className="relative z-10 flex flex-col items-center gap-2.5 mt-auto">
-        {hud.nearbyPrompt && (
+      {/* BOTTOM CONTEXTUAL PROMPT (minimal pill) */}
+      <div className="relative z-10 flex flex-col items-center gap-2 mt-auto mb-2">
+        {hud.nearbyPrompt && !hud.timingGame?.active && (
           <button
             type="button"
-            onClick={(e) => {
-              e.currentTarget.blur();
-              onInteract();
-            }}
-            className="pointer-events-auto game-btn game-btn-gold text-sm px-5 py-1.5"
+            onClick={onInteract}
+            className="pointer-events-auto game-btn game-btn-gold text-xs sm:text-sm px-4 py-1.5 shadow-xl"
           >
             {hud.nearbyPrompt}
           </button>
         )}
 
-        <div className="pointer-events-auto flex flex-wrap items-center justify-center gap-2 text-xs">
-          <div className="flex items-center gap-1.5 pr-1 text-slate-100 font-semibold hud-shadow">
-            <span className="game-keycap">SHIFT</span>
-            <span>Pique</span>
-            <div className="w-8 h-1.5 bg-slate-900/80 rounded-full overflow-hidden">
-              <div
-                className="h-full bg-amber-400 origin-left"
-                style={{ transform: `scaleX(${hud.dashReadyRatio})` }}
-              />
-            </div>
+        {/* Minimal Desktop Action Strip (hidden on touch/Android where TouchControls appear) */}
+        {!showTouch && (
+          <div className="pointer-events-auto flex items-center gap-1.5">
+            <button type="button" onClick={onInteract} className="game-btn game-btn-blue text-xs px-3 py-1.5">
+              Voz / Usar
+            </button>
+            {!hud.isMemorial && (
+              <>
+                <button
+                  type="button"
+                  disabled={hud.walletPlatica < marchCost || hud.marchReadyRatio < 0.99}
+                  onClick={() => onProtestAction(1)}
+                  className="game-btn game-btn-emerald text-xs px-3 py-1.5"
+                >
+                  Marcha ${marchCost}
+                </button>
+                <button
+                  type="button"
+                  disabled={hud.walletPlatica < megaCost || hud.megaReadyRatio < 0.99}
+                  onClick={() => onProtestAction(2)}
+                  className="game-btn game-btn-crimson text-xs px-3 py-1.5"
+                >
+                  Cacerolazo ${megaCost}
+                </button>
+                <button
+                  type="button"
+                  disabled={hud.walletPlatica < healCost || hud.healReadyRatio < 0.99}
+                  onClick={() => onProtestAction(3)}
+                  className="game-btn game-btn-gold text-xs px-3 py-1.5"
+                >
+                  Encebollado ${healCost}
+                </button>
+              </>
+            )}
           </div>
-
-          <button
-            type="button"
-            onClick={(e) => {
-              e.currentTarget.blur();
-              onInteract();
-            }}
-            className="game-btn game-btn-blue text-xs px-3 py-1.5 whitespace-nowrap"
-          >
-            <span className="game-keycap">E</span>
-            <span>Denuncia</span>
-          </button>
-
-          <button
-            type="button"
-            data-testid="protest-btn-1"
-            disabled={hud.walletPlatica < marchCost || hud.marchReadyRatio < 0.99}
-            onClick={(e) => {
-              e.currentTarget.blur();
-              onProtestAction(1);
-            }}
-            className={`game-btn text-xs px-3 py-1.5 whitespace-nowrap ${
-              hud.walletPlatica >= marchCost && hud.marchReadyRatio >= 0.99
-                ? 'game-btn-emerald'
-                : 'game-btn-dark'
-            }`}
-          >
-            <span className="game-keycap">1</span>
-            <span>Marcha ${marchCost}</span>
-          </button>
-
-          <button
-            type="button"
-            data-testid="protest-btn-2"
-            disabled={hud.walletPlatica < megaCost || hud.megaReadyRatio < 0.99}
-            onClick={(e) => {
-              e.currentTarget.blur();
-              onProtestAction(2);
-            }}
-            className={`game-btn text-xs px-3 py-1.5 whitespace-nowrap ${
-              hud.walletPlatica >= megaCost && hud.megaReadyRatio >= 0.99
-                ? 'game-btn-crimson'
-                : 'game-btn-dark'
-            }`}
-          >
-            <span className="game-keycap">2</span>
-            <span>Cacerolazo ${megaCost}</span>
-          </button>
-
-          <button
-            type="button"
-            data-testid="protest-btn-3"
-            disabled={hud.walletPlatica < healCost || hud.healReadyRatio < 0.99}
-            onClick={(e) => {
-              e.currentTarget.blur();
-              onProtestAction(3);
-            }}
-            className={`game-btn text-xs px-3 py-1.5 whitespace-nowrap ${
-              hud.walletPlatica >= healCost && hud.healReadyRatio >= 0.99
-                ? 'game-btn-gold'
-                : 'game-btn-dark'
-            }`}
-          >
-            <span className="game-keycap">3</span>
-            <span>Encebollado ${healCost}</span>
-          </button>
-        </div>
+        )}
       </div>
+
+      {/* TOUCH CONTROLS (Phones & Tablets) */}
+      {showTouch && (
+        <TouchControls
+          hud={hud}
+          marchCost={marchCost}
+          megaCost={megaCost}
+          healCost={healCost}
+          onJoystick={onJoystick}
+          onJump={onJump}
+          onDash={onDash}
+          onInteractHeld={onInteractHeld}
+          onUltimate={onUltimate}
+          onProtestAction={onProtestAction}
+        />
+      )}
     </div>
   );
 }

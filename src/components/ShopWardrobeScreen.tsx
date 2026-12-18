@@ -1,10 +1,12 @@
+import { ArrowLeft, Check, Eye } from 'lucide-react';
 import { useState } from 'react';
-import { ECUADOR_SKINS, SHOP_UPGRADES } from '../game/skinsAndShop';
+import { ECUADOR_SKINS, SHOP_UPGRADES, getSkinPassive } from '../game/skinsAndShop';
 import type { SaveProgress, ShopUpgradeId } from '../game/types';
 
 interface ShopWardrobeScreenProps {
   save: SaveProgress;
   onSelectOrBuySkin: (skinId: string) => void;
+  onPreviewSkin: (skinId: string | null) => void;
   onBuyUpgrade: (upgradeId: ShopUpgradeId) => void;
   onBack: () => void;
 }
@@ -12,281 +14,184 @@ interface ShopWardrobeScreenProps {
 export function ShopWardrobeScreen({
   save,
   onSelectOrBuySkin,
+  onPreviewSkin,
   onBuyUpgrade,
   onBack,
 }: ShopWardrobeScreenProps) {
   const [tab, setTab] = useState<'skins' | 'upgrades'>('skins');
+  const [previewId, setPreviewId] = useState<string>(save.selectedSkinId);
 
-  const baseSkins = ECUADOR_SKINS.filter((s) => s.price === 0);
-  const shopSkins = ECUADOR_SKINS.filter((s) => s.price > 0);
+  const previewSkinObj = ECUADOR_SKINS.find((s) => s.id === previewId);
+  const isPreviewOwned =
+    !previewSkinObj ||
+    previewSkinObj.price === 0 ||
+    save.unlockedSkins.includes(previewSkinObj.id);
+
+  const handleRowTap = (skinId: string) => {
+    setPreviewId(skinId);
+    onPreviewSkin(skinId);
+  };
 
   return (
-    <div
-      className="fixed inset-0 z-30 flex flex-col bg-[#0a0f1c]/95 px-5 sm:px-10 py-6 overflow-y-auto"
-      data-testid="shop-wardrobe-screen"
-    >
-      {/* Header */}
-      <div className="max-w-5xl w-full mx-auto flex flex-wrap items-center justify-between gap-4 pb-5 border-b border-white/15">
-        <div className="flex items-center gap-4">
-          <button
-            type="button"
-            onClick={onBack}
-            className="game-btn game-btn-dark text-sm px-4 py-2 whitespace-nowrap"
-          >
-            ← Menú
-          </button>
-          <div>
-            <h1 className="font-game text-2xl sm:text-3xl font-bold text-white leading-none">
-              Tienda del Pueblo y Vestimentas
-            </h1>
-            <p className="text-xs sm:text-sm text-slate-300 mt-1">
-              Elige vestimentas de las 4 regiones del Ecuador o invierte tu Platica en mejoras
-            </p>
-          </div>
-        </div>
+    <div className="fixed inset-0 z-30 pointer-events-none flex justify-between safe-hud">
+      {/* Left side stays OPEN so the close-up 3D rotating character is clearly visible! */}
+      <div className="pointer-events-auto flex flex-col justify-between items-start">
+        <button
+          type="button"
+          onClick={() => {
+            onPreviewSkin(null);
+            onBack();
+          }}
+          className="game-btn game-btn-dark text-xs px-3.5 py-2"
+        >
+          <ArrowLeft className="w-4 h-4" />
+          <span>Menú</span>
+        </button>
 
-        <div className="flex items-baseline gap-2.5" data-testid="shop-wallet">
-          <span className="text-xs font-bold uppercase tracking-wider text-slate-400">
-            Billetera
-          </span>
-          <span className="font-mono-num text-2xl font-bold text-amber-400">
+        {/* Compact floating badge showing currently previewed skin */}
+        {tab === 'skins' && previewSkinObj && (
+          <div className="floating-glass px-3.5 py-2 rounded-2xl max-w-[38vw]">
+            <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-amber-300">
+              <Eye className="w-3 h-3" />
+              <span>{isPreviewOwned ? 'Vista previa' : 'Probando sin comprar'}</span>
+            </div>
+            <div className="font-game text-sm sm:text-base font-black text-white truncate">
+              {previewSkinObj.name}
+            </div>
+            {!isPreviewOwned && (
+              <button
+                type="button"
+                disabled={save.walletPlatica < previewSkinObj.price}
+                onClick={() => {
+                  onSelectOrBuySkin(previewSkinObj.id);
+                  onPreviewSkin(null);
+                }}
+                className="game-btn game-btn-gold text-[11px] px-3 py-1 mt-1.5"
+              >
+                Comprar · ${previewSkinObj.price}
+              </button>
+            )}
+          </div>
+        )}
+      </div>
+
+      {/* Right Floating Translucent Panel */}
+      <aside className="pointer-events-auto w-[54%] max-w-md h-full floating-glass rounded-2xl flex flex-col overflow-hidden">
+        <div className="px-4 py-3 border-b border-white/10 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              onClick={() => setTab('skins')}
+              className={`px-3 py-1 rounded-full text-xs font-bold cursor-pointer ${
+                tab === 'skins' ? 'bg-amber-400 text-slate-950' : 'text-slate-300'
+              }`}
+            >
+              Trajes
+            </button>
+            <button
+              type="button"
+              onClick={() => setTab('upgrades')}
+              className={`px-3 py-1 rounded-full text-xs font-bold cursor-pointer ${
+                tab === 'upgrades' ? 'bg-amber-400 text-slate-950' : 'text-slate-300'
+              }`}
+            >
+              Mejoras
+            </button>
+          </div>
+          <span className="font-mono-num text-sm font-black text-amber-300">
             ${save.walletPlatica}
           </span>
         </div>
-      </div>
 
-      {/* Category Tabs (open hairline underline instead of boxy tabs) */}
-      <div className="max-w-5xl w-full mx-auto mt-4 pb-3 border-b border-white/10 flex gap-6 text-sm sm:text-base font-game font-bold">
-        <button
-          type="button"
-          data-testid="tab-skins"
-          onClick={() => setTab('skins')}
-          className={`pb-1 border-b-2 transition-colors cursor-pointer ${
-            tab === 'skins'
-              ? 'border-amber-400 text-amber-300'
-              : 'border-transparent text-slate-400 hover:text-white'
-          }`}
-        >
-          Vestimentas Ecuatorianas ({ECUADOR_SKINS.length})
-        </button>
-        <button
-          type="button"
-          data-testid="tab-upgrades"
-          onClick={() => setTab('upgrades')}
-          className={`pb-1 border-b-2 transition-colors cursor-pointer ${
-            tab === 'upgrades'
-              ? 'border-amber-400 text-amber-300'
-              : 'border-transparent text-slate-400 hover:text-white'
-          }`}
-        >
-          Apoyo del Pueblo y Mejoras ({SHOP_UPGRADES.length})
-        </button>
-      </div>
-
-      {/* Tab Content (Open Hairline Rows — NO nested cards) */}
-      <div className="max-w-5xl w-full mx-auto mt-6 pb-12">
-        {tab === 'skins' ? (
-          <div className="space-y-8">
-            <section>
-              <h2 className="font-game text-sm font-bold uppercase tracking-widest text-amber-400 mb-3">
-                Vestimentas Base del Ecuador · Gratis (4 Regiones)
-              </h2>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-x-10 divide-y divide-white/10 md:divide-y-0">
-                {baseSkins.map((skin) => {
-                  const selected = save.selectedSkinId === skin.id;
-                  return (
-                    <div
-                      key={skin.id}
-                      className={`py-4 border-b border-white/10 flex items-center justify-between gap-4 ${
-                        selected ? 'border-b-amber-400/60' : ''
-                      }`}
-                    >
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-2">
-                          <span
-                            className="w-3 h-3 rounded-full shrink-0 border border-white/30"
-                            style={{ backgroundColor: skin.swatchHex }}
-                          />
-                          <span
-                            className="w-3 h-3 rounded-full shrink-0 border border-white/30"
-                            style={{ backgroundColor: skin.accentHex }}
-                          />
-                          <span className="text-[11px] font-semibold uppercase tracking-wide text-sky-400">
-                            {skin.region}
-                          </span>
-                        </div>
-                        <h3 className="font-game text-base sm:text-lg font-bold text-white mt-1">
-                          {skin.name}
-                        </h3>
-                        <p className="text-xs text-slate-300 mt-0.5 leading-relaxed">
-                          {skin.description}
-                        </p>
-                      </div>
-
-                      <button
-                        type="button"
-                        data-testid={`skin-btn-${skin.id}`}
-                        onClick={() => onSelectOrBuySkin(skin.id)}
-                        className={`game-btn px-4 py-2 text-xs shrink-0 whitespace-nowrap ${
-                          selected ? 'game-btn-emerald' : 'game-btn-gold'
-                        }`}
-                      >
-                        {selected ? '✓ Equipada' : 'Usar'}
-                      </button>
-                    </div>
-                  );
-                })}
-              </div>
-            </section>
-
-            <section>
-              <h2 className="font-game text-sm font-bold uppercase tracking-widest text-amber-400 mb-3">
-                Trajes Especiales · Compra con Platica
-              </h2>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-x-10">
-                {shopSkins.map((skin) => {
-                  const owned = save.unlockedSkins.includes(skin.id);
-                  const selected = save.selectedSkinId === skin.id;
-                  const canAfford = save.walletPlatica >= skin.price;
-                  return (
-                    <div
-                      key={skin.id}
-                      className={`py-4 border-b border-white/10 flex items-center justify-between gap-4 ${
-                        selected ? 'border-b-amber-400/60' : ''
-                      }`}
-                    >
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-2 text-[11px]">
-                          <span
-                            className="w-3 h-3 rounded-full shrink-0 border border-white/30"
-                            style={{ backgroundColor: skin.swatchHex }}
-                          />
-                          <span className="font-semibold uppercase tracking-wide text-amber-300">
-                            {skin.region}
-                          </span>
-                          <span className="text-slate-500">·</span>
-                          <span className="font-mono-num font-bold text-emerald-400">
-                            {owned ? 'Desbloqueado' : `$${skin.price}`}
-                          </span>
-                        </div>
-                        <h3 className="font-game text-base sm:text-lg font-bold text-white mt-1">
-                          {skin.name}
-                        </h3>
-                        <p className="text-xs text-slate-300 mt-0.5 leading-relaxed">
-                          {skin.description}
-                        </p>
-                      </div>
-
-                      <button
-                        type="button"
-                        data-testid={`skin-btn-${skin.id}`}
-                        disabled={!owned && !canAfford}
-                        onClick={() => onSelectOrBuySkin(skin.id)}
-                        className={`game-btn px-4 py-2 text-xs shrink-0 whitespace-nowrap ${
-                          selected
-                            ? 'game-btn-emerald'
-                            : owned
-                              ? 'game-btn-gold'
-                              : canAfford
-                                ? 'game-btn-blue'
-                                : 'game-btn-dark'
-                        }`}
-                      >
-                        {selected
-                          ? '✓ Equipada'
-                          : owned
-                            ? 'Equipar'
-                            : canAfford
-                              ? `Comprar $${skin.price}`
-                              : `Faltan $${skin.price - save.walletPlatica}`}
-                      </button>
-                    </div>
-                  );
-                })}
-              </div>
-            </section>
-          </div>
-        ) : (
-          <div className="space-y-8">
-            <section className="divide-y divide-white/10">
-              {SHOP_UPGRADES.map((upg) => {
-                const owned = save.unlockedUpgrades.includes(upg.id);
-                const canAfford = save.walletPlatica >= upg.price;
+        <div className="flex-1 overflow-y-auto no-scrollbar divide-y divide-white/10 px-4">
+          {tab === 'skins'
+            ? ECUADOR_SKINS.map((skin) => {
+                const owned = skin.price === 0 || save.unlockedSkins.includes(skin.id);
+                const selected = save.selectedSkinId === skin.id;
+                const isPreviewing = previewId === skin.id;
+                const canAfford = save.walletPlatica >= skin.price;
                 return (
                   <div
-                    key={upg.id}
-                    className="py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+                    key={skin.id}
+                    onClick={() => handleRowTap(skin.id)}
+                    className={`py-2.5 flex items-center justify-between gap-3 cursor-pointer transition-colors ${
+                      isPreviewing ? 'bg-white/[0.06] -mx-4 px-4' : ''
+                    }`}
                   >
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-2.5">
-                        <span
-                          className="font-mono-num text-[11px] font-bold px-2 py-0.5 rounded text-white"
-                          style={{ backgroundColor: upg.accentHex }}
-                        >
-                          {upg.effectBadge}
-                        </span>
-                        <span className="font-mono-num text-xs font-bold text-amber-400">
-                          {owned ? 'ACTIVO' : `$${upg.price}`}
-                        </span>
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <span
+                        className="w-6 h-6 rounded-full shrink-0 border-2"
+                        style={{
+                          backgroundColor: skin.swatchHex,
+                          borderColor: isPreviewing ? '#fbbf24' : skin.accentHex,
+                        }}
+                      />
+                      <div className="min-w-0">
+                        <div className="font-game text-xs sm:text-sm font-bold text-white truncate">
+                          {skin.name}
+                        </div>
+                        <div className="text-[10px] text-emerald-300 font-semibold truncate">
+                          {getSkinPassive(skin.id).label}
+                        </div>
                       </div>
-                      <h3 className="font-game text-lg font-bold text-white mt-1.5">{upg.name}</h3>
-                      <p className="text-xs sm:text-sm text-slate-300 mt-0.5 leading-relaxed max-w-2xl">
-                        {upg.description}
-                      </p>
                     </div>
 
                     <button
                       type="button"
-                      data-testid={`upgrade-btn-${upg.id}`}
-                      disabled={owned || !canAfford}
-                      onClick={() => onBuyUpgrade(upg.id)}
-                      className={`game-btn px-5 py-2 text-xs sm:text-sm shrink-0 whitespace-nowrap ${
-                        owned
+                      disabled={!owned && !canAfford}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setPreviewId(skin.id);
+                        onSelectOrBuySkin(skin.id);
+                        onPreviewSkin(null);
+                      }}
+                      className={`game-btn text-[11px] px-3 py-1 shrink-0 ${
+                        selected
                           ? 'game-btn-emerald'
-                          : canAfford
-                            ? 'game-btn-gold'
-                            : 'game-btn-dark'
+                          : owned
+                            ? 'game-btn-dark'
+                            : 'game-btn-gold'
                       }`}
                     >
-                      {owned
-                        ? '✓ Mejora Activa'
-                        : canAfford
-                          ? `Comprar $${upg.price}`
-                          : `Faltan $${upg.price - save.walletPlatica}`}
+                      {selected ? (
+                        <Check className="w-3.5 h-3.5 stroke-[3]" />
+                      ) : owned ? (
+                        'Usar'
+                      ) : (
+                        `$${skin.price}`
+                      )}
+                    </button>
+                  </div>
+                );
+              })
+            : SHOP_UPGRADES.map((up) => {
+                const owned = save.unlockedUpgrades.includes(up.id);
+                const canAfford = save.walletPlatica >= up.price;
+                return (
+                  <div key={up.id} className="py-2.5 flex items-center justify-between gap-3">
+                    <div className="min-w-0">
+                      <div className="font-game text-xs sm:text-sm font-bold text-white truncate">
+                        {up.name}
+                      </div>
+                      <div className="text-[10px] text-emerald-300 font-semibold truncate">
+                        {up.effectBadge}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={owned || !canAfford}
+                      onClick={() => onBuyUpgrade(up.id)}
+                      className={`game-btn text-[11px] px-3 py-1 shrink-0 ${
+                        owned ? 'game-btn-emerald' : 'game-btn-gold'
+                      }`}
+                    >
+                      {owned ? <Check className="w-3.5 h-3.5 stroke-[3]" /> : `$${up.price}`}
                     </button>
                   </div>
                 );
               })}
-            </section>
-
-            <section className="pt-5 border-t border-white/15">
-              <h3 className="font-game text-sm font-bold uppercase tracking-widest text-amber-400">
-                Acciones de Apoyo del Pueblo en Vivo
-              </h3>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-6 mt-3 text-xs">
-                <div>
-                  <div className="text-emerald-400 font-game font-bold">[1] Convocar Marcha · $50 base</div>
-                  <p className="text-slate-300 mt-1 leading-relaxed">
-                    Llama a 2 ciudadanos aliados con carteles que te acompañan y frenan a los enemigos. Las decisiones honestas abaratan esta acción.
-                  </p>
-                </div>
-                <div>
-                  <div className="text-red-400 font-game font-bold">[2] Cacerolazo Masivo · $65 base</div>
-                  <p className="text-slate-300 mt-1 leading-relaxed">
-                    Onda expansiva gigante que aturde a todos los represores y despeja las zonas de resistencia.
-                  </p>
-                </div>
-                <div>
-                  <div className="text-amber-400 font-game font-bold">[3] Encebollado Solidario · $40</div>
-                  <p className="text-slate-300 mt-1 leading-relaxed">
-                    Recupera +2 corazones de Aguante al instante en medio de cualquier protesta.
-                  </p>
-                </div>
-              </div>
-            </section>
-          </div>
-        )}
-      </div>
+        </div>
+      </aside>
     </div>
   );
 }

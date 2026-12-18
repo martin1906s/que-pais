@@ -1,5 +1,46 @@
 import * as THREE from 'three';
 import type { CharacterLook } from '../types';
+import { createFabricBumpTexture, createSkinBumpTexture } from './textures';
+
+let _fabricBump: THREE.CanvasTexture | null = null;
+let _skinBump: THREE.CanvasTexture | null = null;
+function getFabricBump(): THREE.CanvasTexture {
+  if (!_fabricBump) _fabricBump = createFabricBumpTexture();
+  return _fabricBump;
+}
+function getSkinBump(): THREE.CanvasTexture {
+  if (!_skinBump) _skinBump = createSkinBumpTexture();
+  return _skinBump;
+}
+
+// Sculpted anatomical torso using LatheGeometry (natural chest, tapered waist, flared jacket hem)
+const SCULPTED_TORSO = new THREE.LatheGeometry(
+  [
+    new THREE.Vector2(0.01, -0.30),
+    new THREE.Vector2(0.245, -0.28),
+    new THREE.Vector2(0.215, -0.06),
+    new THREE.Vector2(0.288, 0.14),
+    new THREE.Vector2(0.305, 0.24),
+    new THREE.Vector2(0.18, 0.29),
+    new THREE.Vector2(0.01, 0.30),
+  ],
+  12,
+);
+
+// Sculpted anatomical head profile (cranium, cheekbones, tapered chin)
+const SCULPTED_HEAD = new THREE.LatheGeometry(
+  [
+    new THREE.Vector2(0.01, -0.21),
+    new THREE.Vector2(0.11, -0.17),
+    new THREE.Vector2(0.182, -0.07),
+    new THREE.Vector2(0.218, 0.04),
+    new THREE.Vector2(0.222, 0.13),
+    new THREE.Vector2(0.182, 0.21),
+    new THREE.Vector2(0.095, 0.25),
+    new THREE.Vector2(0.01, 0.26),
+  ],
+  14,
+);
 
 export interface AnimatedCharacterRig {
   root: THREE.Group;
@@ -29,7 +70,7 @@ const GEO = {
   pelvis: new THREE.CylinderGeometry(0.238, 0.222, 0.17, 16),
   belt: new THREE.CylinderGeometry(0.248, 0.248, 0.064, 16),
   buckle: new THREE.BoxGeometry(0.09, 0.068, 0.042),
-  torso: new THREE.CylinderGeometry(0.285, 0.23, 0.56, 16),
+  torso: SCULPTED_TORSO,
   collar: new THREE.CylinderGeometry(0.155, 0.195, 0.09, 14),
   poncho: new THREE.ConeGeometry(0.45, 0.72, 18, 1, false),
   pollera: new THREE.CylinderGeometry(0.22, 0.43, 0.54, 18),
@@ -48,7 +89,7 @@ const GEO = {
   hand: new THREE.SphereGeometry(0.062, 10, 8),
   // Realistic Sculpted Head & Face
   neck: new THREE.CylinderGeometry(0.082, 0.096, 0.12, 12),
-  head: new THREE.SphereGeometry(0.225, 18, 16),
+  head: SCULPTED_HEAD,
   jaw: new THREE.SphereGeometry(0.172, 14, 10),
   nose: new THREE.ConeGeometry(0.032, 0.078, 8),
   ear: new THREE.SphereGeometry(0.042, 8, 8),
@@ -66,19 +107,37 @@ const GEO = {
   shadow: new THREE.PlaneGeometry(1.25, 1.25),
 };
 
+// Fast mobile-optimized PBR materials (MeshStandardMaterial with envMapIntensity = 3x faster than MeshPhysicalMaterial on Android GPUs!)
 const SHARED_BOOT_MAT = new THREE.MeshStandardMaterial({
-  color: 0x201a16,
-  roughness: 0.38,
-  metalness: 0.22,
-});
-const SHARED_EYE_WHITE = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.18 });
-const SHARED_IRIS = new THREE.MeshStandardMaterial({ color: 0x3b281c, roughness: 0.15 });
-const SHARED_PUPIL = new THREE.MeshStandardMaterial({ color: 0x090b10, roughness: 0.1 });
-const SHARED_MOUTH = new THREE.MeshStandardMaterial({ color: 0x8d4a3e, roughness: 0.55 });
-const SHARED_GOLD_MAT = new THREE.MeshStandardMaterial({
-  color: 0xe6b82e,
+  color: 0x1a1410,
   roughness: 0.24,
-  metalness: 0.82,
+  metalness: 0.28,
+  envMapIntensity: 1.15,
+});
+const SHARED_EYE_WHITE = new THREE.MeshStandardMaterial({
+  color: 0xf8fafc,
+  roughness: 0.06,
+  metalness: 0.05,
+  envMapIntensity: 1.5,
+});
+const SHARED_IRIS = new THREE.MeshStandardMaterial({
+  color: 0x422b1d,
+  roughness: 0.08,
+  metalness: 0.12,
+  envMapIntensity: 1.6,
+});
+const SHARED_PUPIL = new THREE.MeshStandardMaterial({
+  color: 0x05070a,
+  roughness: 0.04,
+  metalness: 0.15,
+  envMapIntensity: 1.8,
+});
+const SHARED_MOUTH = new THREE.MeshStandardMaterial({ color: 0x8f493d, roughness: 0.42 });
+const SHARED_GOLD_MAT = new THREE.MeshStandardMaterial({
+  color: 0xefc23a,
+  roughness: 0.18,
+  metalness: 0.92,
+  envMapIntensity: 1.35,
 });
 const SHARED_DARK_METAL = new THREE.MeshStandardMaterial({
   color: 0x243044,
@@ -109,26 +168,38 @@ export function buildAnimatedCharacter(
   shadowMesh.position.y = 0.018;
   root.add(shadowMesh);
 
-  // Realistic PBR material response (distinct roughness across skin, wool/cotton, leather, metal)
+  // Fast, realistic PBR material response with shared procedural micro-bump maps
+  const fabricBump = getFabricBump();
+  const skinBump = getSkinBump();
   const skinMat = new THREE.MeshStandardMaterial({
     color: look.skinColor,
-    roughness: 0.52,
+    roughness: 0.5,
     metalness: 0.02,
+    bumpMap: skinBump,
+    bumpScale: 0.004,
+    envMapIntensity: 0.85,
   });
   const coatMat = new THREE.MeshStandardMaterial({
     color: look.coatColor,
-    roughness: 0.74,
-    metalness: 0.04,
+    roughness: 0.72,
+    metalness: 0.06,
+    bumpMap: fabricBump,
+    bumpScale: 0.012,
+    envMapIntensity: 0.95,
   });
   const pantsMat = new THREE.MeshStandardMaterial({
     color: look.pantsColor,
-    roughness: 0.8,
-    metalness: 0.03,
+    roughness: 0.82,
+    metalness: 0.02,
+    bumpMap: fabricBump,
+    bumpScale: 0.01,
   });
   const shirtMat = new THREE.MeshStandardMaterial({
     color: look.shirtColor ?? 0xf7f3e8,
-    roughness: 0.64,
+    roughness: 0.62,
     metalness: 0.02,
+    bumpMap: fabricBump,
+    bumpScale: 0.006,
   });
   const accentMat = new THREE.MeshStandardMaterial({
     color: look.accentColor,
@@ -635,6 +706,8 @@ export function animateCharacterRig(
     charging?: boolean;
     stunned?: boolean;
     cheering?: boolean;
+    dancing?: boolean;
+    celebratingGoal?: boolean;
     baseScale?: number;
   },
 ): void {
@@ -666,6 +739,35 @@ export function animateCharacterRig(
     rig.rightArm.rotation.x = -2.0;
     rig.leftLeg.rotation.x = 0.14;
     rig.rightLeg.rotation.x = -0.14;
+    return;
+  }
+
+  if (options?.dancing) {
+    // Expressive TikTok-style dance routine: hip sway, alternating arm waves, head bob, bounce!
+    const beat = elapsed * 8.5;
+    rig.bodyPivot.position.y = Math.abs(Math.sin(beat)) * 0.11;
+    rig.bodyPivot.rotation.set(Math.sin(beat * 0.5) * 0.08, Math.sin(beat * 0.5) * 0.35, Math.sin(beat) * 0.14);
+    rig.leftArm.rotation.x = -1.7 + Math.sin(beat) * 0.95;
+    rig.leftArm.rotation.z = 0.45 + Math.cos(beat) * 0.45;
+    rig.rightArm.rotation.x = -1.7 - Math.sin(beat) * 0.95;
+    rig.rightArm.rotation.z = -0.45 - Math.cos(beat) * 0.45;
+    rig.leftLeg.rotation.x = Math.sin(beat) * 0.28;
+    rig.rightLeg.rotation.x = -Math.sin(beat) * 0.28;
+    rig.headGroup.rotation.set(Math.sin(beat * 2) * 0.09, Math.sin(beat) * 0.22, Math.cos(beat) * 0.12);
+    return;
+  }
+
+  if (options?.celebratingGoal) {
+    // Iconic 2001 airplane/open-arms ecstatic sprint celebration!
+    rig.bodyPivot.position.y = Math.abs(Math.sin(elapsed * 12)) * 0.18;
+    rig.bodyPivot.rotation.set(0.18, 0, Math.sin(elapsed * 7) * 0.18);
+    rig.leftArm.rotation.x = -0.35;
+    rig.leftArm.rotation.z = 1.42;
+    rig.rightArm.rotation.x = -0.35;
+    rig.rightArm.rotation.z = -1.42;
+    rig.leftLeg.rotation.x = Math.sin(elapsed * 14) * 0.78;
+    rig.rightLeg.rotation.x = -Math.sin(elapsed * 14) * 0.78;
+    rig.headGroup.rotation.set(-0.22, Math.sin(elapsed * 5) * 0.25, 0);
     return;
   }
 

@@ -219,4 +219,60 @@ export class EcuadorAudioSynth {
     this.playTone(349, 330, 0.22, 'sawtooth', 0.1, 0.22);
     this.playTone(311, 233, 0.48, 'sawtooth', 0.12, 0.44);
   }
+
+  /** Soft respectful warm chime for commemorative memorial cutscenes */
+  public playMemorialChime(): void {
+    this.playTone(392.0, 392.0, 1.1, 'sine', 0.08, 0);
+    this.playTone(493.88, 493.88, 1.1, 'sine', 0.06, 0.22);
+    this.playTone(587.33, 587.33, 1.5, 'sine', 0.07, 0.45);
+  }
+
+  /** Synthesized 40,000-fan stadium crowd roar + triumphant horn chord on GOAL! (100% offline) */
+  public playStadiumGoalRoar(): void {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const duration = 6.2;
+    const sampleRate = ctx.sampleRate;
+    const bufferSize = Math.floor(sampleRate * duration);
+    const buffer = ctx.createBuffer(1, bufferSize, sampleRate);
+    const data = buffer.getChannelData(0);
+    // Warm pink-ish noise
+    let b0 = 0, b1 = 0, b2 = 0;
+    for (let i = 0; i < bufferSize; i++) {
+      const white = Math.random() * 2 - 1;
+      b0 = 0.997 * b0 + white * 0.029;
+      b1 = 0.985 * b1 + white * 0.032;
+      b2 = 0.950 * b2 + white * 0.048;
+      data[i] = (b0 + b1 + b2 + white * 0.08) * 1.4;
+    }
+
+    const noise = ctx.createBufferSource();
+    noise.buffer = buffer;
+
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(520, now);
+    filter.frequency.linearRampToValueAtTime(1050, now + 0.65);
+    filter.frequency.linearRampToValueAtTime(780, now + duration);
+    filter.Q.setValueAtTime(0.65, now);
+
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.01, now);
+    gain.gain.linearRampToValueAtTime(0.32, now + 0.35);
+    gain.gain.setValueAtTime(0.3, now + 3.4);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+
+    noise.connect(filter);
+    filter.connect(gain);
+    gain.connect(ctx.destination);
+    noise.start(now);
+    noise.stop(now + duration);
+
+    // Triumphant brass fanfare over the crowd
+    this.playTone(392.0, 392.0, 0.35, 'triangle', 0.14, 0.08);
+    this.playTone(523.25, 523.25, 0.45, 'triangle', 0.16, 0.42);
+    this.playTone(659.25, 659.25, 0.65, 'triangle', 0.16, 0.85);
+    this.playTone(783.99, 783.99, 1.35, 'triangle', 0.18, 1.45);
+  }
 }

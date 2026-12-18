@@ -1,0 +1,274 @@
+import { useEffect, useRef, useState } from 'react';
+import {
+  ArrowUp,
+  Flame,
+  Hand,
+  Megaphone,
+  Sparkles,
+  Users,
+  Utensils,
+  Zap,
+} from 'lucide-react';
+import type { HudSnapshot } from '../game/types';
+
+interface TouchControlsProps {
+  hud: HudSnapshot;
+  marchCost: number;
+  megaCost: number;
+  healCost: number;
+  onJoystick: (x: number, y: number) => void;
+  onJump: () => void;
+  onDash: () => void;
+  onInteractHeld: (held: boolean) => void;
+  onUltimate: () => void;
+  onProtestAction: (slot: 1 | 2 | 3) => void;
+}
+
+const MAX_RADIUS = 44;
+
+export function TouchControls({
+  hud,
+  marchCost,
+  megaCost,
+  healCost,
+  onJoystick,
+  onJump,
+  onDash,
+  onInteractHeld,
+  onUltimate,
+  onProtestAction,
+}: TouchControlsProps) {
+  const baseRef = useRef<HTMLDivElement | null>(null);
+  const pointerIdRef = useRef<number | null>(null);
+  const [knob, setKnob] = useState({ x: 0, y: 0 });
+  const [active, setActive] = useState(false);
+
+  // CRITICAL: Always reset joystick & interact when unmounting (dialogue/pause/era change)
+  useEffect(() => {
+    return () => {
+      onJoystick(0, 0);
+      onInteractHeld(false);
+    };
+  }, [onJoystick, onInteractHeld]);
+
+  const updateStick = (clientX: number, clientY: number) => {
+    const el = baseRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    const cx = rect.left + rect.width / 2;
+    const cy = rect.top + rect.height / 2;
+    const dx = clientX - cx;
+    const dy = clientY - cy;
+    const dist = Math.hypot(dx, dy);
+    const clamped = Math.min(dist, MAX_RADIUS);
+    const angle = Math.atan2(dy, dx);
+    const kx = dist > 2 ? Math.cos(angle) * clamped : 0;
+    const ky = dist > 2 ? Math.sin(angle) * clamped : 0;
+    setKnob({ x: kx, y: ky });
+    const nx = clamped / MAX_RADIUS;
+    onJoystick(nx > 0.14 ? kx / MAX_RADIUS : 0, nx > 0.14 ? ky / MAX_RADIUS : 0);
+  };
+
+  const resetStick = () => {
+    pointerIdRef.current = null;
+    setActive(false);
+    setKnob({ x: 0, y: 0 });
+    onJoystick(0, 0);
+  };
+
+  const hasPrompt = Boolean(hud.nearbyPrompt || hud.timingGame?.active);
+  const isSoccerKick = hud.nearBall && hud.missionMode === 'partido_gol_2001';
+  const canMarch = hud.walletPlatica >= marchCost && hud.marchReadyRatio >= 0.99;
+  const canMega = hud.walletPlatica >= megaCost && hud.megaReadyRatio >= 0.99;
+  const canHeal = hud.walletPlatica >= healCost && hud.healReadyRatio >= 0.99;
+  const ultReady = hud.ultimateRatio >= 0.99 && !hud.isMemorial;
+
+  return (
+    <div className="pointer-events-none fixed inset-x-0 bottom-0 z-20 flex items-end justify-between safe-hud pb-3 sm:pb-5">
+      {/* LEFT: Floating Analog Joystick */}
+      <div
+        ref={baseRef}
+        onPointerDown={(e) => {
+          if (pointerIdRef.current !== null) return;
+          e.preventDefault();
+          pointerIdRef.current = e.pointerId;
+          e.currentTarget.setPointerCapture(e.pointerId);
+          setActive(true);
+          updateStick(e.clientX, e.clientY);
+        }}
+        onPointerMove={(e) => {
+          if (pointerIdRef.current !== e.pointerId) return;
+          e.preventDefault();
+          updateStick(e.clientX, e.clientY);
+        }}
+        onPointerUp={(e) => {
+          if (pointerIdRef.current === e.pointerId) resetStick();
+        }}
+        onPointerCancel={resetStick}
+        onLostPointerCapture={resetStick}
+        className={`pointer-events-auto relative w-28 h-28 sm:w-32 sm:h-32 rounded-full border-2 flex items-center justify-center touch-none ${
+          active
+            ? 'bg-slate-900/55 border-amber-400/80'
+            : 'bg-slate-900/35 border-white/25'
+        }`}
+        aria-label="Joystick de movimiento"
+      >
+        <div
+          className={`w-12 h-12 sm:w-14 sm:h-14 rounded-full shadow-lg border-2 ${
+            active
+              ? 'bg-amber-400 border-amber-100'
+              : 'bg-white/80 border-white'
+          }`}
+          style={{
+            transform: `translate3d(${knob.x}px, ${knob.y}px, 0)`,
+          }}
+        />
+      </div>
+
+      {/* RIGHT: Ultimate + Skill Pills + Instant Action Arc */}
+      <div className="pointer-events-none flex flex-col items-end gap-2">
+        {!hud.isMemorial && hud.missionMode !== 'partido_gol_2001' && (
+          <div className="pointer-events-auto flex items-center gap-1.5 pr-1">
+            {ultReady && (
+              <button
+                type="button"
+                onPointerDown={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  onUltimate();
+                }}
+                className="touch-btn w-12 h-12 bg-amber-400/95 border-white text-slate-950 animate-pulse shadow-[0_0_20px_rgba(250,204,21,0.9)]"
+                aria-label="Furia Tricolor"
+              >
+                <Sparkles className="w-5 h-5" />
+                <span className="text-[8px] font-black leading-none">ULTI</span>
+              </button>
+            )}
+            <button
+              type="button"
+              disabled={!canMarch}
+              onPointerDown={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                if (canMarch) onProtestAction(1);
+              }}
+              className={`touch-btn w-11 h-11 ${
+                canMarch ? 'border-emerald-400 text-emerald-300' : 'opacity-40'
+              }`}
+              aria-label="Marcha"
+            >
+              <Users className="w-4 h-4" />
+              <span className="text-[9px] font-mono-num font-bold leading-none mt-0.5">
+                {marchCost}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              disabled={!canMega}
+              onPointerDown={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                if (canMega) onProtestAction(2);
+              }}
+              className={`touch-btn w-11 h-11 ${
+                canMega ? 'border-rose-400 text-rose-300' : 'opacity-40'
+              }`}
+              aria-label="Cacerolazo"
+            >
+              <Flame className="w-4 h-4" />
+              <span className="text-[9px] font-mono-num font-bold leading-none mt-0.5">
+                {megaCost}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              disabled={!canHeal}
+              onPointerDown={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                if (canHeal) onProtestAction(3);
+              }}
+              className={`touch-btn w-11 h-11 ${
+                canHeal ? 'border-amber-400 text-amber-300' : 'opacity-40'
+              }`}
+              aria-label="Encebollado"
+            >
+              <Utensils className="w-4 h-4" />
+              <span className="text-[9px] font-mono-num font-bold leading-none mt-0.5">
+                {healCost}
+              </span>
+            </button>
+          </div>
+        )}
+
+        {/* Primary Action Cluster: Pique, Saltar, ACCIÓN */}
+        <div className="pointer-events-auto relative w-44 h-28 sm:w-48 sm:h-32">
+          <button
+            type="button"
+            onPointerDown={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              onDash();
+            }}
+            className={`touch-btn absolute left-0 bottom-2 w-14 h-14 ${
+              hud.dashReadyRatio >= 0.99 ? 'border-sky-400 text-sky-300' : 'opacity-45'
+            }`}
+            aria-label="Pique"
+          >
+            <Zap className="w-6 h-6" />
+          </button>
+
+          <button
+            type="button"
+            onPointerDown={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              onJump();
+            }}
+            className="touch-btn absolute left-11 top-0 w-14 h-14 border-white/50 text-white"
+            aria-label="Saltar"
+          >
+            <ArrowUp className="w-6 h-6" />
+          </button>
+
+          <button
+            type="button"
+            onPointerDown={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              e.currentTarget.setPointerCapture(e.pointerId);
+              onInteractHeld(true);
+            }}
+            onPointerUp={(e) => {
+              e.stopPropagation();
+              onInteractHeld(false);
+            }}
+            onPointerCancel={() => onInteractHeld(false)}
+            onLostPointerCapture={() => onInteractHeld(false)}
+            className={`touch-btn absolute right-0 bottom-1 w-20 h-20 border-[3px] ${
+              isSoccerKick
+                ? 'bg-emerald-500/90 border-emerald-100 text-slate-950 scale-105'
+                : hasPrompt
+                  ? 'bg-amber-400/90 border-amber-100 text-slate-950 scale-105'
+                  : 'bg-blue-600/85 border-blue-200 text-white'
+            }`}
+            aria-label="Acción"
+          >
+            {hasPrompt ? <Hand className="w-8 h-8" /> : <Megaphone className="w-8 h-8" />}
+            <span className="text-[10px] font-black tracking-wider uppercase leading-none mt-0.5">
+              {hud.timingGame?.active
+                ? '¡YA!'
+                : isSoccerKick
+                  ? 'GOL'
+                  : hasPrompt
+                    ? 'USAR'
+                    : 'VOZ'}
+            </span>
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}

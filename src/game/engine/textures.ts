@@ -505,6 +505,51 @@ export function createEcuadorFlagTexture(maxAnisotropy: number): THREE.CanvasTex
   return tex;
 }
 
+/**
+ * Subtle shared procedural fabric weave bump texture for realistic PBR clothing
+ * without extra draw calls or heavy memory usage.
+ */
+export function createFabricBumpTexture(): THREE.CanvasTexture {
+  const size = 128;
+  const [canvas, ctx] = createCanvas(size);
+  ctx.fillStyle = '#808080';
+  ctx.fillRect(0, 0, size, size);
+  for (let y = 0; y < size; y += 2) {
+    for (let x = 0; x < size; x += 2) {
+      const checker = ((x + y) >> 1) & 1;
+      const v = checker ? 148 : 108;
+      ctx.fillStyle = `rgb(${v},${v},${v})`;
+      ctx.fillRect(x, y, 2, 1);
+      ctx.fillStyle = checker ? 'rgb(112,112,112)' : 'rgb(144,144,144)';
+      ctx.fillRect(x, y + 1, 1, 1);
+    }
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(3, 3);
+  return tex;
+}
+
+/**
+ * Subtle shared organic micro-grain bump texture for realistic skin/leather shading.
+ */
+export function createSkinBumpTexture(): THREE.CanvasTexture {
+  const size = 128;
+  const [canvas, ctx] = createCanvas(size);
+  const rand = makeSeededRand(7331);
+  ctx.fillStyle = '#808080';
+  ctx.fillRect(0, 0, size, size);
+  for (let i = 0; i < 2400; i++) {
+    const v = Math.floor(114 + rand() * 28);
+    ctx.fillStyle = `rgb(${v},${v},${v})`;
+    ctx.fillRect(rand() * size, rand() * size, 2, 2);
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(2, 2);
+  return tex;
+}
+
 export function createContactShadowTexture(): THREE.CanvasTexture {
   const [canvas, ctx] = createCanvas(128);
   const grad = ctx.createRadialGradient(64, 64, 8, 64, 64, 60);

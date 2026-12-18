@@ -9,17 +9,36 @@ export type MissionMode =
   | 'encender_protesta'
   | 'sabotaje_corrupcion'
   | 'escolta_pueblo'
-  | 'defender_zona';
+  | 'defender_zona'
+  | 'sigilo_archivo'
+  | 'transmision_ritmo'
+  | 'escape_ciudad'
+  | 'oleada_resistencia'
+  | 'relevo_mensajero'
+  | 'partido_gol_2001'
+  | 'infinito_plaza'
+  | 'marcha_olimpica'
+  | 'ciclismo_cumbre';
+
+export type CameraMode = 'third' | 'first';
 
 export type EnemyArchetype = 'pipon' | 'troll' | 'contraloria';
 
 export type PortraitId =
   | 'hero'
-  | 'general'
-  | 'abdala'
-  | 'politico'
+  | 'flores'
+  | 'montalvo'
+  | 'alfaro'
+  | 'obrero'
+  | 'general70s'
+  | 'showman'
+  | 'banquero'
+  | 'mandatario'
+  | 'indigena'
   | 'periodista'
-  | 'banquero';
+  | 'defensor'
+  | 'musico'
+  | 'madre';
 
 export type OnomatopoeiaSfx =
   | 'boom'
@@ -48,7 +67,13 @@ export type VenueTheme =
   | 'escuela_policia'
   | 'tc_television'
   | 'quitofest_bicentenario'
-  | 'malvinas_guayaquil';
+  | 'malvinas_guayaquil'
+  | 'estadio_atahualpa_2001'
+  | 'atlanta_1996'
+  | 'giro_carapaz_2019'
+  | 'galapagos_tortugas'
+  | 'basilica_quito'
+  | 'panecillo_quito';
 
 export type EraGroupId =
   | 'republica_1830_1922'
@@ -226,6 +251,8 @@ export interface EraDefinition {
   hemiSkyHex: number;
   hemiGroundHex: number;
   isBlackoutEra?: boolean;
+  /** Capítulos de memoria cívica en tono sobrio (sin sátira, monedas ni onomatopeyas de cómic) */
+  isMemorial?: boolean;
   historicalFact: string;
   detailedSummary: EraDetailedSummary;
   missionSummary: string;
@@ -319,6 +346,44 @@ export interface HudSnapshot {
   healReadyRatio: number;
   nearbyPrompt: string | null;
   blackoutDark: boolean;
+  isMemorial: boolean;
+  cameraMode: CameraMode;
+  comboCount: number;
+  comboTimerRatio: number;
+  stealthAlertRatio: number;
+  speedBoostActive: boolean;
+  ultimateRatio: number; // 0..1
+  relicFound: boolean;
+  isEndless: boolean;
+  nearBall: boolean;
+  soccerScoreText: string | null;
+  raceProgress: number | null; // 0..1 for marcha_olimpica / ciclismo_cumbre
+  minimap: {
+    px: number;
+    pz: number;
+    facing: number;
+    enemies: Array<{ x: number; z: number }>;
+    target: { x: number; z: number } | null;
+  } | null;
+  cutscene: {
+    kind: 'tiktok' | 'gol_2001' | 'intro_dance' | 'story_pan' | 'memorial';
+    shot?: 'player' | 'crowd';
+    handle?: string;
+    caption: string;
+    subtext?: string;
+  } | null;
+  missionTimerSec: number | null;
+  waveInfo: { current: number; total: number; defeated: number; needed: number } | null;
+  activeEventBanner: { title: string; color: string; id: number } | null;
+  timingGame: {
+    active: boolean;
+    label: string;
+    cursor: number; // 0..1
+    zoneStart: number; // 0..1
+    zoneEnd: number; // 0..1
+    hits: number;
+    needed: number;
+  } | null;
   activeCallout: { text: string; color: string; id: number; sfxLabel?: string } | null;
 }
 
@@ -365,4 +430,14 @@ export interface SaveProgress {
   unlockedUpgrades: ShopUpgradeId[];
   difficulty: DifficultyId;
   muted: boolean;
+  disclaimerAccepted: boolean;
+  graphicsQuality: 'auto' | 'alta' | 'media';
+  eraStars: Record<number, number>;
+  foundRelics: string[];
+  endlessBestWave: number;
+  unlockedAchievements: string[];
+  dailyCompletedDate: string | null;
+  hapticsEnabled: boolean;
+  fpSensitivity: number; // 0.6 .. 2.0
+  showMinimap: boolean;
 }

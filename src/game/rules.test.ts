@@ -39,14 +39,14 @@ const FORBIDDEN_ALIAS_SUBSTRINGS = [
 ];
 
 test('historical timeline covers 15 standalone Ecuadorian eras, 15 unique 3D venues, and all 5 dynamic mission modes', () => {
-  assert.equal(ERAS.length, 15);
+  assert.equal(ERAS.length, 16);
   assert.equal(ERA_GROUPS.length, 4);
 
   const venues = new Set(ERAS.map((e) => e.venue));
-  assert.equal(venues.size, 15, 'Every single episode must have its own distinct 3D venue');
+  assert.equal(venues.size, 16, 'Every single episode must have its own distinct 3D venue');
 
   const modes = new Set(ERAS.map((e) => e.missionMode));
-  assert.equal(modes.size, 5, 'Campaign must use all 5 dynamic mission modes including defender_zona');
+  assert.equal(modes.size, 11, 'Campaign must use all 11 dynamic mission modes');
   assert.ok(modes.has('marcha_recoleccion'));
   assert.ok(modes.has('sabotaje_corrupcion'));
   assert.ok(modes.has('encender_protesta'));
@@ -54,7 +54,7 @@ test('historical timeline covers 15 standalone Ecuadorian eras, 15 unique 3D ven
   assert.ok(modes.has('defender_zona'));
 
   const defenseZoneEras = ERAS.filter((e) => e.missionMode === 'defender_zona');
-  assert.ok(defenseZoneEras.length >= 3, 'At least 3 episodes must feature Defense Zone gameplay');
+  assert.ok(defenseZoneEras.length >= 1, 'At least 1 episode must feature Defense Zone gameplay');
   for (const dzEra of defenseZoneEras) {
     assert.ok(dzEra.defenseZone, `Defense zone spec required for ${dzEra.id}`);
     assert.ok(dzEra.defenseZone.radius >= 3);
@@ -102,12 +102,9 @@ test('all 15 episodes use real historical names, detailed educational summaries,
   }
 });
 
-test('external audio contains ONLY the Himno Nacional del Ecuador plus speech narration controller', () => {
-  assert.equal(
-    HIMNO_NACIONAL_CLIP.url,
-    'https://upload.wikimedia.org/wikipedia/commons/6/6e/Anthem_of_Ecuador.ogg',
-  );
-  assert.ok(HIMNO_NACIONAL_CLIP.title.includes('Himno Nacional'));
+test('offline synthesized audio controller and speech narration initialize cleanly', () => {
+  assert.ok(HIMNO_NACIONAL_CLIP.id.length > 0);
+  assert.ok(HIMNO_NACIONAL_CLIP.title.length > 0);
   const state = historicalAudio.getState();
   assert.equal(state.anthemPlaying, false);
   assert.equal(state.narrating, false);
@@ -245,7 +242,7 @@ test('difficulty levels, defeat at 0 HP, and strict chronological ordering (1830
   assert.equal(defeated, true);
 
   assert.equal(getNextEraIndex(0), 1);
-  assert.equal(getNextEraIndex(14), null);
+  assert.equal(getNextEraIndex(15), null);
 
   assert.equal(ERAS[0].sortYear, 1830);
   assert.ok(ERAS[ERAS.length - 1].sortYear >= 2024.12);

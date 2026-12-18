@@ -21,21 +21,21 @@ export const ERA_GROUPS: EraGroupMeta[] = [
     id: 'petroleo_crisis_1972_2000',
     title: 'Petróleo, Resistencia y Feriado',
     span: '1972 — 2000',
-    tagline: 'Lago Agrio, Yambo y los Restrepo, Abdalá Bucaram y el Feriado Bancario.',
+    tagline: 'Lago Agrio, Yambo y los Salazar, Amílcar Paredes y el Feriado Bancario.',
     accentHex: '#CA8A04',
   },
   {
     id: 'memoria_lucha_2010_2022',
     title: 'Estallidos, Paros y Memoria',
     span: '2010 — 2022',
-    tagline: 'El 30-S, Nos Faltan 3 en Mataje, el Paro de Octubre y el caso María Belén Bernal.',
+    tagline: 'El 30-S, Voz Libre en Mataje, el Paro de Octubre y el caso una joven abogada.',
     accentHex: '#EA580C',
   },
   {
     id: 'ecuador_actual_2024_2025',
-    title: 'Ecuador Actual: Pueblo de Pie',
+    title: 'Crónicas Contemporáneas',
     span: '2024 — 2025',
-    tagline: 'TC Televisión en vivo, QuitoFest y Lolabúm, y justicia por los 4 niños de Las Malvinas.',
+    tagline: 'Canal 10 en Vivo en vivo, Festival Andino y Los Pararrayos, y justicia por los 4 niños de Puerto Sur.',
     accentHex: '#D62828',
   },
 ];
@@ -52,8 +52,8 @@ export const ERAS: EraDefinition[] = [
     yearLabel: '1830',
     locationLabel: 'Palacio de Carondelet y Riobamba',
     venue: 'carondelet',
-    missionMode: 'marcha_recoleccion',
-    missionModeLabel: 'Rescate de Actas',
+    missionMode: 'relevo_mensajero',
+    missionModeLabel: 'Contrarreloj · 5 Anillos',
     currencyUnit: 'Pesos',
     title: 'La Fundación de la República',
     subtitle: 'Juan José Flores y Vicente Rocafuerte · 1830',
@@ -66,14 +66,13 @@ export const ERAS: EraDefinition[] = [
     historicalFact:
       'En 1830 Ecuador se separó de la Gran Colombia con la Constitución de Riobamba y Juan José Flores asumió como primer presidente.',
     detailedSummary: ERA_DETAILED_SUMMARIES.era_1830_fundacion,
-    missionSummary:
-      'Recupera las 3 Actas Fundacionales en Plaza Grande antes de que los recaudadores las oculten.',
+    missionSummary: 'Cruza los 5 anillos luminosos de posta antes de que expire el reloj para proclamar el acta.',
     introBeats: [
       {
         side: 'left',
         speaker: 'GRAL. JUAN JOSÉ FLORES',
         role: 'Primer Presidente del Ecuador · 1830',
-        portraitId: 'general',
+        portraitId: 'flores',
         quote:
           'Ciudadanos, el Distrito del Sur se separa de la Gran Colombia. Nace la República del Ecuador y urge firmar las actas de Riobamba mientras ordenamos la hacienda pública.',
         sfxLabel: '¡1830!',
@@ -84,7 +83,7 @@ export const ERAS: EraDefinition[] = [
         side: 'right',
         speaker: 'VICENTE ROCAFUERTE',
         role: 'Opositor Liberal · Guayaquil y Quito',
-        portraitId: 'politico',
+        portraitId: 'montalvo',
         quote:
           'Cuidado con cómo nace esta república: si el poder queda solo en manos militares y sin cuentas claras, el pueblo cargará con las deudas. Recuperemos las 3 actas.',
         sfxLabel: '¡ATENCIÓN!',
@@ -94,7 +93,7 @@ export const ERAS: EraDefinition[] = [
     ],
     leaderName: 'Gral. Juan José Flores',
     leaderRole: 'Primer Presidente del Ecuador',
-    leaderPortrait: 'general',
+    leaderPortrait: 'flores',
     leaderLook: {
       skinColor: 0xe3b895,
       coatColor: 0x1e3a8a,
@@ -112,7 +111,7 @@ export const ERAS: EraDefinition[] = [
         side: 'left',
         speaker: 'GRAL. JUAN JOSÉ FLORES',
         role: 'Palacio de Carondelet',
-        portraitId: 'general',
+        portraitId: 'flores',
         quote:
           'Los recaudadores dispersaron los documentos por la plaza. Recupera las 3 actas y regresa frente al Palacio para definir el rumbo tributario.',
         sfxLabel: '¡EN MARCHA!',
@@ -134,7 +133,7 @@ export const ERAS: EraDefinition[] = [
         deltaPlatica: 40,
         deltaPopularidad: 25,
         responseSpeaker: 'VICENTE ROCAFUERTE',
-        responsePortraitId: 'politico',
+        responsePortraitId: 'mandatario',
         responseQuote:
           'Una república digna comienza con leyes públicas y rendición de cuentas, no con privilegios cerrados en Carondelet.',
         comicStamp: 'CUENTAS CLARAS',
@@ -152,7 +151,7 @@ export const ERAS: EraDefinition[] = [
         deltaPlatica: 95,
         deltaPopularidad: -15,
         responseSpeaker: 'GRAL. JUAN JOSÉ FLORES',
-        responsePortraitId: 'general',
+        responsePortraitId: 'alfaro',
         responseQuote:
           'Así se aseguran los favores de los notables, aunque el malestar en los barrios no tardará en cobrarnos factura.',
         comicStamp: 'PRIVILEGIO 1830',
@@ -162,7 +161,7 @@ export const ERAS: EraDefinition[] = [
     ],
     informantName: 'Vicente Rocafuerte',
     informantRole: 'Líder Liberal y Constitucionalista',
-    informantPortrait: 'politico',
+    informantPortrait: 'montalvo',
     informantLook: {
       skinColor: 0xdfb28f,
       coatColor: 0x1e293b,
@@ -179,9 +178,9 @@ export const ERAS: EraDefinition[] = [
           side: 'left',
           speaker: 'VICENTE ROCAFUERTE',
           role: 'Plaza Grande · 1830',
-          portraitId: 'politico',
+          portraitId: 'montalvo',
           quote:
-            'Usa [E] Denuncia para frenar a los recaudadores, [Space] para saltar y [1] para convocar apoyo ciudadano. Cada decisión cambiará tus próximos capítulos.',
+            'Usa ACCIÓN para frenar a los recaudadores, [Space] para saltar y [1] para convocar apoyo ciudadano. Cada decisión cambiará tus próximos capítulos.',
           sfxLabel: '¡CONSEJO!',
           sfxType: 'zas',
           accentHex: '#16A34A',
@@ -241,8 +240,8 @@ export const ERAS: EraDefinition[] = [
     yearLabel: '1875',
     locationLabel: 'Gradas y Portales de Carondelet (Quito)',
     venue: 'gradas_garcia_moreno',
-    missionMode: 'sabotaje_corrupcion',
-    missionModeLabel: 'Desmantelar Censura',
+    missionMode: 'sigilo_archivo',
+    missionModeLabel: 'Sigilo · Evita Censores',
     currencyUnit: 'Pesos',
     title: 'La Carta Negra y la Prensa Libre',
     subtitle: 'Gabriel García Moreno y Juan Montalvo · 1875',
@@ -256,13 +255,13 @@ export const ERAS: EraDefinition[] = [
       'Bajo la Constitución de 1869 («Carta Negra»), Gabriel García Moreno persiguió a la prensa opositora de Juan Montalvo hasta su asesinato el 6 de agosto de 1875 en las gradas de Carondelet.',
     detailedSummary: ERA_DETAILED_SUMMARIES.era_1875_garcia_moreno,
     missionSummary:
-      'Desmantela los 3 Sellos de Censura golpeándolos dos veces con [E] Denuncia para liberar los ensayos de Juan Montalvo.',
+      'Desmantela los 3 Sellos de Censura golpeándolos dos veces con ACCIÓN Denuncia para liberar los ensayos de Juan Montalvo.',
     introBeats: [
       {
         side: 'left',
         speaker: 'JUAN MONTALVO',
         role: 'Escritor y Defensor de la Libertad · 1875',
-        portraitId: 'politico',
+        portraitId: 'montalvo',
         quote:
           'La «Carta Negra» de Gabriel García Moreno clausura imprentas y destierra a quien disiente. Pero las ideas libres no mueren en el exilio.',
         sfxLabel: '¡PRENSA LIBRE!',
@@ -275,7 +274,7 @@ export const ERAS: EraDefinition[] = [
         role: 'Escritor y Opositor Quiteño · 1875',
         portraitId: 'hero',
         quote:
-          'Debemos desmantelar los 3 puestos de censura en los portales con [E] Denuncia para que vuelvan a circular los periódicos independientes.',
+          'Debemos desmantelar los 3 puestos de censura en los portales con ACCIÓN Denuncia para que vuelvan a circular los periódicos independientes.',
         sfxLabel: '¡A ROMPER!',
         sfxType: 'boom',
         accentHex: '#F4C430',
@@ -283,7 +282,7 @@ export const ERAS: EraDefinition[] = [
     ],
     leaderName: 'Juan Montalvo',
     leaderRole: 'Ensayista Liberal · Autor de Las Catilinarias',
-    leaderPortrait: 'politico',
+    leaderPortrait: 'montalvo',
     leaderLook: {
       skinColor: 0xe2b793,
       coatColor: 0x1c1917,
@@ -301,9 +300,9 @@ export const ERAS: EraDefinition[] = [
         side: 'left',
         speaker: 'JUAN MONTALVO',
         role: 'Portales de Quito · 1875',
-        portraitId: 'politico',
+        portraitId: 'montalvo',
         quote:
-          'Acércate a las 3 cajas de censura y golpéalas dos veces con [E] Denuncia. Cuidado con la onda de choque al romper cada candado.',
+          'Acércate a las 3 cajas de censura y golpéalas dos veces con ACCIÓN Denuncia. Cuidado con la onda de choque al romper cada candado.',
         sfxLabel: '¡LIBERTAD!',
         sfxType: 'justicia',
         accentHex: '#1D4ED8',
@@ -323,7 +322,7 @@ export const ERAS: EraDefinition[] = [
         deltaPlatica: 50,
         deltaPopularidad: 28,
         responseSpeaker: 'JUAN MONTALVO',
-        responsePortraitId: 'politico',
+        responsePortraitId: 'mandatario',
         responseQuote:
           'Un pueblo que lee, debate y piensa por sí mismo jamás vuelve a someterse a una tiranía.',
         comicStamp: 'PRENSA LIBRE',
@@ -368,7 +367,7 @@ export const ERAS: EraDefinition[] = [
           role: 'Portales de Carondelet',
           portraitId: 'hero',
           quote:
-            'En misiones de Desmantelar debes golpear cada sello de censura dos veces con [E]. Al primer golpe los guardias reaccionan, así que esquiva con [Shift].',
+            'En misiones de Desmantelar golpea cada sello dos veces con VOZ y esquiva usando Pique.',
           sfxLabel: '¡CRACK!',
           sfxType: 'zas',
           accentHex: '#CA8A04',
@@ -429,8 +428,8 @@ export const ERAS: EraDefinition[] = [
     yearLabel: '1895',
     locationLabel: 'Estación del Tren de Chimbacalle (Quito)',
     venue: 'chimbacalle_tren',
-    missionMode: 'marcha_recoleccion',
-    missionModeLabel: 'Rescate Ferroviario',
+    missionMode: 'transmision_ritmo',
+    missionModeLabel: 'Precisión · Acoplar Rieles',
     currencyUnit: 'Sucres',
     title: 'Revolución Liberal y el Ferrocarril',
     subtitle: 'Eloy Alfaro y José Peralta · 1895',
@@ -450,7 +449,7 @@ export const ERAS: EraDefinition[] = [
         side: 'left',
         speaker: 'GRAL. ELOY ALFARO',
         role: 'Líder de la Revolución Liberal · 1895',
-        portraitId: 'general',
+        portraitId: 'alfaro',
         quote:
           'Uniremos Guayaquil con Quito mediante el ferrocarril y abriremos escuelas laicas gratuitas para hombres y mujeres por igual.',
         sfxLabel: '¡CHU-CHUU!',
@@ -461,7 +460,7 @@ export const ERAS: EraDefinition[] = [
         side: 'right',
         speaker: 'JOSÉ PERALTA',
         role: 'Ideólogo Liberal y Ministro de Alfaro',
-        portraitId: 'politico',
+        portraitId: 'montalvo',
         quote:
           'Los grupos opuestos a la reforma escondieron 3 tramos de rieles en la estación. Recupéralos para que avance la obra pública.',
         sfxLabel: '¡ADELANTE!',
@@ -471,7 +470,7 @@ export const ERAS: EraDefinition[] = [
     ],
     leaderName: 'Gral. Eloy Alfaro',
     leaderRole: 'Líder de la Revolución Liberal',
-    leaderPortrait: 'general',
+    leaderPortrait: 'alfaro',
     leaderLook: {
       skinColor: 0xdfb18e,
       coatColor: 0x222633,
@@ -488,7 +487,7 @@ export const ERAS: EraDefinition[] = [
         side: 'left',
         speaker: 'GRAL. ELOY ALFARO',
         role: 'Estación de Chimbacalle',
-        portraitId: 'general',
+        portraitId: 'alfaro',
         quote:
           'Sin esos 3 rieles la locomotora no puede cruzar los Andes. Recupéralos de manos de los saboteadores.',
         sfxLabel: '¡VAPOR!',
@@ -510,7 +509,7 @@ export const ERAS: EraDefinition[] = [
         deltaPlatica: 55,
         deltaPopularidad: 28,
         responseSpeaker: 'GRAL. ELOY ALFARO',
-        responsePortraitId: 'general',
+        responsePortraitId: 'alfaro',
         responseQuote:
           'Las obras del pueblo deben durar siglos. Que el silbato del tren anuncie una nueva era desde Durán hasta Chimbacalle.',
         comicStamp: 'FERROCARRIL DIGNO',
@@ -528,7 +527,7 @@ export const ERAS: EraDefinition[] = [
         deltaPlatica: 135,
         deltaPopularidad: -18,
         responseSpeaker: 'JOSÉ PERALTA',
-        responsePortraitId: 'politico',
+        responsePortraitId: 'mandatario',
         responseQuote:
           'El sobreprecio en la obra pública roba el futuro del país. La desconfianza popular crecerá en el siguiente capítulo.',
         comicStamp: 'SOBREPRECIO',
@@ -538,7 +537,7 @@ export const ERAS: EraDefinition[] = [
     ],
     informantName: 'José Peralta',
     informantRole: 'Ministro y Defensor del Laicismo',
-    informantPortrait: 'politico',
+    informantPortrait: 'montalvo',
     informantLook: {
       skinColor: 0xdca47d,
       coatColor: 0x1d4ed8,
@@ -554,9 +553,9 @@ export const ERAS: EraDefinition[] = [
           side: 'left',
           speaker: 'JOSÉ PERALTA',
           role: 'Estación Chimbacalle',
-          portraitId: 'politico',
+          portraitId: 'montalvo',
           quote:
-            'Recuerda que puedes abrir el Resumen Histórico con [H] en cualquier momento para escuchar la narración completa de este proceso.',
+            'Puedes abrir el Resumen Histórico con el ícono de libro arriba para escuchar la narración completa.',
           sfxLabel: '¡HISTORIA!',
           sfxType: 'tren',
           accentHex: '#1D4ED8',
@@ -637,7 +636,7 @@ export const ERAS: EraDefinition[] = [
         side: 'left',
         speaker: 'ALFREDO BALDEÓN',
         role: 'Dirigente Panadero y Obrero · Guayaquil 1922',
-        portraitId: 'hero',
+        portraitId: 'obrero',
         quote:
           'El pan se encareció mientras los bancos especulan con el dólar. Los obreros de los astilleros, panaderías y tranvías salimos a exigir justicia y jornada justa.',
         sfxLabel: '¡HUELGA!',
@@ -648,7 +647,7 @@ export const ERAS: EraDefinition[] = [
         side: 'right',
         speaker: 'JOAQUÍN GALLEGOS LARA',
         role: 'Escritor y Testigo del 15 de Noviembre',
-        portraitId: 'periodista',
+        portraitId: 'montalvo',
         quote:
           'No dejemos aislados a los trabajadores. Reúne a los 3 obreros y guíalos contigo hasta el punto de encuentro para que la marcha resista unida.',
         sfxLabel: '¡UNIDOS!',
@@ -658,7 +657,7 @@ export const ERAS: EraDefinition[] = [
     ],
     leaderName: 'Alfredo Baldeón',
     leaderRole: 'Dirigente Obrero del 15 de Noviembre',
-    leaderPortrait: 'hero',
+    leaderPortrait: 'obrero',
     leaderLook: {
       skinColor: 0xcf936a,
       coatColor: 0xf8fafc,
@@ -674,9 +673,9 @@ export const ERAS: EraDefinition[] = [
         side: 'left',
         speaker: 'ALFREDO BALDEÓN',
         role: 'Av. 9 de Octubre · 1922',
-        portraitId: 'hero',
+        portraitId: 'obrero',
         quote:
-          'Acércate a los 3 compañeros dispersos y tráelos marchando detrás de ti hasta aquí. Si las tropas se acercan, protégelos con [E].',
+          'Acércate a los 3 compañeros dispersos y tráelos marchando detrás de ti hasta aquí. Si las tropas se acercan, protégelos con ACCIÓN.',
         sfxLabel: '¡MARCHA!',
         sfxType: 'aplauso',
         accentHex: '#D62828',
@@ -724,7 +723,7 @@ export const ERAS: EraDefinition[] = [
     ],
     informantName: 'Joaquín Gallegos Lara',
     informantRole: 'Autor de «Las cruces sobre el agua»',
-    informantPortrait: 'periodista',
+    informantPortrait: 'montalvo',
     informantLook: {
       skinColor: 0xdca580,
       coatColor: 0x334155,
@@ -741,7 +740,7 @@ export const ERAS: EraDefinition[] = [
           side: 'left',
           speaker: 'JOAQUÍN GALLEGOS LARA',
           role: 'Muelle del Guayas · 1922',
-          portraitId: 'periodista',
+          portraitId: 'montalvo',
           quote:
             'En misiones de Escolta Obrera, cada compañero se suma a tu fila detrás de ti. Llévalos de vuelta hasta Alfredo Baldeón evitando los choques.',
           sfxLabel: '¡ESCOLTA!',
@@ -807,7 +806,7 @@ export const ERAS: EraDefinition[] = [
     missionModeLabel: 'Auditoría Petrolera',
     currencyUnit: 'Sucres',
     title: 'El Boom Petrolero y la Selva',
-    subtitle: 'Guillermo Rodríguez Lara y Gustavo Jarrín Ampudia · 1972',
+    subtitle: 'Aurelio Mendoza y Hernán Villacís · 1972',
     skyHex: 0x5fb094,
     fogHex: 0x99cfba,
     sunHex: 0xfff1bf,
@@ -822,9 +821,9 @@ export const ERAS: EraDefinition[] = [
     introBeats: [
       {
         side: 'left',
-        speaker: 'GRAL. GUILLERMO RODRÍGUEZ LARA',
+        speaker: 'GRAL. AURELIO MENDOZA',
         role: 'Jefe Supremo de Gobierno · 1972',
-        portraitId: 'general',
+        portraitId: 'general70s',
         quote:
           'El primer barril de petróleo amazónico ya fluye por el oleoducto SOTE. Debemos administrar esta riqueza con soberanía y crear la empresa estatal CEPE.',
         sfxLabel: '¡1972!',
@@ -833,9 +832,9 @@ export const ERAS: EraDefinition[] = [
       },
       {
         side: 'right',
-        speaker: 'GUSTAVO JARRÍN AMPUDIA',
+        speaker: 'HERNÁN VILLACÍS',
         role: 'Ministro de Recursos Naturales · 1972',
-        portraitId: 'politico',
+        portraitId: 'mandatario',
         quote:
           'Si no auditamos los contratos y protegemos los ríos amazónicos, las petroleras dejarán contaminación y deuda. Recupera los 3 registros.',
         sfxLabel: '¡SOBERANÍA!',
@@ -843,9 +842,9 @@ export const ERAS: EraDefinition[] = [
         accentHex: '#F4C430',
       },
     ],
-    leaderName: 'Gral. Guillermo Rodríguez Lara',
+    leaderName: 'Gral. Aurelio Mendoza',
     leaderRole: 'Jefe Supremo · Inicio de la Era Petrolera',
-    leaderPortrait: 'general',
+    leaderPortrait: 'general70s',
     leaderLook: {
       skinColor: 0xdca884,
       coatColor: 0x3b4d33,
@@ -860,9 +859,9 @@ export const ERAS: EraDefinition[] = [
     leaderPreMissionBeats: [
       {
         side: 'left',
-        speaker: 'GRAL. GUILLERMO RODRÍGUEZ LARA',
+        speaker: 'GRAL. AURELIO MENDOZA',
         role: 'Campamento Lago Agrio',
-        portraitId: 'general',
+        portraitId: 'general70s',
         quote:
           'Asegura los 3 registros de producción y calidad del agua entre las torres de perforación.',
         sfxLabel: '¡A LA SELVA!',
@@ -883,8 +882,8 @@ export const ERAS: EraDefinition[] = [
         deltaIntegridad: 18,
         deltaPlatica: 70,
         deltaPopularidad: 26,
-        responseSpeaker: 'GUSTAVO JARRÍN AMPUDIA',
-        responsePortraitId: 'politico',
+        responseSpeaker: 'HERNÁN VILLACÍS',
+        responsePortraitId: 'mandatario',
         responseQuote:
           'Defender los recursos naturales y la selva amazónica es defender la vida de las futuras generaciones del Ecuador.',
         comicStamp: 'SELVA SOBERANA',
@@ -901,8 +900,8 @@ export const ERAS: EraDefinition[] = [
         deltaIntegridad: -20,
         deltaPlatica: 160,
         deltaPopularidad: -18,
-        responseSpeaker: 'GRAL. GUILLERMO RODRÍGUEZ LARA',
-        responsePortraitId: 'general',
+        responseSpeaker: 'GRAL. AURELIO MENDOZA',
+        responsePortraitId: 'alfaro',
         responseQuote:
           'El endeudamiento fácil y el descuido ambiental le pasarán una factura muy dura al país durante décadas.',
         comicStamp: 'DEUDA PETROLERA',
@@ -910,9 +909,9 @@ export const ERAS: EraDefinition[] = [
         sfxType: 'billete',
       },
     ],
-    informantName: 'Gustavo Jarrín Ampudia',
+    informantName: 'Hernán Villacís',
     informantRole: 'Ministro de Recursos Naturales · 1972',
-    informantPortrait: 'politico',
+    informantPortrait: 'mandatario',
     informantLook: {
       skinColor: 0xdca580,
       coatColor: 0x1e3a8a,
@@ -925,9 +924,9 @@ export const ERAS: EraDefinition[] = [
       [
         {
           side: 'left',
-          speaker: 'GUSTAVO JARRÍN AMPUDIA',
+          speaker: 'HERNÁN VILLACÍS',
           role: 'Oleoducto SOTE · Sucumbíos',
-          portraitId: 'politico',
+          portraitId: 'mandatario',
           quote:
             'Si pierdes vida frente a los contratistas, usa [3] Remedio Popular para recuperarte. Revisa siempre tu integridad ética.',
           sfxLabel: '¡CONSEJO!',
@@ -993,8 +992,9 @@ export const ERAS: EraDefinition[] = [
     missionMode: 'encender_protesta',
     missionModeLabel: 'Vigilia de Verdad (Mantener E)',
     currencyUnit: 'Sucres',
-    title: 'Yambo, AVC y los Hermanos Restrepo',
-    subtitle: 'Pedro Restrepo Bermúdez y Arturo Jarrín · 1984–1988',
+    isMemorial: true,
+    title: 'La Laguna de la Memoria',
+    subtitle: 'Ernesto Salazar y Camilo Navarro (Ficción) · 1984–1988',
     skyHex: 0x58718a,
     fogHex: 0x899fb3,
     sunHex: 0xdbeafe,
@@ -1002,16 +1002,16 @@ export const ERAS: EraDefinition[] = [
     hemiSkyHex: 0x9bb3c9,
     hemiGroundHex: 0x4b5649,
     historicalFact:
-      'Entre 1984 y 1988 la represión contra Alfaro Vive ¡Carajo!, los Escuadrones Volantes y la desaparición de Santiago y Andrés Restrepo marcaron la lucha de Pedro Restrepo y Luz Elena Arismendi por verdad y justicia.',
+      'Entre 1984 y 1988 la represión contra Alfaro Vive ¡Carajo!, los Escuadrones Volantes y la desaparición de los dos jóvenes marcaron la lucha de Ernesto Salazar y Luz Elena Arismendi por verdad y justicia.',
     detailedSummary: ERA_DETAILED_SUMMARIES.era_1988_yambo_restrepo,
     missionSummary:
-      'Mantén pulsado [E] durante 1.2s en los 3 Altares de Memoria en la Laguna de Yambo para sostener la vigilia por Santiago y Andrés Restrepo.',
+      'Mantén pulsado ACCIÓN durante 1.2s en los 3 Altares de Memoria en la Laguna de Yambo para sostener la vigilia por los dos jóvenes.',
     introBeats: [
       {
         side: 'left',
-        speaker: 'PEDRO RESTREPO BERMÚDEZ',
-        role: 'Padre de Santiago y Andrés Restrepo · 1988',
-        portraitId: 'periodista',
+        speaker: 'ERNESTO SALAZAR',
+        role: 'Padre de los dos jóvenes · 1988',
+        portraitId: 'madre',
         quote:
           'A mis hijos Santiago y Andrés se los llevó la policía y quisieron ocultar la verdad en la Laguna de Yambo. Mientras viva, seguiré exigiendo justicia.',
         sfxLabel: '¡VERDAD!',
@@ -1020,19 +1020,19 @@ export const ERAS: EraDefinition[] = [
       },
       {
         side: 'right',
-        speaker: 'ARTURO JARRÍN',
+        speaker: 'CAMILO NAVARRO',
         role: 'Dirigente de Alfaro Vive ¡Carajo! · Años 80',
-        portraitId: 'general',
+        portraitId: 'defensor',
         quote:
-          'Los Escuadrones Volantes actuaron sin control judicial durante el gobierno de León Febres-Cordero. Sostén [E] en los 3 altares para encender la memoria.',
+          'Los Escuadrones Volantes actuaron sin control judicial durante el gobierno de el gobierno de la época. Sostén ACCIÓN en los 3 altares para encender la memoria.',
         sfxLabel: '¡NUNCA MÁS!',
         sfxType: 'sirena',
         accentHex: '#F4C430',
       },
     ],
-    leaderName: 'Pedro Restrepo Bermúdez',
-    leaderRole: 'Padre de los Hermanos Restrepo · Símbolo de Memoria',
-    leaderPortrait: 'periodista',
+    leaderName: 'Ernesto Salazar',
+    leaderRole: 'Padre de los Dos Jóvenes · Símbolo de Memoria',
+    leaderPortrait: 'madre',
     leaderLook: {
       skinColor: 0xdfa982,
       coatColor: 0x1e3a8a,
@@ -1047,18 +1047,18 @@ export const ERAS: EraDefinition[] = [
     leaderPreMissionBeats: [
       {
         side: 'left',
-        speaker: 'PEDRO RESTREPO BERMÚDEZ',
+        speaker: 'ERNESTO SALAZAR',
         role: 'Muelle de Yambo · 1988',
-        portraitId: 'periodista',
+        portraitId: 'madre',
         quote:
-          'Acércate a cada uno de los 3 altares en la orilla y en el muelle de Yambo y mantén presionada [E] hasta encender la luz sin que los agentes te interrumpan.',
+          'Acércate a cada uno de los 3 altares en la orilla y en el muelle de Yambo y mantén presionada ACCIÓN hasta encender la luz sin que los agentes te interrumpan.',
         sfxLabel: '¡MEMORIA!',
         sfxType: 'justicia',
         accentHex: '#1D4ED8',
       },
     ],
     leaderResolutionPrompt:
-      'Las 3 luces de memoria brillan sobre Yambo. Tienes ante ti los informes sobre los Escuadrones Volantes y el caso Restrepo. ¿Qué decides?',
+      'Las 3 luces de memoria brillan sobre Yambo. Tienes ante ti los informes sobre los Escuadrones Volantes y el caso Salazar. ¿Qué decides?',
     choices: [
       {
         id: 'honest',
@@ -1070,7 +1070,7 @@ export const ERAS: EraDefinition[] = [
         deltaIntegridad: 22,
         deltaPlatica: 75,
         deltaPopularidad: 34,
-        responseSpeaker: 'PEDRO RESTREPO BERMÚDEZ',
+        responseSpeaker: 'ERNESTO SALAZAR',
         responsePortraitId: 'periodista',
         responseQuote:
           'Cada miércoles en la Plaza Grande y aquí en Yambo la memoria vence al silencio. Nunca más desapariciones forzadas en Ecuador.',
@@ -1088,7 +1088,7 @@ export const ERAS: EraDefinition[] = [
         deltaIntegridad: -24,
         deltaPlatica: 160,
         deltaPopularidad: -26,
-        responseSpeaker: 'PEDRO RESTREPO BERMÚDEZ',
+        responseSpeaker: 'ERNESTO SALAZAR',
         responsePortraitId: 'periodista',
         responseQuote:
           'Un expediente cerrado por miedo no borra el crimen. La sociedad ecuatoriana siempre recordará quién encubrió la verdad.',
@@ -1097,9 +1097,9 @@ export const ERAS: EraDefinition[] = [
         sfxType: 'chuta',
       },
     ],
-    informantName: 'Arturo Jarrín',
+    informantName: 'Camilo Navarro',
     informantRole: 'Dirigente de Alfaro Vive ¡Carajo!',
-    informantPortrait: 'general',
+    informantPortrait: 'defensor',
     informantLook: {
       skinColor: 0xd49c74,
       coatColor: 0x3f4f3c,
@@ -1113,11 +1113,11 @@ export const ERAS: EraDefinition[] = [
       [
         {
           side: 'left',
-          speaker: 'ARTURO JARRÍN',
+          speaker: 'CAMILO NAVARRO',
           role: 'Orilla de la Laguna de Yambo',
-          portraitId: 'general',
+          portraitId: 'defensor',
           quote:
-            'En misiones de Vigilia debes mantener pulsada [E] por poco más de un segundo junto a cada altar. Aturde primero a los agentes si están demasiado cerca.',
+            'En misiones de Vigilia debes mantener pulsada ACCIÓN por poco más de un segundo junto a cada altar. Aturde primero a los agentes si están demasiado cerca.',
           sfxLabel: '¡ALERTA!',
           sfxType: 'sirena',
           accentHex: '#D62828',
@@ -1168,7 +1168,7 @@ export const ERAS: EraDefinition[] = [
   },
 
   // =========================================================================
-  // 6. 1996–1997 / 2017 — PRESIDENCIA Y REGRESO DE ABDALÁ BUCARAM ORTIZ
+  // 6. 1996–1997 / 2017 — PRESIDENCIA Y REGRESO DE AMÍLCAR PAREDES
   // =========================================================================
   {
     index: 6,
@@ -1181,8 +1181,8 @@ export const ERAS: EraDefinition[] = [
     missionMode: 'sabotaje_corrupcion',
     missionModeLabel: 'Desarmar Propaganda',
     currencyUnit: 'Sucres',
-    title: 'Presidencia y Regreso de Abdalá Bucaram',
-    subtitle: 'Abdalá Bucaram Ortiz y Rosalía Arteaga · 1996–1997',
+    title: 'El Show de la Tarima',
+    subtitle: 'Amílcar Paredes y Elena Moncayo (Ficción) · 1996–1997',
     skyHex: 0x5ab4f5,
     fogHex: 0x99d2f7,
     sunHex: 0xfff0b3,
@@ -1190,16 +1190,16 @@ export const ERAS: EraDefinition[] = [
     hemiSkyHex: 0x93d4ff,
     hemiGroundHex: 0x8f7a56,
     historicalFact:
-      'Abdalá Bucaram Ortiz gobernó seis meses (1996–1997) antes de ser destituido tras las protestas del 5 de febrero de 1997. En 2017 regresó al país en helicóptero a una tarima en Guayaquil.',
+      'Amílcar Paredes gobernó seis meses (1996–1997) antes de ser destituido tras las protestas del 5 de febrero de 1997. En 2017 regresó al país en helicóptero a una tarima en Guayaquil.',
     detailedSummary: ERA_DETAILED_SUMMARIES.era_1996_abdala,
     missionSummary:
-      'Desactiva los 3 Parlantes de Propaganda golpeándolos dos veces con [E] Denuncia mientras la ciudadanía exige seriedad.',
+      'Desactiva los 3 Parlantes de Propaganda golpeándolos dos veces con ACCIÓN Denuncia mientras la ciudadanía exige seriedad.',
     introBeats: [
       {
         side: 'left',
-        speaker: 'ABDALÁ BUCARAM ORTIZ',
+        speaker: 'AMÍLCAR PAREDES',
         role: 'Presidente del Ecuador · 1996–1997',
-        portraitId: 'abdala',
+        portraitId: 'showman',
         quote:
           'Suban la música en el Malecón y preparen el helicóptero. Dicen que soy un loco que ama, pero en la tarima mando yo con el micrófono encendido.',
         sfxLabel: '¡TARIMA!',
@@ -1208,19 +1208,19 @@ export const ERAS: EraDefinition[] = [
       },
       {
         side: 'right',
-        speaker: 'ROSALÍA ARTEAGA SERRANO',
+        speaker: 'ELENA MONCAYO',
         role: 'Vicepresidenta Constitucional · 1996–1997',
         portraitId: 'periodista',
         quote:
-          'El país atraviesa alzas de tarifas y denuncias graves en aduanas. Apaga esos 3 parlantes de distracción con [E] para escuchar a la gente.',
+          'El país atraviesa alzas de tarifas y denuncias graves en aduanas. Apaga esos 3 parlantes de distracción con ACCIÓN para escuchar a la gente.',
         sfxLabel: '¡SERIEDAD!',
         sfxType: 'chuta',
         accentHex: '#1D4ED8',
       },
     ],
-    leaderName: 'Abdalá Bucaram Ortiz',
+    leaderName: 'Amílcar Paredes',
     leaderRole: 'Presidente Destituido en Febrero de 1997',
-    leaderPortrait: 'abdala',
+    leaderPortrait: 'showman',
     leaderLook: {
       skinColor: 0xdda782,
       coatColor: 0xf97316,
@@ -1237,9 +1237,9 @@ export const ERAS: EraDefinition[] = [
     leaderPreMissionBeats: [
       {
         side: 'left',
-        speaker: 'ABDALÁ BUCARAM ORTIZ',
+        speaker: 'AMÍLCAR PAREDES',
         role: 'Tarima del Malecón',
-        portraitId: 'abdala',
+        portraitId: 'showman',
         quote:
           'Si me desconectas los 3 parlantes se termina el espectáculo. Pero recuerda que en política el show siempre atrae reflectores.',
         sfxLabel: '¡ROCK!',
@@ -1260,7 +1260,7 @@ export const ERAS: EraDefinition[] = [
         deltaIntegridad: 18,
         deltaPlatica: 80,
         deltaPopularidad: 28,
-        responseSpeaker: 'ROSALÍA ARTEAGA SERRANO',
+        responseSpeaker: 'ELENA MONCAYO',
         responsePortraitId: 'periodista',
         responseQuote:
           'La Constitución y la seriedad institucional deben estar siempre por encima del espectáculo político.',
@@ -1278,8 +1278,8 @@ export const ERAS: EraDefinition[] = [
         deltaIntegridad: -18,
         deltaPlatica: 175,
         deltaPopularidad: -15,
-        responseSpeaker: 'ABDALÁ BUCARAM ORTIZ',
-        responsePortraitId: 'abdala',
+        responseSpeaker: 'AMÍLCAR PAREDES',
+        responsePortraitId: 'showman',
         responseQuote:
           'Sube al helicóptero mientras dura la fiesta, aunque en febrero el pueblo suele pasar factura en las calles.',
         comicStamp: 'SHOW POLÍTICO',
@@ -1287,7 +1287,7 @@ export const ERAS: EraDefinition[] = [
         sfxType: 'billete',
       },
     ],
-    informantName: 'Rosalía Arteaga Serrano',
+    informantName: 'Elena Moncayo',
     informantRole: 'Vicepresidenta y Primera Mujer Presidenta (1997)',
     informantPortrait: 'periodista',
     informantLook: {
@@ -1304,11 +1304,11 @@ export const ERAS: EraDefinition[] = [
       [
         {
           side: 'left',
-          speaker: 'ROSALÍA ARTEAGA SERRANO',
+          speaker: 'ELENA MONCAYO',
           role: 'Malecón de Guayaquil · 1997',
           portraitId: 'periodista',
           quote:
-            'Golpea los 3 equipos de propaganda dos veces con [E]. Si te acorralan, activa [2] Cacerolazo Masivo para despejar el camino.',
+            'Golpea los 3 equipos de propaganda dos veces con ACCIÓN. Si te acorralan, activa [2] Cacerolazo Masivo para despejar el camino.',
           sfxLabel: '¡FIRMEZA!',
           sfxType: 'boom',
           accentHex: '#0284C7',
@@ -1368,11 +1368,11 @@ export const ERAS: EraDefinition[] = [
     yearLabel: '1999–2000',
     locationLabel: 'Bulevar Bancario Clausurado (Guayaquil y Quito)',
     venue: 'feriado_bancario',
-    missionMode: 'marcha_recoleccion',
-    missionModeLabel: 'Rescate de Ahorros',
+    missionMode: 'escape_ciudad',
+    missionModeLabel: 'Escape · Huye al Portal',
     currencyUnit: 'USD',
     title: 'Feriado Bancario y Dolarización',
-    subtitle: 'Jamil Mahuad Witt y Jorge Egas Peña · 1999–2000',
+    subtitle: 'Octavio Salcedo y Ramiro Tapia (Ficción) · 1999–2000',
     skyHex: 0x73869e,
     fogHex: 0xa4b3c4,
     sunHex: 0xe2e8f0,
@@ -1380,14 +1380,13 @@ export const ERAS: EraDefinition[] = [
     hemiSkyHex: 0xb0bfcf,
     hemiGroundHex: 0x5c5b63,
     historicalFact:
-      'En marzo de 1999 el gobierno de Jamil Mahuad decretó el Feriado Bancario que congeló los ahorros familiares, hundió el sucre a 25.000 por dólar y detonó la dolarización y una masiva migración.',
+      'En marzo de 1999 el gobierno de Octavio Salcedo decretó el Feriado Bancario que congeló los ahorros familiares, hundió el sucre a 25.000 por dólar y detonó la dolarización y una masiva migración.',
     detailedSummary: ERA_DETAILED_SUMMARIES.era_1999_feriado,
-    missionSummary:
-      'Rescata las 3 Libretas de Ahorro y expedientes del Feriado Bancario antes de que desaparezcan de las bóvedas.',
+    missionSummary: 'Escapa de la persecución usando las placas turbo y cruza el portal de salida al fondo.',
     introBeats: [
       {
         side: 'left',
-        speaker: 'JAMIL MAHUAD WITT',
+        speaker: 'OCTAVIO SALCEDO',
         role: 'Presidente del Ecuador · Marzo 1999',
         portraitId: 'banquero',
         quote:
@@ -1398,17 +1397,17 @@ export const ERAS: EraDefinition[] = [
       },
       {
         side: 'right',
-        speaker: 'JORGE EGAS PEÑA',
+        speaker: 'RAMIRO TAPIA',
         role: 'Jurista y Defensor de los Ahorristas · 1999',
-        portraitId: 'politico',
+        portraitId: 'defensor',
         quote:
-          'Mientras millones de familias pierden su trabajo de años y se ven obligadas a migrar, varios banqueros como Fernando Aspiazu recibieron salvatajes estatales. Rescata las libretas.',
+          'Mientras millones de familias pierden su trabajo de años y se ven obligadas a migrar, varios banqueros como Aurelio Córdova recibieron salvatajes estatales. Rescata las libretas.',
         sfxLabel: '¡JUSTICIA!',
         sfxType: 'chuta',
         accentHex: '#F4C430',
       },
     ],
-    leaderName: 'Jamil Mahuad Witt',
+    leaderName: 'Octavio Salcedo',
     leaderRole: 'Presidente durante el Feriado Bancario',
     leaderPortrait: 'banquero',
     leaderLook: {
@@ -1425,7 +1424,7 @@ export const ERAS: EraDefinition[] = [
     leaderPreMissionBeats: [
       {
         side: 'left',
-        speaker: 'JAMIL MAHUAD WITT',
+        speaker: 'OCTAVIO SALCEDO',
         role: 'Bulevar Bancario · 1999',
         portraitId: 'banquero',
         quote:
@@ -1448,8 +1447,8 @@ export const ERAS: EraDefinition[] = [
         deltaIntegridad: 20,
         deltaPlatica: 85,
         deltaPopularidad: 34,
-        responseSpeaker: 'JORGE EGAS PEÑA',
-        responsePortraitId: 'politico',
+        responseSpeaker: 'RAMIRO TAPIA',
+        responsePortraitId: 'mandatario',
         responseQuote:
           'El Estado debe proteger el ahorro de las familias y honrar a los migrantes que sostuvieron al Ecuador con sus remesas.',
         comicStamp: 'AHORRO PROTEGIDO',
@@ -1466,7 +1465,7 @@ export const ERAS: EraDefinition[] = [
         deltaIntegridad: -24,
         deltaPlatica: 190,
         deltaPopularidad: -24,
-        responseSpeaker: 'JAMIL MAHUAD WITT',
+        responseSpeaker: 'OCTAVIO SALCEDO',
         responsePortraitId: 'banquero',
         responseQuote:
           'El costo social de este salvataje lo pagarán varias generaciones de ecuatorianos dentro y fuera del país.',
@@ -1475,9 +1474,9 @@ export const ERAS: EraDefinition[] = [
         sfxType: 'billete',
       },
     ],
-    informantName: 'Jorge Egas Peña',
+    informantName: 'Ramiro Tapia',
     informantRole: 'Jurista Constitucionalista · 1999',
-    informantPortrait: 'politico',
+    informantPortrait: 'defensor',
     informantLook: {
       skinColor: 0xdca580,
       coatColor: 0x475569,
@@ -1491,11 +1490,11 @@ export const ERAS: EraDefinition[] = [
       [
         {
           side: 'left',
-          speaker: 'JORGE EGAS PEÑA',
+          speaker: 'RAMIRO TAPIA',
           role: 'Bulevar Bancario · 1999',
-          portraitId: 'politico',
+          portraitId: 'defensor',
           quote:
-            'El feriado bancario mostró qué ocurre cuando no hay control financiero. Usa [E] Denuncia para frenar a los operadores y recuperar las libretas.',
+            'El feriado bancario mostró qué ocurre cuando no hay control financiero. Usa ACCIÓN para frenar a los operadores y recuperar las libretas.',
           sfxLabel: '¡ALERTA!',
           sfxType: 'zas',
           accentHex: '#1D4ED8',
@@ -1548,19 +1547,164 @@ export const ERAS: EraDefinition[] = [
   // =========================================================================
   // 8. 2010 — EL 30-S (HOSPITAL DE LA POLICÍA NACIONAL, QUITO) — DEFENSA DE ZONA!
   // =========================================================================
-  {
+    {
     index: 8,
+    id: 'era_2001_clasificacion',
+    sortYear: 2001,
+    groupId: 'petroleo_crisis_1972_2000',
+    yearLabel: '2001',
+    locationLabel: 'Estadio Olímpico Atahualpa (Quito)',
+    venue: 'estadio_atahualpa_2001',
+    missionMode: 'partido_gol_2001',
+    missionModeLabel: 'Fútbol · Gol del 2001',
+    currencyUnit: 'USD',
+    title: '¡Sí se pudo! Rumbo al Mundial',
+    subtitle: '7 Nov 2001 · Ecuador 1-1 Uruguay · Gol de Kaviedes',
+    skyHex: 0x3b82f6,
+    fogHex: 0x93c5fd,
+    sunHex: 0xfff3c4,
+    sunIntensity: 1.55,
+    hemiSkyHex: 0xbae6fd,
+    hemiGroundHex: 0x166534,
+    historicalFact:
+      'El 7 de noviembre de 2001, Ecuador empató 1-1 ante Uruguay en el Estadio Olímpico Atahualpa con el inolvidable cabezazo de Jaime Iván Kaviedes al minuto 72, clasificando por primera vez a un Mundial.',
+    detailedSummary: ERA_DETAILED_SUMMARIES.era_2001_clasificacion,
+    missionSummary: 'Lleva el balón hacia el arco y toca GOL para anotar el empate histórico ante Uruguay.',
+    introBeats: [
+      {
+        side: 'left',
+        speaker: 'JAIME IVÁN KAVIEDES',
+        role: 'Delantero Tricolor · 7 Nov 2001',
+        portraitId: 'hero',
+        quote: '¡Minuto 72 en el Atahualpa! Vamos 0-1 contra Uruguay, pero todo el estadio ruge. ¡Un gol nos lleva a nuestro primer Mundial!',
+        sfxLabel: '¡SÍ SE PUDO!',
+        sfxType: 'aplauso',
+        accentHex: '#FACC15',
+      },
+    ],
+    leaderName: 'Jaime Iván Kaviedes',
+    leaderRole: 'Héroe del Atahualpa (2001)',
+    leaderPortrait: 'hero',
+    leaderLook: {
+      skinColor: 0xd9a17b,
+      coatColor: 0xfacc15,
+      pantsColor: 0x1d4ed8,
+      accentColor: 0xdc2626,
+      hatStyle: 'none',
+      hatColor: 0x1f1712,
+      hairStyle: 'short',
+    },
+    leaderPreMissionBeats: [
+      {
+        side: 'left',
+        speaker: 'JAIME IVÁN KAVIEDES',
+        role: 'Estadio Olímpico Atahualpa',
+        portraitId: 'hero',
+        quote: '¡Anota el gol en el arco norte! Si saltas y pateas, sale cabezazo imparable.',
+        accentHex: '#FACC15',
+      },
+    ],
+    leaderResolutionPrompt: '¡Ecuador está en su primer Mundial! ¿Cómo celebras este triunfo histórico con el país?',
+    choices: [
+      {
+        id: 'honest',
+        label: 'Invertir en canchas y escuelas juveniles',
+        subtitle: '+20 Integridad · +40 Pueblo · +100 USD',
+        consequenceTitle: 'Semillero Tricolor',
+        consequenceEffect: 'El deporte une a los barrios y forma nuevas generaciones.',
+        deltaIntegridad: 20,
+        deltaPlatica: 100,
+        deltaPopularidad: 40,
+        responseSpeaker: 'JAIME IVÁN KAVIEDES',
+        responsePortraitId: 'hero',
+        responseQuote: '¡Este gol es de cada niño que sueña con una pelota en la mano!',
+        comicStamp: '¡AL MUNDIAL!',
+        sfxLabel: '¡GOOOL!',
+        sfxType: 'aplauso',
+      },
+      {
+        id: 'corrupt',
+        label: 'Usar el festejo para subir tarifas',
+        subtitle: '-15 Integridad · +140 USD · -10 Pueblo',
+        consequenceTitle: 'Distracción de Estadios',
+        consequenceEffect: 'La alegría del gol no tapó el reclamo ciudadano.',
+        deltaIntegridad: -15,
+        deltaPlatica: 140,
+        deltaPopularidad: -10,
+        responseSpeaker: 'PERIODISTA',
+        responsePortraitId: 'periodista',
+        responseQuote: '¡Festejamos el gol, pero no nos olvidamos del bolsillo!',
+        comicStamp: '¡PILAS!',
+        sfxLabel: '¡UF!',
+        sfxType: 'chuta',
+      },
+    ],
+    informantName: 'Hinchada Tricolor',
+    informantRole: 'Estadio Atahualpa · Quito',
+    informantPortrait: 'obrero',
+    informantLook: {
+      skinColor: 0xd1946a,
+      coatColor: 0xfacc15,
+      pantsColor: 0x1e3a8a,
+      accentColor: 0xdc2626,
+      hatStyle: 'cap',
+      hatColor: 0xfacc15,
+      propType: 'flag_sign',
+    },
+    informantBeats: [[
+      {
+        side: 'right',
+        speaker: 'HINCHADA',
+        role: 'Gradas del Atahualpa',
+        portraitId: 'obrero',
+        quote: '¡Acércate al balón para conducirlo y presiona GOL frente al arco! ¡Saltar + GOL = cabezazo épico!',
+        accentHex: '#FACC15',
+      },
+    ]],
+    objectives: [
+      { id: 'gol_2001', label: 'Anotar el gol 1-1', shortTag: 'GOL', x: 0, z: -9.5, color: 0xfacc15, shape: 'scroll' },
+    ],
+    enemies: [
+      {
+        archetype: 'pipon',
+        name: 'Defensa Celeste 1',
+        x: -5.5,
+        z: -2.0,
+        patrolRadius: 3.5,
+        look: { skinColor: 0xe6be9e, coatColor: 0x38bdf8, pantsColor: 0x0f172a, accentColor: 0xffffff, hatStyle: 'none', hatColor: 0x222222 },
+      },
+      {
+        archetype: 'pipon',
+        name: 'Defensa Celeste 2',
+        x: 5.5,
+        z: -2.0,
+        patrolRadius: 3.5,
+        look: { skinColor: 0xe0b592, coatColor: 0x38bdf8, pantsColor: 0x0f172a, accentColor: 0xffffff, hatStyle: 'none', hatColor: 0x222222 },
+      },
+      {
+        archetype: 'contraloria',
+        name: 'Arquero Rival',
+        x: 0,
+        z: -8.2,
+        patrolRadius: 3.2,
+        look: { skinColor: 0xe0b592, coatColor: 0x16a34a, pantsColor: 0x0f172a, accentColor: 0xfacc15, hatStyle: 'none', hatColor: 0x111111 },
+      },
+    ],
+    difficulty: { enemySpeedMult: 0.72, attackCooldownMult: 1.8, maxConcurrentAttackers: 1 },
+  },
+  {
+    index: 9,
     id: 'era_2010_30s',
     sortYear: 2010.09,
     groupId: 'memoria_lucha_2010_2022',
     yearLabel: '2010 · 30-S',
     locationLabel: 'Hospital de la Policía Nacional (Quito)',
     venue: 'hospital_30s',
-    missionMode: 'defender_zona',
-    missionModeLabel: 'Defensa de Zona (0% → 100%)',
+    missionMode: 'oleada_resistencia',
+    missionModeLabel: 'Oleadas · 3 Rondas',
     currencyUnit: 'USD',
     title: 'El 30-S: Crisis en el Hospital',
-    subtitle: 'Rafael Correa Delgado y Juan Carlos Calderón · 30 Sep 2010',
+    subtitle: 'Rodrigo Santamaría y Valeria Cevallos (Ficción) · 30 Sep 2010',
     skyHex: 0xba754d,
     fogHex: 0xd49c7b,
     sunHex: 0xffd2a6,
@@ -1568,10 +1712,9 @@ export const ERAS: EraDefinition[] = [
     hemiSkyHex: 0xf0be9c,
     hemiGroundHex: 0x5c4f49,
     historicalFact:
-      'El 30 de septiembre de 2010 una sublevación policial en el Regimiento Quito derivó en gas lacrimógeno, el discurso de Rafael Correa y un operativo armado nocturno en el Hospital de la Policía.',
+      'El 30 de septiembre de 2010 una sublevación policial en el Regimiento Quito derivó en gas lacrimógeno, el discurso de Rodrigo Santamaría y un operativo armado nocturno en el Hospital de la Policía.',
     detailedSummary: ERA_DETAILED_SUMMARIES.era_2010_30s,
-    missionSummary:
-      'Sostén el perímetro ciudadano en la Zona de Resistencia central hasta llegar al 100% mientras repeles a los insubordinados con [E].',
+    missionSummary: 'Resiste 3 oleadas usando VOZ, parry y habilidades hasta frenar al jefe final.',
     defenseZone: {
       x: 0,
       z: 10.5,
@@ -1582,9 +1725,9 @@ export const ERAS: EraDefinition[] = [
     introBeats: [
       {
         side: 'left',
-        speaker: 'RAFAEL CORREA DELGADO',
+        speaker: 'RODRIGO SANTAMARÍA',
         role: 'Presidente del Ecuador · 30 de Septiembre 2010',
-        portraitId: 'politico',
+        portraitId: 'mandatario',
         quote:
           'Si quieren matar al Presidente, aquí está. La institucionalidad democrática no puede ceder ante una insubordinación armada.',
         sfxLabel: '¡30-S!',
@@ -1593,7 +1736,7 @@ export const ERAS: EraDefinition[] = [
       },
       {
         side: 'right',
-        speaker: 'JUAN CARLOS CALDERÓN',
+        speaker: 'VALERIA CEVALLOS',
         role: 'Periodista Investigador · Quito 2010',
         portraitId: 'periodista',
         quote:
@@ -1603,9 +1746,9 @@ export const ERAS: EraDefinition[] = [
         accentHex: '#1D4ED8',
       },
     ],
-    leaderName: 'Rafael Correa Delgado',
+    leaderName: 'Rodrigo Santamaría',
     leaderRole: 'Presidente del Ecuador (2007–2017)',
-    leaderPortrait: 'politico',
+    leaderPortrait: 'mandatario',
     leaderLook: {
       skinColor: 0xe0b28e,
       coatColor: 0xf8fafc,
@@ -1619,9 +1762,9 @@ export const ERAS: EraDefinition[] = [
     leaderPreMissionBeats: [
       {
         side: 'left',
-        speaker: 'RAFAEL CORREA DELGADO',
+        speaker: 'RODRIGO SANTAMARÍA',
         role: 'Hospital de la Policía · Quito',
-        portraitId: 'politico',
+        portraitId: 'mandatario',
         quote:
           'Mantén el perímetro luminoso del patio hasta llegar al 100% y luego vuelve conmigo para decidir cómo se investigará esta jornada.',
         sfxLabel: '¡EN CADENA!',
@@ -1630,7 +1773,7 @@ export const ERAS: EraDefinition[] = [
       },
     ],
     leaderResolutionPrompt:
-      'El perímetro fue sostenido y la crisis terminó con víctimas como Froilán Jiménez. ¿Impulsas una investigación independiente y transparente o impones una sola versión oficial?',
+      'El perímetro fue sostenido y la crisis terminó con víctimas como un agente caído. ¿Impulsas una investigación independiente y transparente o impones una sola versión oficial?',
     choices: [
       {
         id: 'honest',
@@ -1642,7 +1785,7 @@ export const ERAS: EraDefinition[] = [
         deltaIntegridad: 18,
         deltaPlatica: 90,
         deltaPopularidad: 28,
-        responseSpeaker: 'JUAN CARLOS CALDERÓN',
+        responseSpeaker: 'VALERIA CEVALLOS',
         responsePortraitId: 'periodista',
         responseQuote:
           'La democracia se defiende con justicia imparcial y periodismo independiente, nunca con propaganda unilateral.',
@@ -1660,8 +1803,8 @@ export const ERAS: EraDefinition[] = [
         deltaIntegridad: -18,
         deltaPlatica: 190,
         deltaPopularidad: -16,
-        responseSpeaker: 'RAFAEL CORREA DELGADO',
-        responsePortraitId: 'politico',
+        responseSpeaker: 'RODRIGO SANTAMARÍA',
+        responsePortraitId: 'mandatario',
         responseQuote:
           'La versión oficial dominará las pantallas, pero las preguntas sin responder profundizarán la división del país.',
         comicStamp: 'CADENA ÚNICA',
@@ -1669,7 +1812,7 @@ export const ERAS: EraDefinition[] = [
         sfxType: 'billete',
       },
     ],
-    informantName: 'Juan Carlos Calderón',
+    informantName: 'Valeria Cevallos',
     informantRole: 'Periodista Investigador · Quito',
     informantPortrait: 'periodista',
     informantLook: {
@@ -1686,11 +1829,11 @@ export const ERAS: EraDefinition[] = [
       [
         {
           side: 'left',
-          speaker: 'JUAN CARLOS CALDERÓN',
+          speaker: 'VALERIA CEVALLOS',
           role: 'Av. Mariana de Jesús · 30-S',
           portraitId: 'periodista',
           quote:
-            'En misiones de Defensa de Zona debes permanecer dentro del círculo luminoso para llenar la barra hasta el 100%, repeliendo a los atacantes con [E] y [2].',
+            'En misiones de Defensa de Zona debes permanecer dentro del círculo luminoso para llenar la barra hasta el 100%, repeliendo a los atacantes con ACCIÓN y [2].',
           sfxLabel: '¡RESISTE!',
           sfxType: 'sirena',
           accentHex: '#D62828',
@@ -1741,7 +1884,7 @@ export const ERAS: EraDefinition[] = [
   // 9. 2018 — LOS 3 PERIODISTAS ASESINADOS (MATAJE, FRONTERA NORTE)
   // =========================================================================
   {
-    index: 9,
+    index: 10,
     id: 'era_2018_nos_faltan_3',
     sortYear: 2018.04,
     groupId: 'memoria_lucha_2010_2022',
@@ -1749,10 +1892,11 @@ export const ERAS: EraDefinition[] = [
     locationLabel: 'Puente de Mataje, Frontera Norte (Esmeraldas)',
     venue: 'mataje_frontera',
     missionMode: 'encender_protesta',
-    missionModeLabel: 'Vigilia #NosFaltan3 (Mantener E)',
+    missionModeLabel: 'Vigilia #VozLibre (Mantener E)',
     currencyUnit: 'USD',
-    title: 'Nos Faltan 3: Frontera Norte',
-    subtitle: 'Javier Ortega, Paúl Rivas y Efraín Segarra · 2018',
+    isMemorial: true,
+    title: 'Voces de la Frontera',
+    subtitle: 'Colectivo Voz Libre (Memoria Cívica) · 2018',
     skyHex: 0x56766d,
     fogHex: 0x86a198,
     sunHex: 0xddece6,
@@ -1760,36 +1904,36 @@ export const ERAS: EraDefinition[] = [
     hemiSkyHex: 0x9ab8ae,
     hemiGroundHex: 0x45523b,
     historicalFact:
-      'En marzo de 2018 el equipo periodístico de El Comercio —Javier Ortega, Paúl Rivas y Efraín Segarra— fue secuestrado y asesinado en Mataje. Sus familias exigen verdad completa bajo el clamor #NosFaltan3.',
+      'En marzo de 2018 el equipo periodístico de El Diario Andino —Colectivo Voz Libre (Memoria Cívica)— fue secuestrado y asesinado en Mataje. Sus familias exigen verdad completa bajo el clamor #VozLibre.',
     detailedSummary: ERA_DETAILED_SUMMARIES.era_2018_nos_faltan_3,
     missionSummary:
-      'Mantén pulsado [E] (1.2s) en los 3 Memoriales de Prensa en el puente de Mataje para honrar a Javier, Paúl y Efraín.',
+      'Mantén presionado USAR en los 3 Memoriales de Prensa para honrar a los tres periodistas de la frontera.',
     introBeats: [
       {
         side: 'left',
-        speaker: 'YADIRA AGUAGALLO',
-        role: 'Periodista y Vocera de #NosFaltan3 · 2018',
+        speaker: 'VALERIA CEVALLOS',
+        role: 'Periodista y Vocera de #VozLibre · 2018',
         portraitId: 'periodista',
         quote:
-          'Javier Ortega, Paúl Rivas y Efraín Segarra fueron a informar la verdad en Mataje. Seguimos exigiendo que se desclasifiquen las actas del Cosepe.',
+          'Colectivo Voz Libre (Memoria Cívica) fueron a informar la verdad en Mataje. Seguimos exigiendo que se desclasifiquen las actas del Cosepe.',
         sfxLabel: '#NOSFALTAN3',
         sfxType: 'justicia',
         accentHex: '#1D4ED8',
       },
       {
         side: 'right',
-        speaker: 'RICARDO RIVAS',
-        role: 'Hermano de Paúl Rivas · Familias #NosFaltan3',
-        portraitId: 'hero',
+        speaker: 'GABRIEL ORTIZ',
+        role: 'Hermano de un fotógrafo · Familias #VozLibre',
+        portraitId: 'defensor',
         quote:
-          'El periodismo no se calla ni se abandona. Mantén [E] en los 3 puntos de vigilia sobre Mataje para que el país entero escuche nuestro reclamo.',
+          'El periodismo no se calla ni se abandona. Mantén ACCIÓN en los 3 puntos de vigilia sobre Mataje para que el país entero escuche nuestro reclamo.',
         sfxLabel: '¡VERDAD!',
         sfxType: 'aplauso',
         accentHex: '#F4C430',
       },
     ],
-    leaderName: 'Yadira Aguagallo',
-    leaderRole: 'Vocera de las Familias #NosFaltan3',
+    leaderName: 'Valeria Cevallos',
+    leaderRole: 'Vocera de las Familias #VozLibre',
     leaderPortrait: 'periodista',
     leaderLook: {
       skinColor: 0xdfa983,
@@ -1804,11 +1948,11 @@ export const ERAS: EraDefinition[] = [
     leaderPreMissionBeats: [
       {
         side: 'left',
-        speaker: 'YADIRA AGUAGALLO',
+        speaker: 'VALERIA CEVALLOS',
         role: 'Puente de Mataje · 2018',
         portraitId: 'periodista',
         quote:
-          'Sostén [E] junto a cada uno de los 3 memoriales en memoria de Javier, Paúl y Efraín sin permitir que la desinformación interrumpa la vigilia.',
+          'Sostén ACCIÓN junto a cada uno de los 3 memoriales en memoria de Javier, Paúl y Efraín sin permitir que la desinformación interrumpa la vigilia.',
         sfxLabel: '¡MEMORIA!',
         sfxType: 'justicia',
         accentHex: '#1D4ED8',
@@ -1827,7 +1971,7 @@ export const ERAS: EraDefinition[] = [
         deltaIntegridad: 22,
         deltaPlatica: 95,
         deltaPopularidad: 34,
-        responseSpeaker: 'YADIRA AGUAGALLO',
+        responseSpeaker: 'VALERIA CEVALLOS',
         responsePortraitId: 'periodista',
         responseQuote:
           'Por Javier, Paúl y Efraín: la verdad completa es un derecho irrenunciable de sus familias y de todo el Ecuador.',
@@ -1845,7 +1989,7 @@ export const ERAS: EraDefinition[] = [
         deltaIntegridad: -24,
         deltaPlatica: 180,
         deltaPopularidad: -26,
-        responseSpeaker: 'RICARDO RIVAS',
+        responseSpeaker: 'GABRIEL ORTIZ',
         responsePortraitId: 'hero',
         responseQuote:
           'El secreto oficial solo protege la negligencia. Las familias jamás dejaremos de preguntar qué ocurrió en la frontera.',
@@ -1854,9 +1998,9 @@ export const ERAS: EraDefinition[] = [
         sfxType: 'chuta',
       },
     ],
-    informantName: 'Ricardo Rivas',
-    informantRole: 'Hermano de Paúl Rivas · #NosFaltan3',
-    informantPortrait: 'hero',
+    informantName: 'Gabriel Ortiz',
+    informantRole: 'Hermano de un fotógrafo · #VozLibre',
+    informantPortrait: 'defensor',
     informantLook: {
       skinColor: 0xdca580,
       coatColor: 0x0f766e,
@@ -1870,11 +2014,11 @@ export const ERAS: EraDefinition[] = [
       [
         {
           side: 'left',
-          speaker: 'RICARDO RIVAS',
+          speaker: 'GABRIEL ORTIZ',
           role: 'Frontera Norte · Esmeraldas',
-          portraitId: 'hero',
+          portraitId: 'defensor',
           quote:
-            'El puente central cruza el río Mataje hacia el tercer memorial. Recuerda mantener pulsada [E] hasta completar el anillo luminoso.',
+            'El puente central cruza el río Mataje hacia el tercer memorial. Recuerda mantener pulsada ACCIÓN hasta completar el anillo luminoso.',
           sfxLabel: '¡MEMORIA!',
           sfxType: 'justicia',
           accentHex: '#0F766E',
@@ -1882,9 +2026,9 @@ export const ERAS: EraDefinition[] = [
       ],
     ],
     objectives: [
-      { id: 'p3_1', label: 'Memorial Javier Ortega', shortTag: 'JAVIER', x: -13.0, z: 4.5, color: 0xf4c430, shape: 'camera' },
-      { id: 'p3_2', label: 'Memorial Paúl Rivas', shortTag: 'PAÚL', x: 13.0, z: 4.5, color: 0x38bdf8, shape: 'camera' },
-      { id: 'p3_3', label: 'Memorial Efraín Segarra', shortTag: 'EFRAÍN', x: 0, z: 16.5, color: 0xffffff, shape: 'candle' },
+      { id: 'p3_1', label: 'Memorial un reportero', shortTag: 'JAVIER', x: -13.0, z: 4.5, color: 0xf4c430, shape: 'camera' },
+      { id: 'p3_2', label: 'Memorial un fotógrafo', shortTag: 'PAÚL', x: 13.0, z: 4.5, color: 0x38bdf8, shape: 'camera' },
+      { id: 'p3_3', label: 'Memorial un conductor', shortTag: 'EFRAÍN', x: 0, z: 16.5, color: 0xffffff, shape: 'candle' },
     ],
     enemies: [
       {
@@ -1928,7 +2072,7 @@ export const ERAS: EraDefinition[] = [
   // 10. 2019 / 2022 — PARO NACIONAL DEL PUEBLO (EL ARBOLITO) — DEFENSA DE ZONA!
   // =========================================================================
   {
-    index: 10,
+    index: 11,
     id: 'era_2019_paro_arbolito',
     sortYear: 2019.1,
     groupId: 'memoria_lucha_2010_2022',
@@ -1939,7 +2083,7 @@ export const ERAS: EraDefinition[] = [
     missionModeLabel: 'Defensa de Plaza (0% → 100%)',
     currencyUnit: 'USD',
     title: 'El Arbolito: Paro Nacional',
-    subtitle: 'Jaime Vargas y Leonidas Iza · Oct 2019 y Jun 2022',
+    subtitle: 'Segundo Quillupangui e Inti Morales (Ficción) · Oct 2019 y Jun 2022',
     skyHex: 0x7a6863,
     fogHex: 0xa18f8a,
     sunHex: 0xffcfa3,
@@ -1961,9 +2105,9 @@ export const ERAS: EraDefinition[] = [
     introBeats: [
       {
         side: 'left',
-        speaker: 'JAIME VARGAS',
-        role: 'Presidente de la CONAIE · Octubre 2019',
-        portraitId: 'general',
+        speaker: 'SEGUNDO QUILLUPANGUI',
+        role: 'Presidente de la Confederación Comunitaria · Octubre 2019',
+        portraitId: 'indigena',
         quote:
           'El Decreto 883 encarece el transporte y la comida para las familias del campo y la ciudad. Nos concentramos en El Arbolito con organización y olla comunitaria.',
         sfxLabel: '¡EL PUEBLO!',
@@ -1972,9 +2116,9 @@ export const ERAS: EraDefinition[] = [
       },
       {
         side: 'right',
-        speaker: 'LEONIDAS IZA',
-        role: 'Dirigente Indígena · Cotopaxi y CONAIE',
-        portraitId: 'hero',
+        speaker: 'INTI MORALES',
+        role: 'Dirigente Indígena · Cotopaxi y Confederación Comunitaria',
+        portraitId: 'indigena',
         quote:
           'Defendamos la plaza de El Arbolito sin caer en provocaciones. Sostén la zona central al 100% y usa [1] para convocar solidaridad popular.',
         sfxLabel: '¡FIRMES!',
@@ -1982,9 +2126,9 @@ export const ERAS: EraDefinition[] = [
         accentHex: '#F4C430',
       },
     ],
-    leaderName: 'Jaime Vargas',
-    leaderRole: 'Presidente de la CONAIE en Octubre 2019',
-    leaderPortrait: 'general',
+    leaderName: 'Segundo Quillupangui',
+    leaderRole: 'Presidente de la Confederación Comunitaria en Octubre 2019',
+    leaderPortrait: 'indigena',
     leaderLook: {
       skinColor: 0xc98b63,
       coatColor: 0x1e3a8a,
@@ -1998,9 +2142,9 @@ export const ERAS: EraDefinition[] = [
     leaderPreMissionBeats: [
       {
         side: 'left',
-        speaker: 'JAIME VARGAS',
+        speaker: 'SEGUNDO QUILLUPANGUI',
         role: 'Parque El Arbolito · Quito',
-        portraitId: 'general',
+        portraitId: 'indigena',
         quote:
           'Permanece en el círculo central de El Arbolito hasta completar el 100% de resistencia comunitaria y luego regresa para la mesa de diálogo.',
         sfxLabel: '¡SIN MIEDO!',
@@ -2017,14 +2161,14 @@ export const ERAS: EraDefinition[] = [
         subtitle: '+22 Integridad · +36 Pueblo · +105 USD',
         consequenceTitle: 'Victoria Social de Octubre',
         consequenceEffect:
-          'Sólido respaldo popular (+1 aliado inicial en Pusuquí y apoyo más económico); las autoridades endurecen su control.',
+          'Sólido respaldo popular (+1 aliado inicial en la Academia y apoyo más económico); las autoridades endurecen su control.',
         deltaIntegridad: 22,
         deltaPlatica: 105,
         deltaPopularidad: 36,
-        responseSpeaker: 'LEONIDAS IZA',
+        responseSpeaker: 'INTI MORALES',
         responsePortraitId: 'hero',
         responseQuote:
-          'Cuando el campo y la ciudad caminan juntos con dignidad, se abren caminos de justicia social. Honor a Inocencio Tucumbi y a cada caído.',
+          'Cuando el campo y la ciudad caminan juntos con dignidad, se abren caminos de justicia social. Honor a un comunero caído y a cada caído.',
         comicStamp: 'DEROGADO 883',
         sfxLabel: '¡VICTORIA!',
         sfxType: 'aplauso',
@@ -2035,12 +2179,12 @@ export const ERAS: EraDefinition[] = [
         subtitle: '-20 Integridad · +195 USD · -22 Pueblo',
         consequenceTitle: 'Promesas Incumplidas',
         consequenceEffect:
-          'Recibes fondos de gestión, pero pierdes aliados voluntarios y un operador extra de impunidad te enfrentará en Pusuquí.',
+          'Recibes fondos de gestión, pero pierdes aliados voluntarios y un operador extra de impunidad te enfrentará en la Academia.',
         deltaIntegridad: -20,
         deltaPlatica: 195,
         deltaPopularidad: -22,
-        responseSpeaker: 'JAIME VARGAS',
-        responsePortraitId: 'general',
+        responseSpeaker: 'SEGUNDO QUILLUPANGUI',
+        responsePortraitId: 'alfaro',
         responseQuote:
           'Patear los problemas con comisiones sin resultados solo acumula más dolor y nuevas movilizaciones.',
         comicStamp: 'MESA DILATORIA',
@@ -2048,9 +2192,9 @@ export const ERAS: EraDefinition[] = [
         sfxType: 'billete',
       },
     ],
-    informantName: 'Leonidas Iza',
+    informantName: 'Inti Morales',
     informantRole: 'Dirigente del Movimiento Indígena · 2019 y 2022',
-    informantPortrait: 'hero',
+    informantPortrait: 'indigena',
     informantLook: {
       skinColor: 0xd1946a,
       coatColor: 0x991b1b,
@@ -2066,9 +2210,9 @@ export const ERAS: EraDefinition[] = [
       [
         {
           side: 'left',
-          speaker: 'LEONIDAS IZA',
+          speaker: 'INTI MORALES',
           role: 'Parque El Arbolito · Quito',
-          portraitId: 'hero',
+          portraitId: 'indigena',
           quote:
             'Mantén tu posición dentro del círculo de El Arbolito. Usa [1] Convocar Marcha para que tus compañeros frenen a los antimotines.',
           sfxLabel: '¡UNIDAD!',
@@ -2118,21 +2262,22 @@ export const ERAS: EraDefinition[] = [
   },
 
   // =========================================================================
-  // 11. 2022 — CASO MARÍA BELÉN BERNAL (PUSUQUÍ)
+  // 11. 2022 — CASO UNA JOVEN ABOGADA (PUSUQUÍ)
   // =========================================================================
   {
-    index: 11,
+    index: 12,
     id: 'era_2022_pusuqui',
     sortYear: 2022.09,
     groupId: 'memoria_lucha_2010_2022',
     yearLabel: 'Sep 2022',
-    locationLabel: 'Escuela Superior de Policía (Pusuquí, Quito)',
+    locationLabel: 'Escuela Superior de Policía (la Academia, Quito)',
     venue: 'escuela_policia',
     missionMode: 'encender_protesta',
     missionModeLabel: 'Vigilia Violeta (Mantener E)',
     currencyUnit: 'USD',
-    title: 'Caso María Belén Bernal en Pusuquí',
-    subtitle: 'Elizabeth Otavalo y Jesús López · Sep 2022',
+    isMemorial: true,
+    title: 'Vigilia por la Verdad y la Justicia',
+    subtitle: 'Doña Carmen Guamaní y Dr. Andrés Molina (Memoria) · Sep 2022',
     skyHex: 0x645487,
     fogHex: 0x9486b0,
     sunHex: 0xf3e8ff,
@@ -2140,37 +2285,37 @@ export const ERAS: EraDefinition[] = [
     hemiSkyHex: 0xb9a8d9,
     hemiGroundHex: 0x4b4459,
     historicalFact:
-      'En septiembre de 2022 el femicidio de María Belén Bernal dentro de la Escuela Superior de Policía en Pusuquí conmocionó al país. La lucha de su madre Elizabeth Otavalo rompió el pacto de silencio.',
+      'En septiembre de 2022 el femicidio de una joven abogada dentro de la Escuela Superior de Policía en la Academia conmocionó al país. La lucha de su madre Doña Carmen Guamaní rompió el pacto de silencio.',
     detailedSummary: ERA_DETAILED_SUMMARIES.era_2022_pusuqui,
     missionSummary:
-      'Mantén pulsado [E] (1.2s) en las 3 Estaciones de Vigilia Violeta frente a Pusuquí contra el encubrimiento.',
+      'Mantén pulsado ACCIÓN (1.2s) en las 3 Estaciones de Vigilia Violeta frente a la Academia contra el encubrimiento.',
     introBeats: [
       {
         side: 'left',
-        speaker: 'ELIZABETH OTAVALO',
-        role: 'Madre de María Belén Bernal · Pusuquí 2022',
-        portraitId: 'periodista',
+        speaker: 'DOÑA CARMEN GUAMANÍ',
+        role: 'Madre de una joven abogada · la Academia 2022',
+        portraitId: 'madre',
         quote:
-          'Mi hija María Belén entró viva a esta Escuela Superior de Policía y nadie respondió a sus pedidos de auxilio. Exigimos verdad y justicia total.',
+          'Mi hija entró a esta academia y nadie respondió a sus pedidos de auxilio. Exigimos verdad y justicia total.',
         sfxLabel: '¡NI UNA MENOS!',
         sfxType: 'justicia',
         accentHex: '#7C3AED',
       },
       {
         side: 'right',
-        speaker: 'JESÚS LÓPEZ',
-        role: 'Abogado Defensor de la Familia Bernal Otavalo',
-        portraitId: 'politico',
+        speaker: 'DR. ANDRÉS MOLINA',
+        role: 'Abogado Defensor de la Familia Guamaní',
+        portraitId: 'defensor',
         quote:
-          'No permitiremos que el caso quede impune. Mantén [E] en los 3 puntos de vigilia frente a la garita para exigir transparencia en toda la investigación.',
+          'No permitiremos que el caso quede impune. Mantén ACCIÓN en los 3 puntos de vigilia frente a la garita para exigir transparencia en toda la investigación.',
         sfxLabel: '¡JUSTICIA!',
         sfxType: 'aplauso',
         accentHex: '#F4C430',
       },
     ],
-    leaderName: 'Elizabeth Otavalo',
-    leaderRole: 'Madre de María Belén Bernal · Defensora de Justicia',
-    leaderPortrait: 'periodista',
+    leaderName: 'Doña Carmen Guamaní',
+    leaderRole: 'Madre de una joven abogada · Defensora de Justicia',
+    leaderPortrait: 'madre',
     leaderLook: {
       skinColor: 0xdfa983,
       coatColor: 0x6d28d9,
@@ -2186,18 +2331,18 @@ export const ERAS: EraDefinition[] = [
     leaderPreMissionBeats: [
       {
         side: 'left',
-        speaker: 'ELIZABETH OTAVALO',
-        role: 'Garita de Pusuquí · 2022',
-        portraitId: 'periodista',
+        speaker: 'DOÑA CARMEN GUAMANÍ',
+        role: 'Garita de la Academia · 2022',
+        portraitId: 'madre',
         quote:
-          'Sostén [E] en las 3 estaciones de vigilia violeta y no dejes que los operadores de encubrimiento apaguen nuestro reclamo.',
+          'Sostén ACCIÓN en las 3 estaciones de vigilia violeta y no dejes que los operadores de encubrimiento apaguen nuestro reclamo.',
         sfxLabel: '¡VIGILIA!',
         sfxType: 'justicia',
         accentHex: '#7C3AED',
       },
     ],
     leaderResolutionPrompt:
-      'Las 3 vigilias iluminan Pusuquí. ¿Exiges reforma institucional y sanción a toda la cadena de omisiones o aceptas un informe interno cerrado?',
+      'Las 3 vigilias iluminan la Academia. ¿Exiges reforma institucional y sanción a toda la cadena de omisiones o aceptas un informe interno cerrado?',
     choices: [
       {
         id: 'honest',
@@ -2209,10 +2354,10 @@ export const ERAS: EraDefinition[] = [
         deltaIntegridad: 22,
         deltaPlatica: 105,
         deltaPopularidad: 35,
-        responseSpeaker: 'ELIZABETH OTAVALO',
+        responseSpeaker: 'DOÑA CARMEN GUAMANÍ',
         responsePortraitId: 'periodista',
         responseQuote:
-          'Por María Belén y por todas las mujeres del Ecuador: cuando el pueblo acompaña a las madres, el silencio institucional se derrumba.',
+          'Por mi hija y por todas las mujeres: cuando la comunidad acompaña a las madres, el silencio institucional se derrumba.',
         comicStamp: 'JUSTICIA REAL',
         sfxLabel: '¡JUSTICIA!',
         sfxType: 'justicia',
@@ -2227,8 +2372,8 @@ export const ERAS: EraDefinition[] = [
         deltaIntegridad: -24,
         deltaPlatica: 190,
         deltaPopularidad: -28,
-        responseSpeaker: 'JESÚS LÓPEZ',
-        responsePortraitId: 'politico',
+        responseSpeaker: 'DR. ANDRÉS MOLINA',
+        responsePortraitId: 'mandatario',
         responseQuote:
           'Un informe cerrado a espaldas de las víctimas solo perpetúa la impunidad. El país no aceptará el olvido.',
         comicStamp: 'ENCUBRIMIENTO',
@@ -2236,9 +2381,9 @@ export const ERAS: EraDefinition[] = [
         sfxType: 'chuta',
       },
     ],
-    informantName: 'Jesús López',
-    informantRole: 'Abogado Defensor · Caso María Belén Bernal',
-    informantPortrait: 'politico',
+    informantName: 'Dr. Andrés Molina',
+    informantRole: 'Abogado Defensor · Caso una joven abogada',
+    informantPortrait: 'defensor',
     informantLook: {
       skinColor: 0xdca47d,
       coatColor: 0x312e81,
@@ -2252,11 +2397,11 @@ export const ERAS: EraDefinition[] = [
       [
         {
           side: 'left',
-          speaker: 'JESÚS LÓPEZ',
-          role: 'Vigilia Pusuquí · 2022',
-          portraitId: 'politico',
+          speaker: 'DR. ANDRÉS MOLINA',
+          role: 'Vigilia la Academia · 2022',
+          portraitId: 'defensor',
           quote:
-            'Mantén [E] junto a cada vela violeta hasta llenar el medidor. Si los agentes te rodean, usa [2] Cacerolazo Masivo.',
+            'Mantén ACCIÓN junto a cada vela violeta hasta llenar el medidor. Si los agentes te rodean, usa [2] Cacerolazo Masivo.',
           sfxLabel: '¡LUZ!',
           sfxType: 'justicia',
           accentHex: '#7C3AED',
@@ -2306,21 +2451,21 @@ export const ERAS: EraDefinition[] = [
   },
 
   // =========================================================================
-  // 12. ENERO 2024 — CONFLICTO ARMADO INTERNO: ASALTO A TC TELEVISIÓN — DEFENSA DE ZONA!
+  // 12. ENERO 2024 — CONFLICTO ARMADO INTERNO: ASALTO A CANAL 10 EN VIVO — DEFENSA DE ZONA!
   // =========================================================================
   {
-    index: 12,
+    index: 13,
     id: 'era_2024_tc_tv',
     sortYear: 2024.01,
     groupId: 'ecuador_actual_2024_2025',
     yearLabel: 'Ene 2024',
-    locationLabel: 'Estudios de TC Televisión (Guayaquil)',
+    locationLabel: 'Estudios de Canal 10 en Vivo (Guayaquil)',
     venue: 'tc_television',
-    missionMode: 'defender_zona',
-    missionModeLabel: 'Proteger Señal (0% → 100%)',
+    missionMode: 'escape_ciudad',
+    missionModeLabel: 'Escape · Evacuación',
     currencyUnit: 'USD',
-    title: 'Conflicto Interno: Asalto a TC Televisión',
-    subtitle: 'José Luis Calderón y Jorge Rendón · 9 Ene 2024',
+    title: 'Señal en Vivo: Canal 10',
+    subtitle: 'Marcos Almeida y Sofía Delgado (Ficción) · 9 Ene 2024',
     skyHex: 0x22304d,
     fogHex: 0x36476b,
     sunHex: 0xdbeafe,
@@ -2328,22 +2473,21 @@ export const ERAS: EraDefinition[] = [
     hemiSkyHex: 0x7c98c9,
     hemiGroundHex: 0x2a3142,
     historicalFact:
-      'El 9 de enero de 2024 hombres armados irrumpieron en vivo en el set de TC Televisión en Guayaquil, estremeciendo al país y detonando el Decreto 111 de Conflicto Armado Interno.',
+      'El 9 de enero de 2024 hombres armados irrumpieron en vivo en el set de Canal 10 en Vivo en Guayaquil, estremeciendo al país y detonando el Decreto 111 de Conflicto Armado Interno.',
     detailedSummary: ERA_DETAILED_SUMMARIES.era_2024_tc_tv,
-    missionSummary:
-      'Mantén el control de la Zona de Señal de Emergencia en el estudio hasta el 100% mientras llega el auxilio para el equipo de prensa.',
+    missionSummary: 'Evade a los bloqueadores con las placas turbo y llega a la zona segura de evacuación.',
     defenseZone: {
       x: 0,
       z: 10.2,
       radius: 5.2,
       durationSec: 17,
-      label: 'Señal de Auxilio · Estudio TC Televisión',
+      label: 'Señal de Auxilio · Estudio Canal 10 en Vivo',
     },
     introBeats: [
       {
         side: 'left',
-        speaker: 'JOSÉ LUIS CALDERÓN',
-        role: 'Presentador de TC Televisión · 9 Enero 2024',
+        speaker: 'MARCOS ALMEIDA',
+        role: 'Presentador de Canal 10 en Vivo · 9 Enero 2024',
         portraitId: 'periodista',
         quote:
           'El país entero vio en directo cómo el crimen intentó silenciar un estudio de noticias. Mantuvimos la calma mientras pedíamos auxilio al aire.',
@@ -2353,9 +2497,9 @@ export const ERAS: EraDefinition[] = [
       },
       {
         side: 'right',
-        speaker: 'JORGE RENDÓN',
-        role: 'Periodista de TC Televisión · Guayaquil',
-        portraitId: 'hero',
+        speaker: 'SOFÍA DELGADO',
+        role: 'Periodista de Canal 10 en Vivo · Guayaquil',
+        portraitId: 'defensor',
         quote:
           'Sostén el perímetro de la señal de emergencia al 100% dentro del estudio hasta asegurar al equipo y alertar a todo el Ecuador.',
         sfxLabel: '¡AUXILIO!',
@@ -2363,8 +2507,8 @@ export const ERAS: EraDefinition[] = [
         accentHex: '#F4C430',
       },
     ],
-    leaderName: 'José Luis Calderón',
-    leaderRole: 'Presentador de Noticias · TC Televisión',
+    leaderName: 'Marcos Almeida',
+    leaderRole: 'Presentador de Noticias · Canal 10 en Vivo',
     leaderPortrait: 'periodista',
     leaderLook: {
       skinColor: 0xdca580,
@@ -2379,8 +2523,8 @@ export const ERAS: EraDefinition[] = [
     leaderPreMissionBeats: [
       {
         side: 'left',
-        speaker: 'JOSÉ LUIS CALDERÓN',
-        role: 'Estudio Principal · TC Televisión',
+        speaker: 'MARCOS ALMEIDA',
+        role: 'Estudio Principal · Canal 10 en Vivo',
         portraitId: 'periodista',
         quote:
           'Párate dentro de la zona de transmisión central hasta completar el 100% de la alerta y protege al equipo de estudio.',
@@ -2398,11 +2542,11 @@ export const ERAS: EraDefinition[] = [
         subtitle: '+22 Integridad · +34 Pueblo · +115 USD',
         consequenceTitle: 'Paz con Oportunidades',
         consequenceEffect:
-          'Respaldo social en QuitoFest (+1 aliado inicial y marchas más económicas); los actores de poder intensifican vigilancia.',
+          'Respaldo social en Festival Andino (+1 aliado inicial y marchas más económicas); los actores de poder intensifican vigilancia.',
         deltaIntegridad: 22,
         deltaPlatica: 115,
         deltaPopularidad: 34,
-        responseSpeaker: 'JORGE RENDÓN',
+        responseSpeaker: 'SOFÍA DELGADO',
         responsePortraitId: 'hero',
         responseQuote:
           'La paz real se construye protegiendo a la gente con justicia transparente y rescatando a la juventud con educación y trabajo.',
@@ -2416,11 +2560,11 @@ export const ERAS: EraDefinition[] = [
         subtitle: '-20 Integridad · +205 USD · -22 Pueblo',
         consequenceTitle: 'Seguridad de Escaparate',
         consequenceEffect:
-          'Recaudación rápida, pero pierdes aliados iniciales y un censor adicional te enfrentará en QuitoFest.',
+          'Recaudación rápida, pero pierdes aliados iniciales y un censor adicional te enfrentará en Festival Andino.',
         deltaIntegridad: -20,
         deltaPlatica: 205,
         deltaPopularidad: -22,
-        responseSpeaker: 'JOSÉ LUIS CALDERÓN',
+        responseSpeaker: 'MARCOS ALMEIDA',
         responsePortraitId: 'periodista',
         responseQuote:
           'Sin atacar la corrupción estructural ni las causas sociales, los discursos mediáticos no devuelven la tranquilidad a las familias.',
@@ -2429,9 +2573,9 @@ export const ERAS: EraDefinition[] = [
         sfxType: 'billete',
       },
     ],
-    informantName: 'Jorge Rendón',
-    informantRole: 'Periodista de TC Televisión · Guayaquil',
-    informantPortrait: 'hero',
+    informantName: 'Sofía Delgado',
+    informantRole: 'Periodista de Canal 10 en Vivo · Guayaquil',
+    informantPortrait: 'defensor',
     informantLook: {
       skinColor: 0xcf936a,
       coatColor: 0x0f172a,
@@ -2445,11 +2589,11 @@ export const ERAS: EraDefinition[] = [
       [
         {
           side: 'left',
-          speaker: 'JORGE RENDÓN',
-          role: 'Set de TC Televisión',
-          portraitId: 'hero',
+          speaker: 'SOFÍA DELGADO',
+          role: 'Set de Canal 10 en Vivo',
+          portraitId: 'defensor',
           quote:
-            'Permanece dentro del anillo azul de señal de auxilio y repele a los intrusos con [E] Denuncia y [2] Cacerolazo Masivo.',
+            'Permanece dentro del anillo azul de señal de auxilio y repele a los intrusos con ACCIÓN Denuncia y [2] Cacerolazo Masivo.',
           sfxLabel: '¡ACCIÓN!',
           sfxType: 'sirena',
           accentHex: '#38BDF8',
@@ -2496,21 +2640,21 @@ export const ERAS: EraDefinition[] = [
   },
 
   // =========================================================================
-  // 13. NOVIEMBRE 2024 — QUITOFEST: CENSURA A LOLABÚM Y APAGONES
+  // 13. NOVIEMBRE 2024 — FESTIVAL ANDINO: CENSURA A LOS PARARRAYOS Y APAGONES
   // =========================================================================
   {
-    index: 13,
+    index: 14,
     id: 'era_2024_quitofest_lolabum',
     sortYear: 2024.11,
     groupId: 'ecuador_actual_2024_2025',
     yearLabel: 'Nov 2024',
-    locationLabel: 'Parque Bicentenario — Escenario QuitoFest',
+    locationLabel: 'Parque Bicentenario — Escenario Festival Andino',
     venue: 'quitofest_bicentenario',
-    missionMode: 'sabotaje_corrupcion',
-    missionModeLabel: 'Romper la Censura',
+    missionMode: 'transmision_ritmo',
+    missionModeLabel: 'Precisión · Reconectar Sonido',
     currencyUnit: 'USD',
-    title: 'QuitoFest: Censura a Lolabúm y Apagones',
-    subtitle: 'Pedro Bonfim y Martín Erazo · Nov 2024',
+    title: 'Festival Andino: Noche de Apagones',
+    subtitle: 'Santi Morales y Nico Herrera (Ficción) · Nov 2024',
     skyHex: 0x1a233d,
     fogHex: 0x2a3554,
     sunHex: 0xfde047,
@@ -2519,16 +2663,16 @@ export const ERAS: EraDefinition[] = [
     hemiGroundHex: 0x252a38,
     isBlackoutEra: true,
     historicalFact:
-      'Durante los apagones de hasta 14 horas diarias en noviembre de 2024, en el QuitoFest del Parque Bicentenario se cortó el sonido a la banda Lolabúm tras sus críticas políticas en tarima.',
+      'Durante los apagones de hasta 14 horas diarias en noviembre de 2024, en el Festival Andino del Parque Bicentenario se cortó el sonido a la banda Los Pararrayos tras sus críticas políticas en tarima.',
     detailedSummary: ERA_DETAILED_SUMMARIES.era_2024_quitofest_lolabum,
     missionSummary:
-      'Desmantela los 3 Interruptores de Censura golpeándolos dos veces con [E] en medio del apagón para devolver el sonido a Lolabúm.',
+      'Desmantela los 3 Interruptores de Censura golpeándolos dos veces con ACCIÓN en medio del apagón para devolver el sonido a Los Pararrayos.',
     introBeats: [
       {
         side: 'left',
-        speaker: 'PEDRO BONFIM',
-        role: 'Vocalista de Lolabúm · QuitoFest Nov 2024',
-        portraitId: 'hero',
+        speaker: 'SANTI MORALES',
+        role: 'Vocalista de Los Pararrayos · Festival Andino Nov 2024',
+        portraitId: 'musico',
         quote:
           'El país soporta 14 horas sin luz cada día, pero cuando la música cuestiona al poder en el escenario nos cortan el sonido al instante.',
         sfxLabel: '¡SIN AUDIO!',
@@ -2537,19 +2681,19 @@ export const ERAS: EraDefinition[] = [
       },
       {
         side: 'right',
-        speaker: 'MARTÍN ERAZO',
+        speaker: 'NICO HERRERA',
         role: 'Músico y Gestor Cultural · Quito',
-        portraitId: 'periodista',
+        portraitId: 'musico',
         quote:
-          'La cultura libre no se apaga por decreto. Rompe los 3 candados de censura con [E] Denuncia para encender de nuevo el escenario.',
+          'La cultura libre no se apaga por decreto. Rompe los 3 candados de censura con ACCIÓN Denuncia para encender de nuevo el escenario.',
         sfxLabel: '¡VOLUMEN!',
         sfxType: 'aplauso',
         accentHex: '#D62828',
       },
     ],
-    leaderName: 'Pedro Bonfim',
-    leaderRole: 'Vocalista de la Banda Ecuatoriana Lolabúm',
-    leaderPortrait: 'hero',
+    leaderName: 'Santi Morales',
+    leaderRole: 'Vocalista de la Banda Ecuatoriana Los Pararrayos',
+    leaderPortrait: 'musico',
     leaderLook: {
       skinColor: 0xdea982,
       coatColor: 0x18181b,
@@ -2565,11 +2709,11 @@ export const ERAS: EraDefinition[] = [
     leaderPreMissionBeats: [
       {
         side: 'left',
-        speaker: 'PEDRO BONFIM',
-        role: 'Tarima QuitoFest · Parque Bicentenario',
-        portraitId: 'hero',
+        speaker: 'SANTI MORALES',
+        role: 'Tarima Festival Andino · Parque Bicentenario',
+        portraitId: 'musico',
         quote:
-          'Baja a la pista y golpea dos veces con [E] los 3 switches de censura para devolver el micrófono al escenario.',
+          'Baja a la pista y golpea dos veces con ACCIÓN los 3 switches de censura para devolver el micrófono al escenario.',
         sfxLabel: '¡CORTEN MICRO!',
         sfxType: 'corte_micro',
         accentHex: '#F4C430',
@@ -2584,11 +2728,11 @@ export const ERAS: EraDefinition[] = [
         subtitle: '+22 Integridad · +36 Pueblo · +125 USD',
         consequenceTitle: 'Cultura Libre y Luz Transparente',
         consequenceEffect:
-          'El pueblo acompaña el capítulo final (+1 aliado inicial en Las Malvinas y apoyo más económico); sube la tensión institucional.',
+          'El pueblo acompaña el capítulo final (+1 aliado inicial en Puerto Sur y apoyo más económico); sube la tensión institucional.',
         deltaIntegridad: 22,
         deltaPlatica: 125,
         deltaPopularidad: 36,
-        responseSpeaker: 'PEDRO BONFIM',
+        responseSpeaker: 'SANTI MORALES',
         responsePortraitId: 'hero',
         responseQuote:
           'Ni los apagones ni la censura pueden callar la voz crítica de la juventud ecuatoriana. La música sigue viva.',
@@ -2602,11 +2746,11 @@ export const ERAS: EraDefinition[] = [
         subtitle: '-22 Integridad · +220 USD · -24 Pueblo',
         consequenceTitle: 'Censura y Sobreprecio Energético',
         consequenceEffect:
-          'Ganancia rápida, pero pierdes aliados iniciales para Las Malvinas y un agente extra de encubrimiento patrullará la cancha.',
+          'Ganancia rápida, pero pierdes aliados iniciales para Puerto Sur y un agente extra de encubrimiento patrullará la cancha.',
         deltaIntegridad: -22,
         deltaPlatica: 220,
         deltaPopularidad: -24,
-        responseSpeaker: 'MARTÍN ERAZO',
+        responseSpeaker: 'NICO HERRERA',
         responsePortraitId: 'periodista',
         responseQuote:
           'Censurar artistas mientras las familias siguen a oscuras solo confirma el alejamiento del poder frente a la realidad.',
@@ -2615,9 +2759,9 @@ export const ERAS: EraDefinition[] = [
         sfxType: 'apagon',
       },
     ],
-    informantName: 'Martín Erazo',
+    informantName: 'Nico Herrera',
     informantRole: 'Gestor Cultural · Escena Independiente Quiteña',
-    informantPortrait: 'periodista',
+    informantPortrait: 'musico',
     informantLook: {
       skinColor: 0xdca580,
       coatColor: 0xd62828,
@@ -2630,11 +2774,11 @@ export const ERAS: EraDefinition[] = [
       [
         {
           side: 'left',
-          speaker: 'MARTÍN ERAZO',
+          speaker: 'NICO HERRERA',
           role: 'Parque Bicentenario · Quito',
-          portraitId: 'periodista',
+          portraitId: 'musico',
           quote:
-            'Durante el apagón sigue los anillos luminosos de los 3 switches de censura y golpéalos dos veces con [E].',
+            'Durante el apagón sigue los anillos luminosos de los 3 switches de censura y golpéalos dos veces con ACCIÓN.',
           sfxLabel: '¡APAGÓN!',
           sfxType: 'apagon',
           accentHex: '#F4C430',
@@ -2685,21 +2829,22 @@ export const ERAS: EraDefinition[] = [
   },
 
   // =========================================================================
-  // 14. DIC 2024–2025 — LOS 4 NIÑOS DE LAS MALVINAS (GUAYAQUIL)
+  // 14. DIC 2024–2025 — LOS 4 NIÑOS DE PUERTO SUR (GUAYAQUIL)
   // =========================================================================
   {
-    index: 14,
+    index: 15,
     id: 'era_2024_malvinas',
     sortYear: 2024.12,
     groupId: 'ecuador_actual_2024_2025',
     yearLabel: 'Dic 2024–2025',
-    locationLabel: 'Cancha del Barrio Las Malvinas (Guayaquil)',
+    locationLabel: 'Cancha del Barrio Puerto Sur (Guayaquil)',
     venue: 'malvinas_guayaquil',
     missionMode: 'escolta_pueblo',
     missionModeLabel: 'Escolta por Justicia',
     currencyUnit: 'USD',
-    title: 'Los 4 Niños de Las Malvinas',
-    subtitle: 'Ismael, Josué, Saúl y Steven · Luis Arroyo y Fernando Bastias',
+    isMemorial: true,
+    title: 'Caminata por la Niñez: Puerto Sur',
+    subtitle: 'Mateo Quiñónez y Esteban Cordero (Memoria Cívica)',
     skyHex: 0x45608a,
     fogHex: 0x748fb8,
     sunHex: 0xffe4b5,
@@ -2707,37 +2852,37 @@ export const ERAS: EraDefinition[] = [
     hemiSkyHex: 0xa2b9db,
     hemiGroundHex: 0x475e46,
     historicalFact:
-      'En diciembre de 2024 la desaparición y muerte de los 4 niños de Las Malvinas —Ismael Arroyo, Josué Arroyo, Saúl Arboleda y Steven Medina— tras ser retenidos por una patrulla militar unió al Ecuador exigiendo verdad y justicia.',
+      'En diciembre de 2024 la desaparición y muerte de los 4 niños de Puerto Sur —cuatro jóvenes de la comunidad— tras ser retenidos por una patrulla militar unió al Ecuador exigiendo verdad y justicia.',
     detailedSummary: ERA_DETAILED_SUMMARIES.era_2024_malvinas,
     missionSummary:
-      'Reúne a los 3 vecinos y familiares en la cancha de Las Malvinas y escóltalos a salvo hasta Luis Arroyo exigiendo justicia sin impunidad.',
+      'Reúne a los 3 vecinos y familiares en la cancha de Puerto Sur y escóltalos a salvo hasta Mateo Quiñónez exigiendo justicia sin impunidad.',
     introBeats: [
       {
         side: 'left',
-        speaker: 'LUIS ARROYO',
-        role: 'Padre de Ismael y Josué Arroyo · Las Malvinas',
-        portraitId: 'periodista',
+        speaker: 'MATEO QUIÑÓNEZ',
+        role: 'Padre de dos jóvenes del barrio · Puerto Sur',
+        portraitId: 'defensor',
         quote:
-          'Ismael, Josué, Saúl y Steven solo salieron a jugar fútbol en su cancha del barrio. Eran niños inocentes y todo el Ecuador se levantó con nosotros exigiendo verdad.',
+          'los cuatro jóvenes solo salieron a jugar fútbol en su cancha del barrio. Eran niños inocentes y todo el Ecuador se levantó con nosotros exigiendo verdad.',
         sfxLabel: '¡JUSTICIA!',
         sfxType: 'justicia',
         accentHex: '#1D4ED8',
       },
       {
         side: 'right',
-        speaker: 'FERNANDO BASTIAS',
+        speaker: 'ESTEBAN CORDERO',
         role: 'Abogado del CDH Guayaquil · Defensa de las Familias',
-        portraitId: 'hero',
+        portraitId: 'madre',
         quote:
-          'Las Malvinas no está sola. Reúne a los 3 familiares y vecinos en la cancha y escóltalos hasta Luis Arroyo frente a quienes intentaron encubrir el crimen.',
+          'Puerto Sur no está sola. Reúne a los 3 familiares y vecinos en la cancha y escóltalos hasta Mateo Quiñónez frente a quienes intentaron encubrir el crimen.',
         sfxLabel: '¡VERDAD!',
         sfxType: 'aplauso',
         accentHex: '#F4C430',
       },
     ],
-    leaderName: 'Luis Arroyo',
-    leaderRole: 'Padre de Ismael y Josué · Familias de Las Malvinas',
-    leaderPortrait: 'periodista',
+    leaderName: 'Mateo Quiñónez',
+    leaderRole: 'Padre de los jóvenes · Familias de Puerto Sur',
+    leaderPortrait: 'defensor',
     leaderLook: {
       skinColor: 0x9e6240,
       coatColor: 0xffffff,
@@ -2751,9 +2896,9 @@ export const ERAS: EraDefinition[] = [
     leaderPreMissionBeats: [
       {
         side: 'left',
-        speaker: 'LUIS ARROYO',
-        role: 'Cancha Barrial · Las Malvinas',
-        portraitId: 'periodista',
+        speaker: 'MATEO QUIÑÓNEZ',
+        role: 'Cancha Barrial · Puerto Sur',
+        portraitId: 'defensor',
         quote:
           'Reúne a los 3 familiares y vecinos en la cancha y camina con ellos de regreso hasta aquí para exigir justicia y no repetición.',
         sfxLabel: '¡UNIDOS!',
@@ -2762,11 +2907,11 @@ export const ERAS: EraDefinition[] = [
       },
     ],
     leaderResolutionPrompt:
-      'La comunidad entera marcha contigo en la cancha de Las Malvinas. Llega la decisión final de nuestra historia: ¿te mantienes firme del lado del pueblo exigiendo verdad, justicia y reparación?',
+      'La comunidad entera marcha contigo en la cancha de Puerto Sur. Llega la decisión final de nuestra historia: ¿te mantienes firme del lado del pueblo exigiendo verdad, justicia y reparación?',
     choices: [
       {
         id: 'honest',
-        label: 'Justicia total por Ismael, Josué, Saúl y Steven y defensa de la niñez',
+        label: 'Justicia total por los cuatro jóvenes y defensa de la niñez',
         subtitle: '+25 Integridad · +45 Pueblo · +150 USD',
         consequenceTitle: 'Memoria y Dignidad del Pueblo',
         consequenceEffect:
@@ -2774,10 +2919,10 @@ export const ERAS: EraDefinition[] = [
         deltaIntegridad: 25,
         deltaPlatica: 150,
         deltaPopularidad: 45,
-        responseSpeaker: 'LUIS ARROYO',
+        responseSpeaker: 'MATEO QUIÑÓNEZ',
         responsePortraitId: 'periodista',
         responseQuote:
-          'Por los 4 niños de Las Malvinas y por cada familia que exige justicia: un Ecuador digno se construye defendiendo la vida sin impunidad.',
+          'Por los 4 niños de Puerto Sur y por cada familia que exige justicia: un Ecuador digno se construye defendiendo la vida sin impunidad.',
         comicStamp: 'JUSTICIA MALVINAS',
         sfxLabel: '¡JUSTICIA!',
         sfxType: 'justicia',
@@ -2792,7 +2937,7 @@ export const ERAS: EraDefinition[] = [
         deltaIntegridad: -30,
         deltaPlatica: 200,
         deltaPopularidad: -35,
-        responseSpeaker: 'FERNANDO BASTIAS',
+        responseSpeaker: 'ESTEBAN CORDERO',
         responsePortraitId: 'hero',
         responseQuote:
           'El silencio ante una violación de derechos humanos pesa más que cualquier moneda. La historia jamás olvida quién miró hacia otro lado.',
@@ -2801,9 +2946,9 @@ export const ERAS: EraDefinition[] = [
         sfxType: 'chuta',
       },
     ],
-    informantName: 'Fernando Bastias',
+    informantName: 'Esteban Cordero',
     informantRole: 'Abogado de Derechos Humanos · CDH Guayaquil',
-    informantPortrait: 'hero',
+    informantPortrait: 'madre',
     informantLook: {
       skinColor: 0xc98b63,
       coatColor: 0x1e3a8a,
@@ -2818,11 +2963,11 @@ export const ERAS: EraDefinition[] = [
       [
         {
           side: 'left',
-          speaker: 'FERNANDO BASTIAS',
-          role: 'Las Malvinas · Guayaquil',
-          portraitId: 'hero',
+          speaker: 'ESTEBAN CORDERO',
+          role: 'Puerto Sur · Guayaquil',
+          portraitId: 'madre',
           quote:
-            'Reúne a los 3 familiares en la cancha y protégelos al volver con Luis Arroyo. Usa [1] y [2] para despejar a los operadores de encubrimiento.',
+            'Reúne a los 3 familiares en la cancha y protégelos al volver con Mateo Quiñónez. Usa [1] y [2] para despejar a los operadores de encubrimiento.',
           sfxLabel: '¡CON EL PUEBLO!',
           sfxType: 'aplauso',
           accentHex: '#F4C430',

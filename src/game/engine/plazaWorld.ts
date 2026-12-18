@@ -18,7 +18,8 @@ export interface PlazaWorldHandles {
   group: THREE.Group;
   beaconLight: THREE.PointLight;
   updateEraVisuals: (era: EraDefinition, maxAnisotropy: number) => void;
-  updateAmbient: (elapsed: number, isBlackoutDark: boolean) => void;
+  updateAmbient: (elapsed: number, isBlackoutDark: boolean, isRaining?: boolean, isCelebrating?: boolean) => void;
+  setStadiumGoalScored: (scored: boolean, maxAnisotropy: number) => void;
 }
 
 export function buildPlazaWorld(
@@ -46,17 +47,19 @@ export function buildPlazaWorld(
       color: 0xffffff,
       map: cobble.map,
       bumpMap: cobble.bumpMap,
-      bumpScale: 0.09,
-      roughness: 0.86,
-      metalness: 0.04,
+      bumpScale: 0.13,
+      roughness: 0.72,
+      metalness: 0.08,
+      envMapIntensity: 0.85,
     }),
     asphalt: new THREE.MeshStandardMaterial({
       color: 0xffffff,
       map: asphalt.map,
       bumpMap: asphalt.bumpMap,
-      bumpScale: 0.05,
-      roughness: 0.88,
-      metalness: 0.06,
+      bumpScale: 0.08,
+      roughness: 0.76,
+      metalness: 0.1,
+      envMapIntensity: 0.75,
     }),
     earthJungle: new THREE.MeshStandardMaterial({
       color: 0xffffff,
@@ -78,11 +81,12 @@ export function buildPlazaWorld(
       roughness: 0.94,
     }),
     water: new THREE.MeshStandardMaterial({
-      color: 0x1d5f7d,
+      color: 0x135a7a,
       bumpMap: waterBump,
-      bumpScale: 0.14,
-      roughness: 0.14,
-      metalness: 0.55,
+      bumpScale: 0.16,
+      roughness: 0.1,
+      metalness: 0.72,
+      envMapIntensity: 1.35,
     }),
     stucco: new THREE.MeshStandardMaterial({
       color: 0xffffff,
@@ -126,9 +130,10 @@ export function buildPlazaWorld(
     blue: new THREE.MeshStandardMaterial({ color: 0x1e40af, roughness: 0.52 }),
     hospitalWhite: new THREE.MeshStandardMaterial({ color: 0xeef2f6, roughness: 0.68 }),
     windowGlass: new THREE.MeshStandardMaterial({
-      color: 0x192a42,
-      roughness: 0.12,
-      metalness: 0.68,
+      color: 0x15253d,
+      roughness: 0.08,
+      metalness: 0.78,
+      envMapIntensity: 1.25,
     }),
     warmWindowGlow: new THREE.MeshStandardMaterial({
       color: 0xfde6b8,
@@ -206,11 +211,65 @@ export function buildPlazaWorld(
   beaconLight.position.set(0, 8, 2);
   group.add(beaconLight);
 
+  // Soft Volumetric-Style Drifting Clouds (single InstancedMesh, ultra-lightweight!)
+  const cloudCount = 18;
+  const cloudGeo = new THREE.DodecahedronGeometry(1, 2);
+  const cloudMat = new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    roughness: 0.95,
+    metalness: 0.0,
+    transparent: true,
+    opacity: 0.72,
+    depthWrite: false,
+  });
+  const cloudsMesh = new THREE.InstancedMesh(cloudGeo, cloudMat, cloudCount);
+  const cloudDummy = new THREE.Object3D();
+  const cloudSeeds = Array.from({ length: cloudCount }, (_, i) => ({
+    x: ((i * 37) % 190) - 95,
+    y: 28 + (i % 5) * 4.5,
+    z: -45 - (i % 4) * 24 + (i > 11 ? 115 : 0),
+    sx: 6.5 + (i % 4) * 3.2,
+    sy: 2.1 + (i % 3) * 0.8,
+    sz: 4.2 + (i % 3) * 1.8,
+    spd: 0.35 + (i % 4) * 0.14,
+  }));
+  group.add(cloudsMesh);
+
+  // Atmospheric Rain Streaks (shown smoothly during dynamic rain events!)
+  const rainCount = 260;
+  const rainPositions = new Float32Array(rainCount * 6);
+  for (let i = 0; i < rainCount; i++) {
+    const rx = (Math.random() - 0.5) * 56;
+    const ry = Math.random() * 20;
+    const rz = (Math.random() - 0.5) * 52 + 4;
+    rainPositions[i * 6] = rx;
+    rainPositions[i * 6 + 1] = ry;
+    rainPositions[i * 6 + 2] = rz;
+    rainPositions[i * 6 + 3] = rx - 0.18;
+    rainPositions[i * 6 + 4] = ry - 0.95;
+    rainPositions[i * 6 + 5] = rz;
+  }
+  const rainGeo = new THREE.BufferGeometry();
+  rainGeo.setAttribute('position', new THREE.BufferAttribute(rainPositions, 3));
+  const rainMat = new THREE.LineBasicMaterial({
+    color: 0xcbe8ff,
+    transparent: true,
+    opacity: 0.42,
+    depthWrite: false,
+  });
+  const rainLines = new THREE.LineSegments(rainGeo, rainMat);
+  rainLines.visible = false;
+  group.add(rainLines);
+
   let activeFlagMesh: THREE.Mesh | null = null;
   let activeWaterMesh: THREE.Mesh | null = null;
   let activeSignTextures: THREE.CanvasTexture[] = [];
   let sirenLights: THREE.Mesh[] = [];
   let flickeringFlames: THREE.Mesh[] = [];
+  let stadiumCrowd: THREE.InstancedMesh | null = null;
+  let stadiumCrowdHeads: THREE.InstancedMesh | null = null;
+  let stadiumCrowdBase: Array<{ x: number; y: number; z: number; phase: number }> = [];
+  let stadiumScoreMesh: THREE.Mesh | null = null;
   let currentVenue: VenueTheme | null = null;
 
   const clearVenue = () => {
@@ -225,6 +284,10 @@ export function buildPlazaWorld(
     activeWaterMesh = null;
     sirenLights = [];
     flickeringFlames = [];
+    stadiumCrowd = null;
+    stadiumCrowdHeads = null;
+    stadiumCrowdBase = [];
+    stadiumScoreMesh = null;
   };
 
   const addSignboard = (
@@ -762,7 +825,7 @@ export function buildPlazaWorld(
       const backdrop = new THREE.Mesh(new THREE.BoxGeometry(30, 8.2, 0.9), mats.orange);
       backdrop.position.set(0, 5.8, -14.2);
       venueGroup.add(stage, backdrop);
-      addSignboard('MALECÓN DE GUAYAQUIL · 1996', 'PRESIDENCIA Y REGRESO DE ABDALÁ BUCARAM', 0, 7.4, -13.6, 14.5, 2.0, 0, aniso);
+      addSignboard('MALECÓN · 1996', 'EL SHOW DE LA TARIMA', 0, 7.4, -13.6, 14.5, 2.0, 0, aniso);
       addFlagPole(13.5, 2.2, -10.5, 5.0);
 
       const barrier = new THREE.Mesh(new THREE.BoxGeometry(7.8, 1.3, 1.8), mats.gold);
@@ -840,7 +903,7 @@ export function buildPlazaWorld(
       const lintel = new THREE.Mesh(new THREE.BoxGeometry(19.5, 2.4, 2.4), mats.iron);
       lintel.position.set(0, 7.6, -10.5);
       venueGroup.add(postL, postR, lintel);
-      addSignboard('FRONTERA NORTE · 2018', '#NOSFALTAN3 · PUENTE DE MATAJE', 0, 7.6, -9.2, 13.2, 1.9, 0, aniso);
+      addSignboard('FRONTERA NORTE · MEMORIA', 'VOCES DE LA FRONTERA', 0, 7.6, -9.2, 13.2, 1.9, 0, aniso);
       addFlagPole(0, 8.8, -10.5, 4.2);
 
       const water = new THREE.Mesh(new THREE.PlaneGeometry(80, 32), mats.water);
@@ -896,7 +959,7 @@ export function buildPlazaWorld(
       garita.position.set(-10.5, 2.2, -8.5);
       venueGroup.add(wall, gate, garita);
 
-      addSignboard('PUSUQUÍ · SEPTIEMBRE 2022', 'JUSTICIA POR MARÍA BELÉN BERNAL', 0, 6.9, -8.9, 14.5, 1.9, 0, aniso);
+      addSignboard('MEMORIA CÍVICA', 'VIGILIA POR LA VERDAD Y LA JUSTICIA', 0, 6.9, -8.9, 14.5, 1.9, 0, aniso);
       addCentralMonolith(mats.purple, 0xc084fc);
       addPoliceCar(14.5, -4.0, -0.35);
       addAndeanBackdrop(0x5b5173, false);
@@ -913,7 +976,7 @@ export function buildPlazaWorld(
       venueGroup.add(studio, screen, onAir);
       sirenLights.push(onAir);
 
-      addSignboard('9 DE ENERO · 2024', 'ESTUDIOS TC TELEVISIÓN · GUAYAQUIL', 0, 8.2, -8.1, 14, 1.9, 0, aniso);
+      addSignboard('SEÑAL EN VIVO', 'ESTUDIOS CANAL 10 · FICCIÓN', 0, 8.2, -8.1, 14, 1.9, 0, aniso);
 
       // Satellite Broadcast Van on Right (center studio floor stays open for Defense Zone!)
       const van = new THREE.Mesh(new THREE.BoxGeometry(5.6, 2.8, 3.4), mats.hospitalWhite);
@@ -935,7 +998,7 @@ export function buildPlazaWorld(
       trussTop.position.set(0, 10.8, -11.4);
       venueGroup.add(stageDeck, rigWall, trussTop);
 
-      addSignboard('PARQUE BICENTENARIO · NOV 2024', 'QUITOFEST · CENSURA A LOLABÚM', 0, 7.8, -13.8, 15, 2.0, 0, aniso);
+      addSignboard('PARQUE BICENTENARIO · NOCHE DE APAGONES', 'FESTIVAL ANDINO · LOS PARARRAYOS', 0, 7.8, -13.8, 15, 2.0, 0, aniso);
       addFlagPole(15, 2.2, -10.5, 5.2);
 
       [-13.1, 13.1].forEach((sx) => {
@@ -1017,7 +1080,7 @@ export function buildPlazaWorld(
         addWindowBay(hx + 1.5, 4.7, -8.68, true);
       });
 
-      addSignboard('GUAYAQUIL · DIC 2024', 'BARRIO LAS MALVINAS · JUSTICIA PARA LOS 4 NIÑOS', 0, 8.8, -8.4, 16, 2.0, 0, aniso);
+      addSignboard('PUERTO SUR · MEMORIA CÍVICA', 'CAMINATA POR LA NIÑEZ Y LA VIDA', 0, 8.8, -8.4, 16, 2.0, 0, aniso);
       addFlagPole(0, 9.4, -10.5, 4.6);
 
       const altar = new THREE.Mesh(new THREE.BoxGeometry(4.0, 1.1, 2.4), mats.hospitalWhite);
@@ -1034,6 +1097,152 @@ export function buildPlazaWorld(
 
       addInstancedTrees([[-21, 0], [21, 0], [-21, 15], [21, 15]], true, 0x267e36);
       addInstancedLamps([[-15, -3], [15, -3], [-15, 17], [15, 17]]);
+    } else if (v === 'estadio_atahualpa_2001') {
+      // ESTADIO OLÍMPICO ATAHUALPA — 7 NOV 2001 (ECUADOR vs URUGUAY)
+      plazaFloor.material = mats.grassField;
+
+      // Crisp pitch markings (penalty box, sidelines, center circle)
+      const lineMat = mats.whiteLine;
+      const addLine = (w: number, d: number, x: number, z: number) => {
+        const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), lineMat);
+        m.rotation.x = -Math.PI / 2;
+        m.position.set(x, 0.03, z);
+        venueGroup.add(m);
+      };
+      addLine(38, 0.25, 0, -9.8); // Goal line
+      addLine(38, 0.25, 0, 20.5); // Bottom touchline
+      addLine(0.25, 30.5, -19, 5.35);
+      addLine(0.25, 30.5, 19, 5.35);
+      addLine(18, 0.24, 0, -1.2); // Penalty box front
+      addLine(0.24, 8.6, -9, -5.5);
+      addLine(0.24, 8.6, 9, -5.5);
+      const centerRing = new THREE.Mesh(new THREE.RingGeometry(4.2, 4.45, 32), lineMat);
+      centerRing.rotation.x = -Math.PI / 2;
+      centerRing.position.set(0, 0.03, 12.5);
+      venueGroup.add(centerRing);
+
+      // 3D Soccer Goal at z = -9.8 (width 8.8m, height 3.2m)
+      const postGeo = new THREE.CylinderGeometry(0.14, 0.14, 3.3, 10);
+      const leftPost = new THREE.Mesh(postGeo, lineMat);
+      leftPost.position.set(-4.4, 1.65, -9.8);
+      const rightPost = new THREE.Mesh(postGeo, lineMat);
+      rightPost.position.set(4.4, 1.65, -9.8);
+      const crossbar = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 9.0, 10), lineMat);
+      crossbar.rotation.z = Math.PI / 2;
+      crossbar.position.set(0, 3.25, -9.8);
+      const netMat = new THREE.MeshBasicMaterial({
+        color: 0xffffff,
+        transparent: true,
+        opacity: 0.34,
+        side: THREE.DoubleSide,
+        wireframe: true,
+      });
+      const backNet = new THREE.Mesh(new THREE.PlaneGeometry(8.8, 3.2, 18, 8), netMat);
+      backNet.position.set(0, 1.6, -12.0);
+      const topNet = new THREE.Mesh(new THREE.PlaneGeometry(8.8, 2.2, 18, 5), netMat);
+      topNet.rotation.x = Math.PI / 2;
+      topNet.position.set(0, 3.2, -10.9);
+      venueGroup.add(leftPost, rightPost, crossbar, backNet, topNet);
+
+      // 3-Sided Tiered Concrete Grandstands
+      for (let tier = 0; tier < 4; tier++) {
+        const h = 1.4 + tier * 1.45;
+        const northStand = new THREE.Mesh(new THREE.BoxGeometry(52, 1.4, 2.4), mats.stone);
+        northStand.position.set(0, h, -16.0 - tier * 2.3);
+        const westStand = new THREE.Mesh(new THREE.BoxGeometry(2.4, 1.4, 42), mats.stone);
+        westStand.position.set(-24.0 - tier * 2.3, h, 4);
+        const eastStand = new THREE.Mesh(new THREE.BoxGeometry(2.4, 1.4, 42), mats.stone);
+        eastStand.position.set(24.0 + tier * 2.3, h, 4);
+        venueGroup.add(northStand, westStand, eastStand);
+      }
+
+      // 240 Realistic Instanced Ecuadorian Fans (sculpted torso/shoulders + head, ~78% yellow / ~22% blue!)
+      const fanBodyGeo = new THREE.CylinderGeometry(0.32, 0.23, 0.78, 8);
+      const fanHeadGeo = new THREE.SphereGeometry(0.19, 8, 6);
+      const fanBodyMat = new THREE.MeshStandardMaterial({ roughness: 0.68 });
+      const fanHeadMat = new THREE.MeshStandardMaterial({ roughness: 0.55 });
+      const fanPositions: Array<{ x: number; y: number; z: number; phase: number; color: number; skin: number }> = [];
+      // 7 yellow vs 2 blue (~78% yellow, ~22% blue — clearly more yellow than blue!)
+      const jerseyColors = [0xfacc15, 0xfacc15, 0xfde047, 0xfacc15, 0x1d4ed8, 0xfacc15, 0xfde047, 0x2563eb, 0xfacc15];
+      const skinTones = [0xe0b28e, 0xd1946a, 0xc98b63, 0x9e6240, 0xd9a17b];
+      for (let tier = 0; tier < 4; tier++) {
+        const y = 2.5 + tier * 1.45;
+        for (let i = 0; i < 32; i++) {
+          fanPositions.push({
+            x: -22 + i * 1.42 + (tier % 2) * 0.5,
+            y,
+            z: -16.0 - tier * 2.3,
+            phase: Math.random() * Math.PI * 2,
+            color: jerseyColors[(i * 3 + tier) % jerseyColors.length],
+            skin: skinTones[(i + tier) % skinTones.length],
+          });
+        }
+        for (let i = 0; i < 14; i++) {
+          fanPositions.push({
+            x: -24.0 - tier * 2.3,
+            y,
+            z: -11 + i * 2.2,
+            phase: Math.random() * Math.PI * 2,
+            color: jerseyColors[(i * 2 + tier) % jerseyColors.length],
+            skin: skinTones[(i + tier + 1) % skinTones.length],
+          });
+          fanPositions.push({
+            x: 24.0 + tier * 2.3,
+            y,
+            z: -11 + i * 2.2,
+            phase: Math.random() * Math.PI * 2,
+            color: jerseyColors[(i * 5 + tier) % jerseyColors.length],
+            skin: skinTones[(i + tier + 2) % skinTones.length],
+          });
+        }
+      }
+      stadiumCrowd = new THREE.InstancedMesh(fanBodyGeo, fanBodyMat, fanPositions.length);
+      stadiumCrowdHeads = new THREE.InstancedMesh(fanHeadGeo, fanHeadMat, fanPositions.length);
+      const d = new THREE.Object3D();
+      const col = new THREE.Color();
+      fanPositions.forEach((fp, idx) => {
+        d.position.set(fp.x, fp.y, fp.z);
+        d.scale.set(1.15, 1, 0.72); // Broad shoulder silhouette
+        d.updateMatrix();
+        stadiumCrowd!.setMatrixAt(idx, d.matrix);
+        col.setHex(fp.color);
+        stadiumCrowd!.setColorAt(idx, col);
+
+        d.position.set(fp.x, fp.y + 0.56, fp.z);
+        d.scale.set(1, 1.05, 1);
+        d.updateMatrix();
+        stadiumCrowdHeads!.setMatrixAt(idx, d.matrix);
+        col.setHex(fp.skin);
+        stadiumCrowdHeads!.setColorAt(idx, col);
+      });
+      stadiumCrowd.instanceMatrix.needsUpdate = true;
+      stadiumCrowdHeads.instanceMatrix.needsUpdate = true;
+      if (stadiumCrowd.instanceColor) stadiumCrowd.instanceColor.needsUpdate = true;
+      if (stadiumCrowdHeads.instanceColor) stadiumCrowdHeads.instanceColor.needsUpdate = true;
+      stadiumCrowdBase = fanPositions.map(({ x, y, z, phase }) => ({ x, y, z, phase }));
+      venueGroup.add(stadiumCrowd, stadiumCrowdHeads);
+
+      // Giant Stadium Scoreboard above north stand
+      const sbTex = createComicSignTexture('ATAHUALPA · 7 NOV 2001', 'ECU  0  -  1  URU', '#0f172a', '#facc15', aniso);
+      activeSignTextures.push(sbTex);
+      stadiumScoreMesh = new THREE.Mesh(
+        new THREE.PlaneGeometry(18, 4.2),
+        new THREE.MeshBasicMaterial({ map: sbTex }),
+      );
+      stadiumScoreMesh.position.set(0, 12.2, -23.2);
+      venueGroup.add(stadiumScoreMesh);
+
+      // 4 Floodlight Towers
+      for (const [tx, tz] of [[-26, -18], [26, -18], [-26, 20], [26, 20]]) {
+        const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.55, 19, 8), mats.steel);
+        pole.position.set(tx, 9.5, tz);
+        const lamp = new THREE.Mesh(new THREE.BoxGeometry(3.8, 1.8, 0.8), mats.lampGlow);
+        lamp.position.set(tx, 19.2, tz);
+        lamp.lookAt(0, 0, 2);
+        venueGroup.add(pole, lamp);
+      }
+      addFlagPole(-18, 0, -9.8, 2.2);
+      addFlagPole(18, 0, -9.8, 2.2);
     }
   };
 
@@ -1053,7 +1262,59 @@ export function buildPlazaWorld(
       }
       beaconLight.intensity = era.isBlackoutEra ? 2.6 : 0;
     },
-    updateAmbient: (elapsed: number, isBlackoutDark: boolean) => {
+    updateAmbient: (elapsed: number, isBlackoutDark: boolean, isRaining = false, isCelebrating = false) => {
+      // Animate stadium crowd: Mexican WAVE during play, ecstatic jumping on GOAL!
+      if (stadiumCrowd && stadiumCrowdHeads && stadiumCrowdBase.length > 0) {
+        for (let i = 0; i < stadiumCrowdBase.length; i++) {
+          const b = stadiumCrowdBase[i];
+          const wave = Math.max(0, Math.sin(elapsed * 2.9 - b.x * 0.22 - b.z * 0.08));
+          const jump = isCelebrating
+            ? Math.abs(Math.sin(elapsed * 14.5 + b.phase)) * 0.68
+            : Math.pow(wave, 3) * 0.42 + Math.abs(Math.sin(elapsed * 3.0 + b.phase)) * 0.05;
+          cloudDummy.position.set(b.x, b.y + jump, b.z);
+          cloudDummy.scale.set(1.15, 1, 0.72);
+          cloudDummy.updateMatrix();
+          stadiumCrowd.setMatrixAt(i, cloudDummy.matrix);
+
+          cloudDummy.position.set(b.x, b.y + 0.56 + jump, b.z);
+          cloudDummy.scale.set(1, 1.05, 1);
+          cloudDummy.updateMatrix();
+          stadiumCrowdHeads.setMatrixAt(i, cloudDummy.matrix);
+        }
+        stadiumCrowd.instanceMatrix.needsUpdate = true;
+        stadiumCrowdHeads.instanceMatrix.needsUpdate = true;
+      }
+      // Drift soft Andean clouds overhead
+      for (let i = 0; i < cloudCount; i++) {
+        const c = cloudSeeds[i];
+        const cx = ((c.x + elapsed * c.spd + 100) % 200) - 100;
+        cloudDummy.position.set(cx, c.y, c.z);
+        cloudDummy.scale.set(c.sx, c.sy, c.sz);
+        cloudDummy.updateMatrix();
+        cloudsMesh.setMatrixAt(i, cloudDummy.matrix);
+      }
+      cloudsMesh.instanceMatrix.needsUpdate = true;
+      cloudMat.color.setHex(isBlackoutDark ? 0x1e293b : isRaining ? 0x64748b : 0xfffdf8);
+
+      // Wet-ground reflection boost & animated rain streaks during rain events
+      rainLines.visible = isRaining;
+      if (isRaining) {
+        const pos = rainGeo.attributes.position as THREE.BufferAttribute;
+        for (let i = 0; i < rainCount; i++) {
+          let y = pos.getY(i * 2) - 0.48;
+          if (y < 0.2) y = 19.5;
+          const x = pos.getX(i * 2);
+          pos.setY(i * 2, y);
+          pos.setX(i * 2 + 1, x - 0.16);
+          pos.setY(i * 2 + 1, y - 0.95);
+        }
+        pos.needsUpdate = true;
+        mats.cobble.roughness = 0.28;
+        mats.asphalt.roughness = 0.3;
+      } else {
+        mats.cobble.roughness = 0.72;
+        mats.asphalt.roughness = 0.76;
+      }
       if (activeFlagMesh) {
         const pos = activeFlagMesh.geometry.attributes.position as THREE.BufferAttribute;
         for (let i = 0; i < pos.count; i++) {
@@ -1088,6 +1349,19 @@ export function buildPlazaWorld(
         ? 0.08 + Math.max(0, Math.sin(elapsed * 14)) * 0.25
         : 0.72;
       beaconLight.intensity = isBlackoutDark ? 3.4 + Math.sin(elapsed * 8) * 0.8 : 0;
+    },
+    setStadiumGoalScored: (scored: boolean, aniso: number) => {
+      if (!stadiumScoreMesh) return;
+      const tex = createComicSignTexture(
+        scored ? '¡CLASIFICADOS AL MUNDIAL!' : 'ATAHUALPA · 7 NOV 2001',
+        scored ? 'ECU  1  -  1  URU  ·  GOL' : 'ECU  0  -  1  URU',
+        '#0f172a',
+        scored ? '#22c55e' : '#facc15',
+        aniso,
+      );
+      activeSignTextures.push(tex);
+      (stadiumScoreMesh.material as THREE.MeshBasicMaterial).map = tex;
+      (stadiumScoreMesh.material as THREE.MeshBasicMaterial).needsUpdate = true;
     },
   };
 }

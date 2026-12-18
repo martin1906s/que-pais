@@ -275,14 +275,14 @@ export const SHOP_UPGRADES: ShopUpgradeSpec[] = [
     id: 'megafono',
     name: 'Megáfono del Pueblo',
     description: 'Amplifica tu Denuncia y Cacerolazo para aturdir corruptos desde más lejos.',
-    effectBadge: '+35% alcance [E]',
+    effectBadge: '+35% alcance de Voz',
     price: 120,
     accentHex: '#1D4ED8',
   },
   {
     id: 'zapatos_marcha',
     name: 'Botas de Marcha',
-    description: 'Corre más ágil en las calles y recarga el Pique Criollo [Shift] más rápido.',
+    description: 'Corre más ágil en las calles y recarga el Pique más rápido.',
     effectBadge: '+16% velocidad',
     price: 150,
     accentHex: '#16A34A',
@@ -298,7 +298,7 @@ export const SHOP_UPGRADES: ShopUpgradeSpec[] = [
   {
     id: 'caja_cacerolas',
     name: 'Red de Cacerolazo',
-    description: 'Abarata Convocar Marcha [1] y Cacerolazo Masivo [2] y reduce su recarga.',
+    description: 'Abarata Convocar Marcha y Cacerolazo y reduce su recarga.',
     effectBadge: '-30% costo apoyo',
     price: 210,
     accentHex: '#CA8A04',
@@ -313,6 +313,28 @@ export function getSkinById(id: string): SkinSpec {
 
 export function getDifficultyConfig(id: DifficultyId): DifficultyConfig {
   return DIFFICULTY_CONFIGS[id] ?? DIFFICULTY_CONFIGS.normal;
+}
+
+export function getSkinPassive(skinId: string): {
+  label: string;
+  speedMult: number;
+  dashCdMult: number;
+  radiusMult: number;
+  bonusHp: number;
+  ultGainMult: number;
+} {
+  switch (skinId) {
+    case 'chulla_quiteno':
+      return { label: 'Pique -22% recarga', speedMult: 1.0, dashCdMult: 0.78, radiusMult: 1.0, bonusHp: 0, ultGainMult: 1.0 };
+    case 'otavaleno':
+      return { label: 'Voz +20% alcance', speedMult: 1.0, dashCdMult: 1.0, radiusMult: 1.2, bonusHp: 0, ultGainMult: 1.0 };
+    case 'montubio':
+      return { label: '+12% velocidad', speedMult: 1.12, dashCdMult: 1.0, radiusMult: 1.0, bonusHp: 0, ultGainMult: 1.0 };
+    case 'chola_cuencana':
+      return { label: '+1 Aguante máx.', speedMult: 1.0, dashCdMult: 1.0, radiusMult: 1.0, bonusHp: 1, ultGainMult: 1.0 };
+    default:
+      return { label: 'Ulti +20% carga', speedMult: 1.05, dashCdMult: 0.92, radiusMult: 1.06, bonusHp: 0, ultGainMult: 1.2 };
+  }
 }
 
 export function getPlayerUpgradeModifiers(unlockedUpgrades: ShopUpgradeId[]) {

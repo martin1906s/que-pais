@@ -3,6 +3,7 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { EcuadorAudioSynth } from '../audio';
 import { ERAS } from '../eras';
 import { historicalAudio } from '../historicalAudio';
+import { hapticTap } from '../native';
 import {
   applyDenunciaBonus,
   applyObjectiveReward,
@@ -21,9 +22,11 @@ import {
   getDifficultyConfig,
   getPlayerUpgradeModifiers,
   getSkinById,
+  getSkinPassive,
 } from '../skinsAndShop';
 import type {
   ActiveDialogue,
+  CameraMode,
   CharacterLook,
   DifficultyId,
   EnemyArchetype,
@@ -50,8 +53,10 @@ export interface EngineCallbacks {
   onPhaseChange: (phase: GamePhase, outcome: GameOutcome, stats: RunStats, eraIndex: number) => void;
   onHudUpdate: (hud: HudSnapshot) => void;
   onDialogueChange: (dialogue: ActiveDialogue | null) => void;
-  onProgressUnlock: (completedEra: number, score: number) => void;
+  onProgressUnlock: (completedEra: number, score: number, stars?: number) => void;
   onWalletChange: (deltaPlatica: number) => void;
+  onRelicFound?: (eraId: string) => void;
+  onEndlessWave?: (wave: number) => void;
   onToggleSummary?: () => void;
 }
 
@@ -84,6 +89,7 @@ interface EnemyActor {
   chargeDirX: number;
   chargeDirZ: number;
   telegraphRing: THREE.Mesh;
+  visionCone?: THREE.Mesh;
   hasToken: boolean;
 }
 
@@ -97,6 +103,30 @@ interface AllyActor {
   bumpCooldown: number;
 }
 
+type RoleNpcKind = 'vendedor' | 'reportero' | 'musico' | 'ciudadano';
+
+interface RoleNpcActor {
+  kind: RoleNpcKind;
+  label: string;
+  rig: AnimatedCharacterRig;
+  halo: THREE.Mesh;
+  x: number;
+  z: number;
+  homeX: number;
+  homeZ: number;
+  facing: number;
+  walkPhase: number;
+  cooldown: number;
+}
+
+interface BonusPickup {
+  mesh: THREE.Mesh;
+  x: number;
+  z: number;
+  collected: boolean;
+  life: number;
+}
+
 interface Projectile {
   active: boolean;
   mesh: THREE.Mesh;
@@ -106,6 +136,7 @@ interface Projectile {
   vx: number;
   vz: number;
   life: number;
+  deflected?: boolean;
 }
 
 interface Particle {
@@ -228,8 +259,14 @@ export class CarondeletEngine {
   // Player Profile & Persistent Settings
   private difficulty: DifficultyId = 'normal';
   private selectedSkinId = 'chulla_quiteno';
+  private previewSkinId: string | null = null;
   private unlockedUpgrades: ShopUpgradeId[] = [];
   private walletPlatica = 140;
+
+  // Camera Mode (third / first person)
+  private cameraMode: CameraMode = 'third';
+  private fpYaw = Math.PI;
+  private fpPitch = -0.06;
 
   // Game State
   private phase: GamePhase = 'title';
@@ -264,10 +301,13 @@ export class CarondeletEngine {
   private blackoutCycle = 0;
   private blackoutDark = false;
 
-  // Shockwave visual ring
+  // Shockwave visual ring, 3D Compass Arrow, and Blackout Flashlight
   private shockwaveRing: THREE.Mesh;
   private shockwaveTimer = 0;
   private shockwaveMaxScale = 5.0;
+  private compassArrow: THREE.Mesh;
+  private flashlight: THREE.SpotLight;
+  private flashlightTarget: THREE.Object3D;
 
   // Camera state
   private camPos = new THREE.Vector3(16.5, 7.6, 5.5);
@@ -281,6 +321,53 @@ export class CarondeletEngine {
   private objectives: ObjectiveActor[] = [];
   private enemies: EnemyActor[] = [];
   private allies: AllyActor[] = [];
+  private roleNpcs: RoleNpcActor[] = [];
+  private bonusPickups: BonusPickup[] = [];
+  private boostPads: Array<{ mesh: THREE.Mesh; x: number; z: number; cd: number }> = [];
+  private extractionPortal: THREE.Group | null = null;
+  private relayRing: THREE.Mesh | null = null;
+  private relayIndex = 0;
+  private relayWaypoints: Array<{ x: number; z: number }> = [];
+  private speedBoostTimer = 0;
+  private missionTimerSec: number | null = null;
+  private waveCurrent = 1;
+  private waveDefeated = 0;
+  private waveNeeded = 3;
+  private isRaining = false;
+  private rainTimer = 0;
+  private eventCooldown = 16;
+  private eventId = 0;
+  private activeEventBanner: { title: string; color: string; id: number; timer: number } | null = null;
+  private slowMoTimer = 0;
+  private ultimateCharge = 0;
+  private maxComboInEra = 0;
+  private isEndless = false;
+  private relicMesh: THREE.Mesh | null = null;
+  private relicCollected = false;
+
+  // 2001 Atahualpa Soccer Mode state
+  private soccerBall: THREE.Mesh | null = null;
+  private bx = 0;
+  private by = 0.38;
+  private bz = 6.5;
+  private bvx = 0;
+  private bvy = 0;
+  private bvz = 0;
+  private goalScored2001 = false;
+  private nearBall = false;
+  private playerHasBall = false;
+  private ballStealCooldown = 0;
+  private celebrationFans: AnimatedCharacterRig[] = [];
+
+  // Short 3D story cutscene state (TikTok dance, Showman stage, 2001 2-shot celebration, story pans, memorials)
+  private cutscene: {
+    kind: 'tiktok' | 'gol_2001' | 'intro_dance' | 'story_pan' | 'memorial';
+    timer: number;
+    shot?: 'player' | 'crowd';
+    handle?: string;
+    caption: string;
+    subtext?: string;
+  } | null = null;
 
   // Dynamic activity state: Defense Zone & Vigil Channeling
   private defenseZoneProgress = 0;
@@ -298,6 +385,28 @@ export class CarondeletEngine {
   // Input state
   private keysHeld = new Set<string>();
   private justPressed = new Set<string>();
+  private joyX = 0;
+  private joyY = 0;
+  private interactHeld = false;
+
+  // Dynamic gameplay state (combos, stealth, precision timing minigame, adaptive FPS)
+  private comboCount = 0;
+  private comboTimer = 0;
+  private stealthAlertRatio = 0;
+  private graphicsQuality: 'auto' | 'alta' | 'media' = 'auto';
+  private fpsAccum = 0;
+  private fpsFrames = 0;
+  private lowFpsStrikes = 0;
+  private timingGame: {
+    target: ObjectiveActor;
+    cursor: number;
+    dir: 1 | -1;
+    speed: number;
+    zoneStart: number;
+    zoneEnd: number;
+    hits: number;
+    needed: number;
+  } | null = null;
   private hudAccumulator = 0;
   private calloutId = 0;
   private activeCallout: {
@@ -381,10 +490,10 @@ export class CarondeletEngine {
     this.keyLight.shadow.mapSize.set(1024, 1024);
     this.keyLight.shadow.camera.near = 5;
     this.keyLight.shadow.camera.far = 90;
-    this.keyLight.shadow.camera.left = -28;
-    this.keyLight.shadow.camera.right = 28;
-    this.keyLight.shadow.camera.top = 28;
-    this.keyLight.shadow.camera.bottom = -28;
+    this.keyLight.shadow.camera.left = -22;
+    this.keyLight.shadow.camera.right = 22;
+    this.keyLight.shadow.camera.top = 22;
+    this.keyLight.shadow.camera.bottom = -22;
     this.keyLight.shadow.bias = -0.0005;
     this.scene.add(this.keyLight);
 
@@ -422,6 +531,22 @@ export class CarondeletEngine {
     this.shockwaveRing.position.y = 0.09;
     this.scene.add(this.shockwaveRing);
 
+    // 3D Floating Compass Arrow at player's feet (points to active target!)
+    const arrowGeo = new THREE.ConeGeometry(0.28, 0.72, 4);
+    arrowGeo.rotateX(Math.PI / 2);
+    this.compassArrow = new THREE.Mesh(
+      arrowGeo,
+      new THREE.MeshBasicMaterial({ color: 0xfacc15, transparent: true, opacity: 0.9 }),
+    );
+    this.compassArrow.visible = false;
+    this.scene.add(this.compassArrow);
+
+    // Real Flashlight SpotLight for blackout eras
+    this.flashlight = new THREE.SpotLight(0xfff3c4, 0, 26, Math.PI * 0.28, 0.45, 1.2);
+    this.flashlightTarget = new THREE.Object3D();
+    this.scene.add(this.flashlight, this.flashlightTarget);
+    this.flashlight.target = this.flashlightTarget;
+
     this.scene.add(this.eraActorsGroup);
 
     this.initProjectilePool();
@@ -452,29 +577,80 @@ export class CarondeletEngine {
     difficulty: DifficultyId;
     upgrades: ShopUpgradeId[];
     walletPlatica: number;
+    graphicsQuality?: 'auto' | 'alta' | 'media';
   }): void {
     this.difficulty = profile.difficulty;
     this.unlockedUpgrades = [...profile.upgrades];
     this.walletPlatica = profile.walletPlatica;
+    if (profile.graphicsQuality) {
+      this.setGraphicsQuality(profile.graphicsQuality);
+    }
 
     if (profile.skinId !== this.selectedSkinId) {
       this.selectedSkinId = profile.skinId;
-      this.scene.remove(this.playerRig.root);
-      this.playerRig = buildAnimatedCharacter(
-        getSkinById(this.selectedSkinId).look,
-        'hero',
-        this.shadowTex,
-        1.05,
-      );
-      this.playerRig.root.position.set(this.px, this.py, this.pz);
-      this.playerRig.root.rotation.y = this.pFacing;
-      this.scene.add(this.playerRig.root);
+      if (!this.previewSkinId) {
+        this.rebuildPlayerRig(this.selectedSkinId);
+      }
     }
     this.emitHud(true);
   }
 
+  private rebuildPlayerRig(skinId: string): void {
+    this.scene.remove(this.playerRig.root);
+    this.playerRig = buildAnimatedCharacter(
+      getSkinById(skinId).look,
+      'hero',
+      this.shadowTex,
+      1.05,
+    );
+    this.playerRig.root.position.set(this.px, this.py, this.pz);
+    this.playerRig.root.rotation.y = this.pFacing;
+    this.playerRig.root.visible = this.cameraMode !== 'first' || this.phase !== 'playing';
+    this.scene.add(this.playerRig.root);
+  }
+
+  public previewSkin(skinId: string | null): void {
+    this.previewSkinId = skinId;
+    this.rebuildPlayerRig(skinId ?? this.selectedSkinId);
+    if (this.phase === 'shop') {
+      this.spawnParticleBurst(this.px, 1.1, this.pz, 10, [0xfacc15, 0x38bdf8], 3.2);
+    }
+  }
+
+  public toggleCameraMode(): CameraMode {
+    this.cameraMode = this.cameraMode === 'third' ? 'first' : 'third';
+    if (this.cameraMode === 'first') {
+      this.fpYaw = this.pFacing;
+      this.fpPitch = -0.05;
+    }
+    this.playerRig.root.visible = this.cameraMode !== 'first' || this.phase !== 'playing';
+    void hapticTap('light');
+    this.emitHud(true);
+    return this.cameraMode;
+  }
+
+  public rotateFirstPerson(deltaX: number, deltaY: number): void {
+    if (this.cameraMode !== 'first' || this.phase !== 'playing' || this.activeDialogue) return;
+    this.fpYaw -= deltaX * 0.0055;
+    this.fpPitch = clamp(this.fpPitch - deltaY * 0.004, -0.52, 0.42);
+    this.pFacing = this.fpYaw;
+  }
+
   public setMenuScreen(screen: 'title' | 'episodes' | 'shop'): void {
     this.phase = screen;
+    this.playerRig.root.visible = true;
+    if (screen !== 'shop' && this.previewSkinId) {
+      this.previewSkinId = null;
+      this.rebuildPlayerRig(this.selectedSkinId);
+    }
+    if (screen === 'shop') {
+      this.px = PLAYER_SPAWN.x;
+      this.py = 0;
+      this.pz = PLAYER_SPAWN.z;
+      this.pFacing = 0.25;
+      this.playerRig.root.position.set(this.px, 0, this.pz);
+      this.playerRig.root.rotation.y = this.pFacing;
+    }
     this.setDialogue(null);
     this.keysHeld.clear();
     this.justPressed.clear();
@@ -565,9 +741,244 @@ export class CarondeletEngine {
     }
   }
 
+  private clearInputs(): void {
+    this.keysHeld.clear();
+    this.justPressed.clear();
+    this.joyX = 0;
+    this.joyY = 0;
+    this.interactHeld = false;
+    this.jumpBufferTimer = 0;
+    this.pvx = 0;
+    this.pvz = 0;
+  }
+
+  public setGraphicsQuality(quality: 'auto' | 'alta' | 'media'): void {
+    this.graphicsQuality = quality;
+    if (this.isSoftwareGl) return;
+    if (quality === 'media') {
+      this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 0.92));
+      this.renderer.shadowMap.enabled = false;
+      this.keyLight.castShadow = false;
+    } else if (quality === 'alta') {
+      // Crisp 1.35x + 1024 tight-frustum shadow = sharp AND smooth 60 FPS on mobile GPUs!
+      this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.35));
+      this.renderer.shadowMap.enabled = true;
+      this.keyLight.castShadow = true;
+    } else {
+      this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.15));
+      this.renderer.shadowMap.enabled = true;
+      this.keyLight.castShadow = true;
+    }
+    this.handleResize();
+  }
+
+  public setVirtualJoystick(x: number, y: number): void {
+    const len = Math.hypot(x, y);
+    if (len > 1) {
+      this.joyX = x / len;
+      this.joyY = y / len;
+    } else {
+      this.joyX = x;
+      this.joyY = y;
+    }
+  }
+
+  public triggerJump(): void {
+    if (this.phase !== 'playing' || this.activeDialogue || this.cutscene) return;
+
+    // -1. Soccer kick / header in 2001 Atahualpa mode (and block ALL dialogues on the pitch!)
+    if (ERAS[this.eraIndex]?.missionMode === 'partido_gol_2001') {
+      if (this.soccerBall && !this.goalScored2001 && (this.playerHasBall || Math.hypot(this.px - this.bx, this.pz - this.bz) < 2.5)) {
+        const isHeader = this.py > 0.22;
+        this.playerHasBall = false;
+        this.ballStealCooldown = 0.35;
+        const toGoalX = 0 - this.bx;
+        const toGoalZ = -10.2 - this.bz;
+        const gLen = Math.max(0.01, Math.hypot(toGoalX, toGoalZ));
+        const fx = Math.sin(this.pFacing);
+        const fz = Math.cos(this.pFacing);
+        const dirX = fz < 0.25 ? (fx * 0.4 + (toGoalX / gLen) * 0.6) : fx;
+        const dirZ = fz < 0.25 ? (fz * 0.4 + (toGoalZ / gLen) * 0.6) : fz;
+        const dLen = Math.max(0.01, Math.hypot(dirX, dirZ));
+        const power = isHeader ? 23.0 : 19.0;
+        this.bvx = (dirX / dLen) * power;
+        this.bvz = (dirZ / dLen) * power;
+        this.bvy = isHeader ? 4.8 : 2.5;
+        if (isHeader) {
+          this.slowMoTimer = 0.22;
+          this.showCallout('¡CABEZAZO!', '#FACC15');
+        }
+        this.audio.playDenuncia(1);
+        void hapticTap('heavy');
+        this.spawnParticleBurst(this.bx, this.by, this.bz, 12, [0xfacc15, 0xffffff], 5.5);
+      }
+      return;
+    }
+    this.justPressed.add('Space');
+    void hapticTap('light');
+  }
+
+  public triggerDash(): void {
+    if (this.phase !== 'playing' || this.activeDialogue || this.cutscene) return;
+
+    // -1. Soccer kick / header in 2001 Atahualpa mode (and block ALL dialogues on the pitch!)
+    if (ERAS[this.eraIndex]?.missionMode === 'partido_gol_2001') {
+      if (this.soccerBall && !this.goalScored2001 && (this.playerHasBall || Math.hypot(this.px - this.bx, this.pz - this.bz) < 2.5)) {
+        const isHeader = this.py > 0.22;
+        this.playerHasBall = false;
+        this.ballStealCooldown = 0.35;
+        const toGoalX = 0 - this.bx;
+        const toGoalZ = -10.2 - this.bz;
+        const gLen = Math.max(0.01, Math.hypot(toGoalX, toGoalZ));
+        const fx = Math.sin(this.pFacing);
+        const fz = Math.cos(this.pFacing);
+        const dirX = fz < 0.25 ? (fx * 0.4 + (toGoalX / gLen) * 0.6) : fx;
+        const dirZ = fz < 0.25 ? (fz * 0.4 + (toGoalZ / gLen) * 0.6) : fz;
+        const dLen = Math.max(0.01, Math.hypot(dirX, dirZ));
+        const power = isHeader ? 23.0 : 19.0;
+        this.bvx = (dirX / dLen) * power;
+        this.bvz = (dirZ / dLen) * power;
+        this.bvy = isHeader ? 4.8 : 2.5;
+        if (isHeader) {
+          this.slowMoTimer = 0.22;
+          this.showCallout('¡CABEZAZO!', '#FACC15');
+        }
+        this.audio.playDenuncia(1);
+        void hapticTap('heavy');
+        this.spawnParticleBurst(this.bx, this.by, this.bz, 12, [0xfacc15, 0xffffff], 5.5);
+      }
+      return;
+    }
+    this.justPressed.add('ShiftLeft');
+    void hapticTap('medium');
+  }
+
+  public setInteractHeld(held: boolean): void {
+    this.interactHeld = held;
+    if (held && this.phase === 'playing' && !this.activeDialogue) {
+      this.triggerInteractOrDenuncia();
+    }
+  }
+
+  public tapTimingGame(): void {
+    if (!this.timingGame || this.phase !== 'playing' || this.activeDialogue) return;
+    const tg = this.timingGame;
+    const inZone = tg.cursor >= tg.zoneStart && tg.cursor <= tg.zoneEnd;
+    if (inZone) {
+      tg.hits += 1;
+      this.addCombo(1);
+      void hapticTap('medium');
+      this.audio.playPickup();
+      this.spawnParticleBurst(tg.target.spec.x, 1.5, tg.target.spec.z, 12, [0x22c55e, 0xfacc15], 4.5);
+      if (tg.hits >= tg.needed) {
+        const doneObj = tg.target;
+        this.timingGame = null;
+        this.addCombo(1);
+        this.completeObjective(doneObj);
+      } else {
+        // Shift zone & slightly speed up for thrilling progression
+        const width = Math.max(0.18, 0.28 - tg.hits * 0.04);
+        tg.zoneStart = 0.16 + Math.random() * (0.68 - width);
+        tg.zoneEnd = tg.zoneStart + width;
+        tg.speed = Math.min(1.65, tg.speed + 0.18);
+      }
+    } else {
+      void hapticTap('light');
+      this.audio.playLand();
+      tg.dir = tg.dir === 1 ? -1 : 1;
+      this.cameraTrauma = Math.min(1, this.cameraTrauma + 0.12);
+    }
+    this.emitHud(true);
+  }
+
+  public triggerUltimate(): void {
+    if (this.phase !== 'playing' || this.activeDialogue || this.ultimateCharge < 100) return;
+    const era = ERAS[this.eraIndex];
+    if (era.isMemorial) return;
+    this.ultimateCharge = 0;
+    this.slowMoTimer = 0.25;
+    this.cameraTrauma = 0.85;
+    this.shockwaveTimer = 0.55;
+    this.shockwaveMaxScale = 18;
+    this.shockwaveRing.position.set(this.px, 0.12, this.pz);
+    let stunned = 0;
+    for (const e of this.enemies) {
+      e.state = 'stunned';
+      e.stateTimer = 3.8;
+      e.hasToken = false;
+      stunned += 1;
+      triggerCharacterHitFlash(e.rig, 0.18);
+      this.spawnParticleBurst(e.x, 1.4, e.z, 10, [0xfacc15, 0x1d4ed8, 0xdc2626], 6.5);
+    }
+    if (stunned > 0) this.registerWaveStuns(stunned);
+    this.spawnAlly(this.px + 2.0, this.pz + 1.5, false, this.allies.length % 3);
+    this.spawnParticleBurst(this.px, 1.5, this.pz, 40, [0xfacc15, 0x1d4ed8, 0xdc2626], 9.0);
+    this.stats.score += 120;
+    this.audio.playOnomatopoeia('boom');
+    void hapticTap('heavy');
+    this.showCallout('¡FURIA TRICOLOR!', '#FACC15', '¡BOOM!');
+    this.emitHud(true);
+  }
+
+  public skipCutscene(): void {
+    if (!this.cutscene) return;
+    const wasGoal = this.cutscene.kind === 'gol_2001';
+    this.cutscene = null;
+    this.clearInputs();
+    if (wasGoal) {
+      const era = ERAS[this.eraIndex];
+      this.objectives.forEach((o) => {
+        o.collected = true;
+        o.group.visible = false;
+      });
+      this.callbacks.onProgressUnlock(this.eraIndex, this.stats.score + 300, 3);
+      // Show decision screen directly after the celebration (no walking to NPCs on the pitch!)
+      this.setDialogue({
+        eraId: era.id,
+        kind: 'era_decision',
+        title: era.title,
+        subtitle: era.subtitle,
+        yearTag: era.yearLabel,
+        locationLabel: era.locationLabel,
+        beats: [
+          {
+            side: 'left',
+            speaker: era.leaderName,
+            role: era.leaderRole,
+            portraitId: era.leaderPortrait,
+            quote: era.leaderResolutionPrompt,
+            accentHex: '#FACC15',
+          },
+        ],
+        choices: era.choices,
+      });
+    }
+    this.emitHud(true);
+  }
+
+  public startEndlessMode(): void {
+    this.isEndless = true;
+    const idx = ERAS.findIndex((e) => e.id === 'era_2010_30s');
+    this.startNewGame(idx >= 0 ? idx : 0, true);
+    this.showCallout('¡PLAZA SIN FIN · OLEADA 1!', '#F59E0B');
+  }
+
+  private addCombo(amount = 1): void {
+    const passive = getSkinPassive(this.selectedSkinId);
+    this.comboCount = Math.min(99, this.comboCount + amount);
+    if (this.comboCount > this.maxComboInEra) this.maxComboInEra = this.comboCount;
+    this.comboTimer = 4.6;
+    this.ultimateCharge = Math.min(100, this.ultimateCharge + 14 * amount * passive.ultGainMult);
+    if (this.comboCount >= 2) {
+      this.stats.score += 15 * this.comboCount;
+    }
+  }
+
   private showCallout(text: string, color = '#F4C430', sfxLabel?: string): void {
     this.calloutId += 1;
-    this.activeCallout = { text, color, id: this.calloutId, timer: 1.65, sfxLabel };
+    const era = ERAS[this.eraIndex];
+    const cleanSfx = era?.isMemorial ? undefined : sfxLabel;
+    this.activeCallout = { text, color, id: this.calloutId, timer: 1.55, sfxLabel: cleanSfx };
     this.emitHud(true);
   }
 
@@ -698,12 +1109,43 @@ export class CarondeletEngine {
   }
 
   private clearEraActors(): void {
+    this.clearInputs();
+    this.timingGame = null;
+    this.stealthAlertRatio = 0;
+    this.comboCount = 0;
+    this.comboTimer = 0;
+    this.maxComboInEra = 0;
+    this.slowMoTimer = 0;
+    this.cutscene = null;
+    this.soccerBall = null;
+    this.goalScored2001 = false;
+    this.nearBall = false;
+    this.playerHasBall = false;
+    this.ballStealCooldown = 0;
+    this.celebrationFans = [];
+    this.relicMesh = null;
+    this.relicCollected = false;
     while (this.eraActorsGroup.children.length > 0) {
       this.eraActorsGroup.remove(this.eraActorsGroup.children[0]);
     }
     this.objectives = [];
     this.enemies = [];
     this.allies = [];
+    this.roleNpcs = [];
+    this.bonusPickups = [];
+    this.boostPads = [];
+    this.extractionPortal = null;
+    this.relayRing = null;
+    this.relayIndex = 0;
+    this.speedBoostTimer = 0;
+    this.missionTimerSec = null;
+    this.waveCurrent = 1;
+    this.waveDefeated = 0;
+    this.waveNeeded = 3;
+    this.isRaining = false;
+    this.rainTimer = 0;
+    this.eventCooldown = 16;
+    this.activeEventBanner = null;
     this.leaderRig = null;
     this.leaderMarker = null;
     this.informantRig = null;
@@ -808,6 +1250,147 @@ export class CarondeletEngine {
       });
     }
 
+    // Hide standard 3-point objective meshes in the 3 special dynamic modes (they track completion)
+    if (
+      era.missionMode === 'escape_ciudad' ||
+      era.missionMode === 'oleada_resistencia' ||
+      era.missionMode === 'relevo_mensajero' ||
+      era.missionMode === 'partido_gol_2001'
+    ) {
+      this.objectives.forEach((o) => {
+        o.group.visible = false;
+      });
+    }
+
+    if (era.missionMode === 'partido_gol_2001') {
+      // Hide leader/informant NPCs completely — pure soccer pitch!
+      if (this.leaderRig) this.leaderRig.root.visible = false;
+      if (this.leaderMarker) this.leaderMarker.visible = false;
+      if (this.informantRig) this.informantRig.root.visible = false;
+
+      // Spawn 3D soccer ball
+      const ball = new THREE.Mesh(
+        new THREE.IcosahedronGeometry(0.42, 1),
+        new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.35, metalness: 0.08 }),
+      );
+      this.bx = 0;
+      this.by = 0.42;
+      this.bz = 8.2;
+      this.bvx = 0;
+      this.bvy = 0;
+      this.bvz = 0;
+      ball.position.set(this.bx, this.by, this.bz);
+      ball.castShadow = true;
+      this.eraActorsGroup.add(ball);
+      this.soccerBall = ball;
+      this.world.setStadiumGoalScored(false, this.renderer.capabilities.getMaxAnisotropy());
+      // Move player right behind the ball facing north goal
+      this.px = 0;
+      this.pz = 10.6;
+      this.pFacing = Math.PI;
+    }
+
+    // Spawn 1 hidden golden relic ("Recorte de Diario") tucked in a distinct corner per era
+    if (era.missionMode !== 'partido_gol_2001' && !this.isEndless) {
+      const corners = [
+        [-18.5, -3.5], [18.5, -3.5], [-18.5, 17.5], [18.5, 17.5],
+      ];
+      const [rx, rz] = corners[era.index % corners.length];
+      const safeR = resolvePlazaPosition(rx, rz, 0.5, era.venue);
+      const relic = new THREE.Mesh(
+        new THREE.OctahedronGeometry(0.46, 0),
+        new THREE.MeshStandardMaterial({
+          color: 0xfde047,
+          emissive: 0xd97706,
+          emissiveIntensity: 1.1,
+          metalness: 0.8,
+          roughness: 0.2,
+        }),
+      );
+      relic.position.set(safeR.x, 1.05, safeR.z);
+      this.eraActorsGroup.add(relic);
+      this.relicMesh = relic;
+    }
+
+    if (era.missionMode === 'escape_ciudad') {
+      this.missionTimerSec = 38;
+      // 3 glowing cyan turbo pads along the escape route
+      for (const [bx, bz] of [
+        [-6.5, 6.2],
+        [6.5, 10.5],
+        [-3.5, 15.2],
+      ]) {
+        const pad = new THREE.Mesh(
+          new THREE.CylinderGeometry(1.5, 1.65, 0.08, 16),
+          new THREE.MeshBasicMaterial({
+            color: 0x06b6d4,
+            transparent: true,
+            opacity: 0.65,
+            depthWrite: false,
+          }),
+        );
+        pad.position.set(bx, 0.05, bz);
+        this.eraActorsGroup.add(pad);
+        this.boostPads.push({ mesh: pad, x: bx, z: bz, cd: 0 });
+      }
+      // Glowing emerald Extraction Portal at far end of plaza
+      const portal = new THREE.Group();
+      const arch = new THREE.Mesh(
+        new THREE.TorusGeometry(2.3, 0.18, 12, 28, Math.PI),
+        new THREE.MeshStandardMaterial({
+          color: 0x10b981,
+          emissive: 0x10b981,
+          emissiveIntensity: 1.3,
+        }),
+      );
+      arch.position.y = 0.2;
+      const floorDisk = new THREE.Mesh(
+        new THREE.CircleGeometry(2.2, 24),
+        new THREE.MeshBasicMaterial({
+          color: 0x34d399,
+          transparent: true,
+          opacity: 0.42,
+          depthWrite: false,
+        }),
+      );
+      floorDisk.rotation.x = -Math.PI / 2;
+      floorDisk.position.y = 0.06;
+      portal.add(arch, floorDisk);
+      portal.position.set(0, 0, 19.2);
+      this.eraActorsGroup.add(portal);
+      this.extractionPortal = portal;
+    } else if (era.missionMode === 'oleada_resistencia') {
+      this.waveCurrent = 1;
+      this.waveDefeated = 0;
+      this.waveNeeded = 3;
+    } else if (era.missionMode === 'relevo_mensajero') {
+      this.missionTimerSec = 26;
+      this.relayIndex = 0;
+      this.relayWaypoints = [
+        { x: -13, z: 3.5 },
+        { x: 13, z: 4.5 },
+        { x: 12, z: 16.0 },
+        { x: -12, z: 16.5 },
+        { x: 0, z: 18.8 },
+      ];
+      const ring = new THREE.Mesh(
+        new THREE.TorusGeometry(1.75, 0.16, 12, 28),
+        new THREE.MeshStandardMaterial({
+          color: 0xfacc15,
+          emissive: 0xf59e0b,
+          emissiveIntensity: 1.35,
+        }),
+      );
+      ring.position.set(this.relayWaypoints[0].x, 1.8, this.relayWaypoints[0].z);
+      this.eraActorsGroup.add(ring);
+      this.relayRing = ring;
+    }
+
+    // Spawn 4 interactive Role NPCs so every plaza feels alive (except pure soccer pitch!)
+    if (era.missionMode !== 'partido_gol_2001') {
+      this.spawnRoleNpcs(era);
+    }
+
     // Apply persistent HONEST consequence: volunteer allies join you automatically!
     if (this.phase === 'playing' && this.stats.startingAlliesNextEra > 0) {
       for (let aIdx = 0; aIdx < this.stats.startingAlliesNextEra; aIdx++) {
@@ -859,6 +1442,25 @@ export class CarondeletEngine {
       telegraphRing.position.set(spawn.x, 0.055, spawn.z);
       this.eraActorsGroup.add(telegraphRing);
 
+      let visionCone: THREE.Mesh | undefined;
+      if (era.missionMode === 'sigilo_archivo') {
+        const coneGeo = new THREE.CircleGeometry(7.6, 16, -Math.PI * 0.19, Math.PI * 0.38);
+        coneGeo.rotateX(-Math.PI / 2);
+        coneGeo.rotateY(-Math.PI / 2);
+        visionCone = new THREE.Mesh(
+          coneGeo,
+          new THREE.MeshBasicMaterial({
+            color: 0xfacc15,
+            transparent: true,
+            opacity: 0.22,
+            depthWrite: false,
+            side: THREE.DoubleSide,
+          }),
+        );
+        visionCone.position.set(spawn.x, 0.045, spawn.z);
+        this.eraActorsGroup.add(visionCone);
+      }
+
       this.enemies.push({
         archetype: spawn.archetype,
         name: spawn.name,
@@ -879,18 +1481,29 @@ export class CarondeletEngine {
         chargeDirX: 0,
         chargeDirZ: 1,
         telegraphRing,
+        visionCone,
         hasToken: false,
       });
     }
 
-    this.px = PLAYER_SPAWN.x;
+    if (era.missionMode === 'partido_gol_2001') {
+      this.px = 0;
+      this.pz = 11.5;
+      this.pFacing = Math.PI;
+    } else {
+      this.px = PLAYER_SPAWN.x;
+      this.pz = PLAYER_SPAWN.z;
+      this.pFacing = Math.PI;
+    }
     this.py = 0;
-    this.pz = PLAYER_SPAWN.z;
     this.pvx = 0;
     this.pvy = 0;
     this.pvz = 0;
-    this.pFacing = Math.PI;
+    this.clearInputs();
     this.invulnTimer = 1.8;
+    this.fpYaw = Math.PI;
+    this.fpPitch = -0.05;
+    this.playerRig.root.visible = this.cameraMode !== 'first' || this.phase !== 'playing';
     this.marchCooldown = 0;
     this.megaCooldown = 0;
     this.healCooldown = 0;
@@ -902,23 +1515,31 @@ export class CarondeletEngine {
   // --- Public API ---
 
   public startNewGame(startEraIndex = 0, skipIntroComic = false): void {
+    if (startEraIndex !== -1 && !this.isEndless) this.isEndless = false;
     this.stats = createInitialRunStats(this.difficulty, this.unlockedUpgrades);
+    const passive = getSkinPassive(this.selectedSkinId);
+    this.stats.maxHp += passive.bonusHp;
+    this.stats.hp = this.stats.maxHp;
     this.outcome = 'none';
     this.phase = 'playing';
-    this.keysHeld.clear();
-    this.justPressed.clear();
+    this.clearInputs();
     this.loadEraScene(startEraIndex);
     this.callbacks.onPhaseChange('playing', 'none', { ...this.stats }, this.eraIndex);
 
-    if (skipIntroComic) {
+    const era = ERAS[this.eraIndex];
+    if (era.missionMode === 'partido_gol_2001') {
+      // No dialogue on the soccer pitch — jump straight into panoramic stadium intro!
+      this.setDialogue(null);
+      this.launchEraIntroCutscene(era);
+    } else if (skipIntroComic) {
       this.setDialogue(null);
       this.showCallout(
-        `¡${ERAS[this.eraIndex].yearLabel} · ${ERAS[this.eraIndex].locationLabel.toUpperCase()}!`,
+        `¡${era.yearLabel} · ${era.locationLabel.toUpperCase()}!`,
         '#F4C430',
         '¡ACCIÓN!',
       );
     } else {
-      this.openEraIntroComic(ERAS[this.eraIndex]);
+      this.openEraIntroComic(era);
     }
     // Snap camera immediately to gameplay framing and render first frame cleanly
     this.camPos.set(clamp(this.px * 0.9, -21, 21), 9.4, clamp(this.pz + 10.6, 0.5, 27.5));
@@ -932,15 +1553,17 @@ export class CarondeletEngine {
   public setPaused(paused: boolean): void {
     if (this.phase !== 'playing' && this.phase !== 'paused') return;
     this.phase = paused ? 'paused' : 'playing';
+    this.clearInputs();
     if (paused) {
-      this.keysHeld.clear();
-      this.justPressed.clear();
       historicalAudio.stopNarration();
     }
     this.callbacks.onPhaseChange(this.phase, this.outcome, { ...this.stats }, this.eraIndex);
   }
 
   public returnToTitle(): void {
+    this.isEndless = false;
+    this.cutscene = null;
+    this.clearInputs();
     this.phase = 'title';
     this.outcome = 'none';
     this.setDialogue(null);
@@ -968,7 +1591,36 @@ export class CarondeletEngine {
 
   // Spend earned Wallet Platica on live Protest Support actions (costs reflect honest/corrupt reputation!)
   public triggerProtestAction(slot: 1 | 2 | 3): void {
-    if (this.phase !== 'playing' || this.activeDialogue) return;
+    if (this.phase !== 'playing' || this.activeDialogue || this.cutscene) return;
+
+    // -1. Soccer kick / header in 2001 Atahualpa mode (and block ALL dialogues on the pitch!)
+    if (ERAS[this.eraIndex]?.missionMode === 'partido_gol_2001') {
+      if (this.soccerBall && !this.goalScored2001 && (this.playerHasBall || Math.hypot(this.px - this.bx, this.pz - this.bz) < 2.5)) {
+        const isHeader = this.py > 0.22;
+        this.playerHasBall = false;
+        this.ballStealCooldown = 0.35;
+        const toGoalX = 0 - this.bx;
+        const toGoalZ = -10.2 - this.bz;
+        const gLen = Math.max(0.01, Math.hypot(toGoalX, toGoalZ));
+        const fx = Math.sin(this.pFacing);
+        const fz = Math.cos(this.pFacing);
+        const dirX = fz < 0.25 ? (fx * 0.4 + (toGoalX / gLen) * 0.6) : fx;
+        const dirZ = fz < 0.25 ? (fz * 0.4 + (toGoalZ / gLen) * 0.6) : fz;
+        const dLen = Math.max(0.01, Math.hypot(dirX, dirZ));
+        const power = isHeader ? 23.0 : 19.0;
+        this.bvx = (dirX / dLen) * power;
+        this.bvz = (dirZ / dLen) * power;
+        this.bvy = isHeader ? 4.8 : 2.5;
+        if (isHeader) {
+          this.slowMoTimer = 0.22;
+          this.showCallout('¡CABEZAZO!', '#FACC15');
+        }
+        this.audio.playDenuncia(1);
+        void hapticTap('heavy');
+        this.spawnParticleBurst(this.bx, this.by, this.bz, 12, [0xfacc15, 0xffffff], 5.5);
+      }
+      return;
+    }
     const mods = getPlayerUpgradeModifiers(this.unlockedUpgrades);
     const repCostMult = this.stats.protestCostModifier * mods.protestCostMult;
 
@@ -1092,11 +1744,20 @@ export class CarondeletEngine {
     this.audio.playDialoguePop();
 
     if (prev.kind === 'era_result' && prev.canAdvanceEra) {
-      this.callbacks.onProgressUnlock(this.eraIndex, this.stats.score);
+      const stars =
+        1 +
+        (this.stats.hp >= this.stats.maxHp - 1 ? 1 : 0) +
+        (this.maxComboInEra >= 3 ? 1 : 0);
+      this.callbacks.onProgressUnlock(this.eraIndex, this.stats.score, stars);
       const nextIdx = getNextEraIndex(this.eraIndex);
       if (nextIdx !== null) {
         this.loadEraScene(nextIdx);
-        this.openEraIntroComic(ERAS[nextIdx]);
+        const nextEra = ERAS[nextIdx];
+        if (nextEra.missionMode === 'partido_gol_2001') {
+          this.launchEraIntroCutscene(nextEra);
+        } else {
+          this.openEraIntroComic(nextEra);
+        }
         this.emitHud(true);
       } else {
         this.phase = 'gameover';
@@ -1104,6 +1765,8 @@ export class CarondeletEngine {
         this.audio.playVictoryFanfare();
         this.callbacks.onPhaseChange('gameover', 'victory', { ...this.stats }, this.eraIndex);
       }
+    } else if (prev.kind === 'era_intro') {
+      this.launchEraIntroCutscene(ERAS[this.eraIndex]);
     }
   }
 
@@ -1172,13 +1835,17 @@ export class CarondeletEngine {
       obj.group.visible = false;
     }
 
-    const prevPlatica = this.stats.platica;
-    this.stats = applyObjectiveReward(this.stats, this.eraIndex, this.difficulty);
-    const earned = Math.max(0, this.stats.platica - prevPlatica);
-    if (earned > 0) {
-      this.walletPlatica += earned;
-      this.callbacks.onWalletChange(earned);
+    if (!era.isMemorial) {
+      const prevPlatica = this.stats.platica;
+      this.stats = applyObjectiveReward(this.stats, this.eraIndex, this.difficulty);
+      const earned = Math.max(0, this.stats.platica - prevPlatica);
+      if (earned > 0) {
+        this.walletPlatica += earned;
+        this.callbacks.onWalletChange(earned);
+      }
+      this.addCombo(1);
     }
+    void hapticTap('medium');
 
     this.audio.playPickup();
     this.spawnParticleBurst(
@@ -1219,9 +1886,65 @@ export class CarondeletEngine {
   }
 
   public triggerInteractOrDenuncia(): void {
-    if (this.phase !== 'playing' || this.activeDialogue) return;
+    if (this.phase !== 'playing' || this.activeDialogue || this.cutscene) return;
+
+    // -1. Soccer kick / header in 2001 Atahualpa mode (and block ALL dialogues on the pitch!)
+    if (ERAS[this.eraIndex]?.missionMode === 'partido_gol_2001') {
+      if (this.soccerBall && !this.goalScored2001 && (this.playerHasBall || Math.hypot(this.px - this.bx, this.pz - this.bz) < 2.5)) {
+        const isHeader = this.py > 0.22;
+        this.playerHasBall = false;
+        this.ballStealCooldown = 0.35;
+        const toGoalX = 0 - this.bx;
+        const toGoalZ = -10.2 - this.bz;
+        const gLen = Math.max(0.01, Math.hypot(toGoalX, toGoalZ));
+        const fx = Math.sin(this.pFacing);
+        const fz = Math.cos(this.pFacing);
+        const dirX = fz < 0.25 ? (fx * 0.4 + (toGoalX / gLen) * 0.6) : fx;
+        const dirZ = fz < 0.25 ? (fz * 0.4 + (toGoalZ / gLen) * 0.6) : fz;
+        const dLen = Math.max(0.01, Math.hypot(dirX, dirZ));
+        const power = isHeader ? 23.0 : 19.0;
+        this.bvx = (dirX / dLen) * power;
+        this.bvz = (dirZ / dLen) * power;
+        this.bvy = isHeader ? 4.8 : 2.5;
+        if (isHeader) {
+          this.slowMoTimer = 0.22;
+          this.showCallout('¡CABEZAZO!', '#FACC15');
+        }
+        this.audio.playDenuncia(1);
+        void hapticTap('heavy');
+        this.spawnParticleBurst(this.bx, this.by, this.bz, 12, [0xfacc15, 0xffffff], 5.5);
+      }
+      return;
+    }
+
+    // 0. If precision timing minigame is open, tapping ACCIÓN locks the cursor!
+    if (this.timingGame) {
+      this.tapTimingGame();
+      return;
+    }
 
     const era = ERAS[this.eraIndex];
+
+    // 0b. Check nearby transmision_ritmo precision point
+    if (era.missionMode === 'transmision_ritmo') {
+      for (const obj of this.objectives) {
+        if (!obj.collected && Math.hypot(this.px - obj.spec.x, this.pz - obj.spec.z) < 3.2) {
+          this.timingGame = {
+            target: obj,
+            cursor: 0.08,
+            dir: 1,
+            speed: 0.92,
+            zoneStart: 0.36,
+            zoneEnd: 0.64,
+            hits: 0,
+            needed: 3,
+          };
+          void hapticTap('light');
+          this.emitHud(true);
+          return;
+        }
+      }
+    }
 
     // 1. Check nearby Vigilia / Protest activation point (encender_protesta: hold [E] channels; tap starts channel!)
     if (era.missionMode === 'encender_protesta') {
@@ -1305,12 +2028,49 @@ export class CarondeletEngine {
       return;
     }
 
+    // 3b. Check interactive Role NPCs (vendedor, reportero, musico, ciudadano)
+    for (const npc of this.roleNpcs) {
+      if (npc.cooldown <= 0 && Math.hypot(this.px - npc.x, this.pz - npc.z) < 2.8) {
+        this.interactWithRoleNpc(npc);
+        return;
+      }
+    }
+
     // 4. Otherwise fire "¡DENUNCIA / CACEROLAZO!" shockwave (also smashes sabotage targets!)
     this.performDenuncia();
   }
 
   public openEraComicRecap(): void {
-    if (this.phase !== 'playing' || this.activeDialogue) return;
+    if (this.phase !== 'playing' || this.activeDialogue || this.cutscene) return;
+
+    // -1. Soccer kick / header in 2001 Atahualpa mode (and block ALL dialogues on the pitch!)
+    if (ERAS[this.eraIndex]?.missionMode === 'partido_gol_2001') {
+      if (this.soccerBall && !this.goalScored2001 && (this.playerHasBall || Math.hypot(this.px - this.bx, this.pz - this.bz) < 2.5)) {
+        const isHeader = this.py > 0.22;
+        this.playerHasBall = false;
+        this.ballStealCooldown = 0.35;
+        const toGoalX = 0 - this.bx;
+        const toGoalZ = -10.2 - this.bz;
+        const gLen = Math.max(0.01, Math.hypot(toGoalX, toGoalZ));
+        const fx = Math.sin(this.pFacing);
+        const fz = Math.cos(this.pFacing);
+        const dirX = fz < 0.25 ? (fx * 0.4 + (toGoalX / gLen) * 0.6) : fx;
+        const dirZ = fz < 0.25 ? (fz * 0.4 + (toGoalZ / gLen) * 0.6) : fz;
+        const dLen = Math.max(0.01, Math.hypot(dirX, dirZ));
+        const power = isHeader ? 23.0 : 19.0;
+        this.bvx = (dirX / dLen) * power;
+        this.bvz = (dirZ / dLen) * power;
+        this.bvy = isHeader ? 4.8 : 2.5;
+        if (isHeader) {
+          this.slowMoTimer = 0.22;
+          this.showCallout('¡CABEZAZO!', '#FACC15');
+        }
+        this.audio.playDenuncia(1);
+        void hapticTap('heavy');
+        this.spawnParticleBurst(this.bx, this.by, this.bz, 12, [0xfacc15, 0xffffff], 5.5);
+      }
+      return;
+    }
     this.openEraIntroComic(ERAS[this.eraIndex]);
   }
 
@@ -1331,7 +2091,7 @@ export class CarondeletEngine {
 
   private setDialogue(dialogue: ActiveDialogue | null): void {
     this.activeDialogue = dialogue;
-    this.justPressed.clear();
+    this.clearInputs();
     if (!dialogue) {
       historicalAudio.stopNarration();
     }
@@ -1341,9 +2101,10 @@ export class CarondeletEngine {
   private performDenuncia(): void {
     if (this.denunciaCooldown > 0) return;
     const mods = getPlayerUpgradeModifiers(this.unlockedUpgrades);
-    const radius = 4.4 * mods.denunciaRadiusMult;
+    const passive = getSkinPassive(this.selectedSkinId);
+    const radius = 4.4 * mods.denunciaRadiusMult * passive.radiusMult;
 
-    this.denunciaCooldown = 0.8;
+    this.denunciaCooldown = 0.48;
     this.shockwaveTimer = 0.36;
     this.shockwaveMaxScale = radius * 1.1;
     this.shockwaveRing.position.set(this.px, 0.09, this.pz);
@@ -1384,18 +2145,32 @@ export class CarondeletEngine {
       }
     }
 
+    let deflectedCount = 0;
     for (const proj of this.projectiles) {
-      if (!proj.active) continue;
-      if (Math.hypot(proj.x - this.px, proj.z - this.pz) <= radius) {
-        proj.active = false;
-        proj.mesh.visible = false;
+      if (!proj.active || proj.deflected) continue;
+      if (Math.hypot(proj.x - this.px, proj.z - this.pz) <= radius + 1.1) {
+        proj.deflected = true;
+        proj.vx = -proj.vx * 1.55;
+        proj.vz = -proj.vz * 1.55;
+        proj.life = 2.0;
+        deflectedCount += 1;
+        this.spawnParticleBurst(proj.x, proj.y, proj.z, 10, [0x38bdf8, 0xfacc15], 5.0);
       }
+    }
+    if (deflectedCount > 0) {
+      this.addCombo(2);
+      this.slowMoTimer = 0.26;
+      void hapticTap('heavy');
+      this.showCallout('¡DEVUELTO!', '#38BDF8', '¡PARRY!');
     }
 
     this.audio.playDenuncia(hitCount + (smashedObj ? 1 : 0));
     this.spawnParticleBurst(this.px, 0.9, this.pz, hitCount > 0 ? 16 : 8, [0xf4c430, 0xffffff], 4.8);
 
     if (hitCount > 0) {
+      this.addCombo(hitCount);
+      this.registerWaveStuns(hitCount);
+      void hapticTap('medium');
       this.audio.playOnomatopoeia('zas');
       const prevPlatica = this.stats.platica;
       this.stats = applyDenunciaBonus(this.stats, hitCount, this.difficulty);
@@ -1492,18 +2267,17 @@ export class CarondeletEngine {
   };
 
   private handleBlur = (): void => {
-    this.keysHeld.clear();
-    this.justPressed.clear();
+    this.clearInputs();
   };
 
   private handleVisibilityChange = (): void => {
     if (document.hidden) {
-      this.keysHeld.clear();
-      this.justPressed.clear();
+      this.clearInputs();
     }
   };
 
-  private handleCanvasClick = (): void => {
+  private handleCanvasClick = (e: PointerEvent): void => {
+    if (e.pointerType === 'touch') return;
     if (this.phase === 'playing' && !this.activeDialogue) {
       this.triggerInteractOrDenuncia();
     }
@@ -1567,17 +2341,124 @@ export class CarondeletEngine {
     }
     this.cameraTrauma = Math.max(0, this.cameraTrauma - dt * 1.65);
 
+    if (this.slowMoTimer > 0) {
+      this.slowMoTimer = Math.max(0, this.slowMoTimer - dt);
+    }
+    const timeScale = this.slowMoTimer > 0 ? 0.28 : 1.0;
+
     const simDt =
-      this.phase === 'playing' && !this.activeDialogue && this.hitstopTimer <= 0 ? dt : 0;
+      this.phase === 'playing' && !this.activeDialogue && !this.cutscene && this.hitstopTimer <= 0
+        ? dt * timeScale
+        : 0;
+
+    if (this.cutscene && this.phase === 'playing') {
+      this.cutscene.timer -= dt;
+      if (this.cutscene.kind === 'tiktok' || this.cutscene.kind === 'intro_dance') {
+        if (this.leaderRig) {
+          this.leaderRig.root.rotation.y = Math.sin(this.elapsed * 1.4) * 0.35;
+          animateCharacterRig(this.leaderRig, dt, this.elapsed, 0, 0, { dancing: true, baseScale: 1.15 });
+        }
+        if (Math.random() < 0.22) {
+          this.spawnParticleBurst(LEADER_POS.x + (Math.random() - 0.5) * 2, 2.2, LEADER_POS.z, 1, [0xf43f5e, 0x38bdf8, 0xfacc15], 2.5);
+        }
+      } else if (this.cutscene.kind === 'gol_2001') {
+        // 2-shot TV celebration: 0..3.5s player running, 3.5..7.5s close-up pan on realistic cheering fans!
+        const nextShot: 'player' | 'crowd' = this.cutscene.timer > 4.0 ? 'player' : 'crowd';
+        if (nextShot !== this.cutscene.shot) {
+          this.cutscene.shot = nextShot;
+          this.cutscene.caption =
+            nextShot === 'crowd' ? '¡EL ATAHUALPA EXPLOTA!' : '¡GOOOOOL! · 7 NOV 2001';
+          this.emitHud(true);
+        }
+
+        // Animate realistic foreground fans jumping in the north stand
+        for (let i = 0; i < this.celebrationFans.length; i++) {
+          const fan = this.celebrationFans[i];
+          animateCharacterRig(fan, dt, this.elapsed + i * 0.35, 0, 0, {
+            cheering: true,
+            baseScale: 1.02,
+          });
+        }
+
+        if (nextShot === 'player') {
+          const targetX = 12.5;
+          const targetZ = -5.5;
+          const dx = targetX - this.px;
+          const dz = targetZ - this.pz;
+          const dist = Math.hypot(dx, dz);
+          if (dist > 0.8) {
+            this.px += (dx / dist) * 6.5 * dt;
+            this.pz += (dz / dist) * 6.5 * dt;
+            this.pFacing = Math.atan2(dx, dz);
+          }
+          this.playerRig.root.visible = true;
+          this.playerRig.root.position.set(this.px, 0, this.pz);
+          this.playerRig.root.rotation.y = this.pFacing;
+          animateCharacterRig(this.playerRig, dt, this.elapsed, 7, this.elapsed * 14, {
+            celebratingGoal: true,
+            baseScale: 1.08,
+          });
+        }
+
+        if (Math.random() < 0.72) {
+          const cx = nextShot === 'crowd' ? (Math.random() - 0.5) * 18 : this.px + (Math.random() - 0.5) * 16;
+          const cz = nextShot === 'crowd' ? -14.5 + (Math.random() - 0.5) * 5 : this.pz + (Math.random() - 0.5) * 16;
+          this.spawnParticleBurst(cx, 7.2, cz, 2, [0xfacc15, 0x1d4ed8, 0xfacc15], 4.2);
+        }
+      }
+      if (this.cutscene.timer <= 0) {
+        this.skipCutscene();
+      }
+    }
 
     if (this.phase !== 'paused') {
       this.updateAmbientWorld(dt);
     }
+    if (this.phase === 'shop') {
+      this.pFacing += dt * 0.65;
+      this.playerRig.root.rotation.y = this.pFacing;
+      animateCharacterRig(this.playerRig, dt, this.elapsed, 0, 0, { baseScale: 1.05 });
+    }
 
     if (simDt > 0) {
       this.stats.elapsedSeconds += simDt;
+      if (this.speedBoostTimer > 0) {
+        this.speedBoostTimer = Math.max(0, this.speedBoostTimer - simDt);
+      }
+      if (this.rainTimer > 0) {
+        this.rainTimer = Math.max(0, this.rainTimer - simDt);
+        if (this.rainTimer <= 0) this.isRaining = false;
+      }
+      if (this.activeEventBanner) {
+        this.activeEventBanner.timer -= simDt;
+        if (this.activeEventBanner.timer <= 0) this.activeEventBanner = null;
+      }
+      if (this.stealthAlertRatio > 0) {
+        this.stealthAlertRatio = Math.max(0, this.stealthAlertRatio - simDt * 0.28);
+      }
+      if (this.comboTimer > 0) {
+        this.comboTimer = Math.max(0, this.comboTimer - simDt);
+        if (this.comboTimer <= 0) this.comboCount = 0;
+      }
+      if (this.timingGame) {
+        const tg = this.timingGame;
+        tg.cursor += tg.dir * tg.speed * simDt;
+        if (tg.cursor >= 1) {
+          tg.cursor = 1;
+          tg.dir = -1;
+        } else if (tg.cursor <= 0) {
+          tg.cursor = 0;
+          tg.dir = 1;
+        }
+        if (Math.hypot(this.px - tg.target.spec.x, this.pz - tg.target.spec.z) > 4.2) {
+          this.timingGame = null;
+        }
+      }
       this.updatePlayer(simDt);
       this.updateObjectives(simDt);
+      this.updateSpecialModes(simDt);
+      this.updateSoccerAndRelic(simDt);
+      this.updateRoleNpcsAndEvents(simDt);
       this.updateAllies(simDt);
       this.updateEnemies(simDt);
       this.updateProjectiles(simDt);
@@ -1610,8 +2491,32 @@ export class CarondeletEngine {
 
     this.justPressed.clear();
 
+    // Adaptive FPS scaler in 'auto' mode so low-end Android phones stay smooth
+    if (this.graphicsQuality === 'auto' && !this.isSoftwareGl && this.phase === 'playing') {
+      this.fpsAccum += rawDt;
+      this.fpsFrames += 1;
+      if (this.fpsAccum >= 1.5) {
+        const avgFps = this.fpsFrames / this.fpsAccum;
+        this.fpsAccum = 0;
+        this.fpsFrames = 0;
+        if (avgFps < 46) {
+          this.lowFpsStrikes += 1;
+          if (this.lowFpsStrikes >= 2) {
+            this.renderer.setPixelRatio(0.92);
+            this.renderer.shadowMap.enabled = false;
+            this.keyLight.castShadow = false;
+            this.handleResize();
+            this.lowFpsStrikes = -99; // Done downgrading
+          }
+        } else {
+          this.lowFpsStrikes = Math.max(0, this.lowFpsStrikes - 1);
+        }
+      }
+    }
+
     this.hudAccumulator += dt;
-    if (this.hudAccumulator >= 0.12) {
+    const hudInterval = this.timingGame ? 0.032 : 0.1;
+    if (this.hudAccumulator >= hudInterval) {
       this.hudAccumulator = 0;
       this.emitHud(false);
     }
@@ -1637,7 +2542,7 @@ export class CarondeletEngine {
       this.blackoutDark = false;
     }
 
-    this.world.updateAmbient(this.elapsed, this.blackoutDark);
+    this.world.updateAmbient(this.elapsed, this.blackoutDark, this.isRaining, this.goalScored2001);
 
     if (this.leaderRig && !this.activeDialogue) {
       animateCharacterRig(this.leaderRig, dt, this.elapsed, 0, 0, {
@@ -1670,15 +2575,28 @@ export class CarondeletEngine {
     this.healCooldown = Math.max(0, this.healCooldown - dt);
     this.invulnTimer = Math.max(0, this.invulnTimer - dt);
 
-    let ix = 0;
-    let iz = 0;
+    let ix = this.joyX;
+    let iz = this.joyY;
     if (this.keysHeld.has('KeyW') || this.keysHeld.has('ArrowUp')) iz -= 1;
     if (this.keysHeld.has('KeyS') || this.keysHeld.has('ArrowDown')) iz += 1;
     if (this.keysHeld.has('KeyA') || this.keysHeld.has('ArrowLeft')) ix -= 1;
     if (this.keysHeld.has('KeyD') || this.keysHeld.has('ArrowRight')) ix += 1;
 
+    // Optional Q/E-like yaw turning with ArrowLeft/Right on keyboard when in 1st person
+    if (this.cameraMode === 'first') {
+      if (this.keysHeld.has('KeyQ')) this.rotateFirstPerson(-260 * dt, 0);
+      if (this.keysHeld.has('KeyZ')) this.rotateFirstPerson(260 * dt, 0);
+      // Transform input vector relative to first-person yaw
+      const sinY = Math.sin(this.fpYaw);
+      const cosY = Math.cos(this.fpYaw);
+      const forward = -iz;
+      const right = ix;
+      ix = forward * sinY - right * cosY;
+      iz = forward * cosY + right * sinY;
+    }
+
     const len = Math.hypot(ix, iz);
-    if (len > 0) {
+    if (len > 1) {
       ix /= len;
       iz /= len;
     }
@@ -1712,7 +2630,8 @@ export class CarondeletEngine {
       this.dashCooldown <= 0
     ) {
       this.dashTimer = 0.2;
-      this.dashCooldown = 1.15 * mods.dashCooldownMult;
+      const passive = getSkinPassive(this.selectedSkinId);
+      this.dashCooldown = 1.15 * mods.dashCooldownMult * passive.dashCdMult;
       this.invulnTimer = Math.max(this.invulnTimer, 0.28);
       const dx = len > 0 ? ix : Math.sin(this.pFacing);
       const dz = len > 0 ? iz : Math.cos(this.pFacing);
@@ -1732,7 +2651,9 @@ export class CarondeletEngine {
     if (this.dashTimer > 0) {
       this.dashTimer = Math.max(0, this.dashTimer - dt);
     } else {
-      const moveSpeed = 8.4 * mods.moveSpeedMult;
+      const boostMult = this.speedBoostTimer > 0 ? 1.44 : 1.0;
+      const passive = getSkinPassive(this.selectedSkinId);
+      const moveSpeed = 8.4 * mods.moveSpeedMult * passive.speedMult * boostMult;
       const targetVx = ix * moveSpeed;
       const targetVz = iz * moveSpeed;
       const accel = 1 - Math.exp(-15 * dt);
@@ -1766,7 +2687,9 @@ export class CarondeletEngine {
     this.pz = resolved.z;
 
     const hSpeed = Math.hypot(this.pvx, this.pvz);
-    if (hSpeed > 0.65) {
+    if (this.cameraMode === 'first') {
+      this.pFacing = this.fpYaw;
+    } else if (hSpeed > 0.65) {
       const targetAngle = Math.atan2(this.pvx, this.pvz);
       let diff = targetAngle - this.pFacing;
       while (diff > Math.PI) diff -= Math.PI * 2;
@@ -1844,7 +2767,7 @@ export class CarondeletEngine {
       const nearby = this.objectives.find(
         (o) => !o.collected && Math.hypot(this.px - o.spec.x, this.pz - o.spec.z) < 3.0,
       );
-      if (nearby && this.keysHeld.has('KeyE')) {
+      if (nearby && (this.keysHeld.has('KeyE') || this.interactHeld)) {
         this.channelTarget = nearby;
         this.channelProgress = clamp(this.channelProgress + dt / 1.05, 0, 1);
         if (Math.random() < 0.35) {
@@ -1885,7 +2808,11 @@ export class CarondeletEngine {
       }
 
       const dist = Math.hypot(this.px - obj.spec.x, this.pz - obj.spec.z);
-      if (era.missionMode === 'marcha_recoleccion' && dist < 1.95) {
+      if ((era.missionMode === 'marcha_recoleccion' || era.missionMode === 'sigilo_archivo') && dist < 2.05) {
+        if (era.missionMode === 'sigilo_archivo' && this.stealthAlertRatio < 0.25) {
+          this.addCombo(2);
+          this.showCallout('¡SIGILO PERFECTO!', '#10B981');
+        }
         this.completeObjective(obj);
       } else if (era.missionMode === 'escolta_pueblo' && dist < 2.3) {
         this.completeObjective(obj);
@@ -2107,6 +3034,36 @@ export class CarondeletEngine {
       e.rig.root.rotation.y = e.facing;
       e.telegraphRing.position.set(e.x, 0.055, e.z);
 
+      if (e.visionCone) {
+        const activeCone = era.missionMode === 'sigilo_archivo' && e.state !== 'stunned';
+        e.visionCone.visible = activeCone;
+        if (activeCone) {
+          e.visionCone.position.set(e.x, 0.045, e.z);
+          e.visionCone.rotation.y = e.facing;
+          const dxP = this.px - e.x;
+          const dzP = this.pz - e.z;
+          const distP = Math.hypot(dxP, dzP);
+          let angleDiff = Math.atan2(dxP, dzP) - e.facing;
+          while (angleDiff > Math.PI) angleDiff -= Math.PI * 2;
+          while (angleDiff < -Math.PI) angleDiff += Math.PI * 2;
+          const spotted = distP < 7.4 && Math.abs(angleDiff) < Math.PI * 0.19;
+          const coneMat = e.visionCone.material as THREE.MeshBasicMaterial;
+          if (spotted) {
+            this.stealthAlertRatio = clamp(this.stealthAlertRatio + dt * 1.15, 0, 1);
+            coneMat.color.setHex(0xef4444);
+            coneMat.opacity = 0.38;
+            if (this.stealthAlertRatio >= 0.99 && e.state === 'patrol') {
+              e.state = 'chase';
+              this.showCallout('¡DESCUBIERTO!', '#EF4444', '¡ALERTA!');
+              void hapticTap('heavy');
+            }
+          } else {
+            coneMat.color.setHex(0xfacc15);
+            coneMat.opacity = 0.2;
+          }
+        }
+      }
+
       animateCharacterRig(e.rig, dt, this.elapsed, Math.hypot(e.vx, e.vz), e.walkPhase, {
         charging: e.state === 'windup',
         stunned: e.state === 'stunned',
@@ -2125,6 +3082,7 @@ export class CarondeletEngine {
     const slot = this.projectiles.find((p) => !p.active);
     if (!slot) return;
     slot.active = true;
+    slot.deflected = false;
     slot.x = x;
     slot.y = 1.25;
     slot.z = z;
@@ -2145,12 +3103,34 @@ export class CarondeletEngine {
       p.mesh.rotation.y += dt * 7;
       p.mesh.rotation.x += dt * 5;
 
-      const dist = Math.hypot(p.x - this.px, p.z - this.pz);
-      if (dist < 1.05 && this.py < 1.45) {
-        p.active = false;
-        p.mesh.visible = false;
-        this.damagePlayer(1, 10, p.x, p.z);
-        continue;
+      if (p.deflected) {
+        let hitEnemy = false;
+        for (const en of this.enemies) {
+          if (Math.hypot(p.x - en.x, p.z - en.z) < 1.35) {
+            en.state = 'stunned';
+            en.stateTimer = 2.2;
+            en.hasToken = false;
+            triggerCharacterHitFlash(en.rig, 0.14);
+            this.spawnParticleBurst(en.x, 1.3, en.z, 14, [0x38bdf8, 0xfacc15], 5.5);
+            hitEnemy = true;
+            this.registerWaveStuns(1);
+            break;
+          }
+        }
+        if (hitEnemy) {
+          p.active = false;
+          p.deflected = false;
+          p.mesh.visible = false;
+          continue;
+        }
+      } else {
+        const dist = Math.hypot(p.x - this.px, p.z - this.pz);
+        if (dist < 1.05 && this.py < 1.45) {
+          p.active = false;
+          p.mesh.visible = false;
+          this.damagePlayer(1, 10, p.x, p.z);
+          continue;
+        }
       }
 
       if (p.life <= 0 || Math.abs(p.x) > 25 || p.z < -14 || p.z > 25) {
@@ -2161,10 +3141,15 @@ export class CarondeletEngine {
   }
 
   private damagePlayer(damage: number, platicaLoss: number, fromX: number, fromZ: number): void {
+    if (ERAS[this.eraIndex]?.missionMode === 'partido_gol_2001') return; // No HP damage in soccer!
     if (this.invulnTimer > 0 || this.phase !== 'playing') return;
-    // Taking damage interrupts active vigil channeling!
+    // Taking damage interrupts active vigil channeling or timing minigame!
     this.channelProgress = 0;
     this.channelTarget = null;
+    this.timingGame = null;
+    this.comboCount = 0;
+    this.comboTimer = 0;
+    void hapticTap('heavy');
     this.invulnTimer = 1.2;
     this.hitstopTimer = 0.055;
     this.cameraTrauma = Math.min(1, this.cameraTrauma + 0.62);
@@ -2240,7 +3225,7 @@ export class CarondeletEngine {
   private updateCamera(dt: number): void {
     const damp = 1 - Math.exp(-6.5 * dt);
 
-    if (this.phase === 'title' || this.phase === 'episodes' || this.phase === 'shop') {
+    if (this.phase === 'title' || this.phase === 'episodes') {
       const orbit = this.elapsed * 0.16;
       _v1.set(
         15.5 + Math.sin(orbit) * 4.5,
@@ -2250,6 +3235,50 @@ export class CarondeletEngine {
       _v2.set(-4.5, 4.2, -10.5);
       this.camPos.lerp(_v1, damp);
       this.camLook.lerp(_v2, damp);
+    } else if (this.phase === 'shop') {
+      // Close-up showcase framing the player on the LEFT side (since the floating shop panel is on the RIGHT!)
+      _v1.set(this.px + 1.15, 1.55, this.pz + 4.0);
+      _v2.set(this.px + 1.15, 1.15, this.pz);
+      this.camPos.lerp(_v1, 1 - Math.exp(-9 * dt));
+      this.camLook.lerp(_v2, 1 - Math.exp(-9 * dt));
+    } else if (this.cutscene) {
+      if (this.cutscene.kind === 'tiktok' || this.cutscene.kind === 'intro_dance') {
+        _v1.set(LEADER_POS.x, 1.55, LEADER_POS.z + 3.4);
+        _v2.set(LEADER_POS.x, 1.25, LEADER_POS.z);
+        this.camPos.lerp(_v1, 1 - Math.exp(-8 * dt));
+        this.camLook.lerp(_v2, 1 - Math.exp(-8 * dt));
+      } else if (this.cutscene.kind === 'gol_2001' && this.cutscene.shot === 'crowd') {
+        // Close-up TV panning shot across the realistic yellow/blue cheering fans in the north stand!
+        const pan = Math.sin(this.elapsed * 0.75) * 5.2;
+        _v1.set(pan, 3.65, -10.8);
+        _v2.set(pan * 0.85, 3.15, -15.6);
+        this.camPos.lerp(_v1, 1 - Math.exp(-6 * dt));
+        this.camLook.lerp(_v2, 1 - Math.exp(-6 * dt));
+      } else if (this.cutscene.kind === 'story_pan' || this.cutscene.kind === 'memorial') {
+        const sweep = this.elapsed * (this.cutscene.kind === 'memorial' ? 0.22 : 0.45);
+        _v1.set(Math.sin(sweep) * 14, this.cutscene.kind === 'memorial' ? 10.5 : 8.2, 13 + Math.cos(sweep) * 4);
+        _v2.set(0, 2.5, -4);
+        this.camPos.lerp(_v1, 1 - Math.exp(-4.5 * dt));
+        this.camLook.lerp(_v2, 1 - Math.exp(-4.5 * dt));
+      } else {
+        const a = this.elapsed * 0.9;
+        _v1.set(this.px + Math.sin(a) * 6.5, 3.2, this.pz + Math.cos(a) * 6.5);
+        _v2.set(this.px, 1.4, this.pz);
+        this.camPos.lerp(_v1, 1 - Math.exp(-6 * dt));
+        this.camLook.lerp(_v2, 1 - Math.exp(-6 * dt));
+      }
+    } else if (this.cameraMode === 'first') {
+      const hSpeed = Math.hypot(this.pvx, this.pvz);
+      const bob = this.grounded && hSpeed > 0.8 ? Math.sin(this.walkPhase * 2.1) * 0.055 : 0;
+      const eyeY = this.py + 1.68 + bob;
+      this.camPos.set(this.px, eyeY, this.pz);
+      const lookDist = 10;
+      const cosP = Math.cos(this.fpPitch);
+      this.camLook.set(
+        this.px + Math.sin(this.fpYaw) * cosP * lookDist,
+        eyeY + Math.sin(this.fpPitch) * lookDist,
+        this.pz + Math.cos(this.fpYaw) * cosP * lookDist,
+      );
     } else {
       let targetCamX = clamp(this.px * 0.9, -21, 21);
       let targetCamZ = clamp(this.pz + 10.6, 0.5, 27.5);
@@ -2274,7 +3303,8 @@ export class CarondeletEngine {
     const sx = shake > 0.002 ? (Math.random() - 0.5) * shake : 0;
     const sy = shake > 0.002 ? (Math.random() - 0.5) * shake : 0;
 
-    const targetFov = this.dashTimer > 0 ? 51 : 46;
+    const baseFov = this.phase === 'shop' ? 38 : this.cameraMode === 'first' ? 66 : 46;
+    const targetFov = this.dashTimer > 0 || this.speedBoostTimer > 0 ? baseFov + 7 : baseFov;
     if (Math.abs(this.camera.fov - targetFov) > 0.05) {
       this.camera.fov += (targetFov - this.camera.fov) * (1 - Math.exp(-10 * dt));
       this.camera.updateProjectionMatrix();
@@ -2284,20 +3314,622 @@ export class CarondeletEngine {
     this.camera.lookAt(this.camLook);
   }
 
-  private getNearbyPrompt(): string | null {
-    if (this.phase !== 'playing' || this.activeDialogue) return null;
+  private spawnRoleNpcs(era: EraDefinition): void {
+    const configs: Array<{ kind: RoleNpcKind; label: string; color: number; x: number; z: number; look: CharacterLook }> = [
+      {
+        kind: 'vendedor',
+        label: 'Encebollero (+1 Vida)',
+        color: 0x10b981,
+        x: -10.5,
+        z: 1.5,
+        look: { skinColor: 0xd9a17b, coatColor: 0xf8fafc, pantsColor: 0x1e293b, accentColor: 0x10b981, hatStyle: 'cap', hatColor: 0x10b981, propType: 'none' },
+      },
+      {
+        kind: 'reportero',
+        label: 'Reportero (+Pueblo)',
+        color: 0x38bdf8,
+        x: 10.2,
+        z: 1.2,
+        look: { skinColor: 0xe0b28e, coatColor: 0x334155, pantsColor: 0x0f172a, accentColor: 0x38bdf8, hatStyle: 'beanie', hatColor: 0x1e293b, propType: 'camera' },
+      },
+      {
+        kind: 'musico',
+        label: 'Músico (Turbo)',
+        color: 0xfacc15,
+        x: -9.5,
+        z: 13.8,
+        look: { skinColor: 0xc98b63, coatColor: 0x7c2d12, pantsColor: 0x1c1917, accentColor: 0xfacc15, hatStyle: 'andino', hatColor: 0x292524, outfitStyle: 'poncho', propType: 'guitar' },
+      },
+      {
+        kind: 'ciudadano',
+        label: era.isMemorial ? 'Vecino solidario' : 'Vecino (+$20)',
+        color: 0xe2e8f0,
+        x: 9.8,
+        z: 14.0,
+        look: { skinColor: 0xdfa984, coatColor: 0xfefce8, pantsColor: 0xbe123c, accentColor: 0xf4c430, hatStyle: 'panama', hatColor: 0xf7ecd2, outfitStyle: 'pollera', hairStyle: 'braids' },
+      },
+    ];
+    for (const cfg of configs) {
+      const safe = resolvePlazaPosition(cfg.x, cfg.z, 0.8, era.venue);
+      const rig = buildAnimatedCharacter(cfg.look, 'ally', this.shadowTex, 0.94);
+      rig.root.position.set(safe.x, 0, safe.z);
+      this.eraActorsGroup.add(rig.root);
+      const halo = new THREE.Mesh(
+        new THREE.RingGeometry(0.65, 0.88, 18),
+        new THREE.MeshBasicMaterial({ color: cfg.color, transparent: true, opacity: 0.55, side: THREE.DoubleSide, depthWrite: false }),
+      );
+      halo.rotation.x = -Math.PI / 2;
+      halo.position.set(safe.x, 0.04, safe.z);
+      this.eraActorsGroup.add(halo);
+      this.roleNpcs.push({
+        kind: cfg.kind,
+        label: cfg.label,
+        rig,
+        halo,
+        x: safe.x,
+        z: safe.z,
+        homeX: safe.x,
+        homeZ: safe.z,
+        facing: Math.random() * Math.PI * 2,
+        walkPhase: Math.random() * 6,
+        cooldown: 0,
+      });
+    }
+  }
+
+  private interactWithRoleNpc(npc: RoleNpcActor): void {
     const era = ERAS[this.eraIndex];
+    npc.cooldown = 18;
+    void hapticTap('medium');
+    this.audio.playPickup();
+    this.spawnParticleBurst(npc.x, 1.3, npc.z, 12, [0xfacc15, 0x34d399, 0x38bdf8], 4.2);
+
+    if (npc.kind === 'vendedor') {
+      this.stats.hp = Math.min(this.stats.maxHp, this.stats.hp + 1);
+      this.showCallout('+1 AGUANTE · ¡BUEN PROVECHO!', '#10B981');
+    } else if (npc.kind === 'reportero') {
+      this.stats.popularidad += 25;
+      this.addCombo(1);
+      this.showCallout('¡PORTADA! +25 PUEBLO', '#38BDF8', '¡FLASH!');
+    } else if (npc.kind === 'musico') {
+      this.speedBoostTimer = 7.5;
+      this.dashCooldown = 0;
+      this.showCallout('¡RITMO ANDINO! TURBO', '#FACC15', '¡ARRIBA!');
+    } else {
+      if (!era.isMemorial) {
+        this.walletPlatica += 20;
+        this.callbacks.onWalletChange(20);
+        this.showCallout('¡APOYO VECINAL! +$20', '#F4C430');
+      } else {
+        this.stats.popularidad += 15;
+        this.showCallout('Unidos en memoria', '#C084FC');
+      }
+    }
+    this.emitHud(true);
+  }
+
+  private triggerEventBanner(title: string, color: string): void {
+    this.eventId += 1;
+    this.activeEventBanner = { title, color, id: this.eventId, timer: 3.4 };
+    this.emitHud(true);
+  }
+
+  private spawnDynamicEnemy(scale = 1.0, label = 'Patrulla Extra'): void {
+    const era = ERAS[this.eraIndex];
+    const angle = Math.random() * Math.PI * 2;
+    const rawX = Math.cos(angle) * 16;
+    const rawZ = 7 + Math.sin(angle) * 10;
+    const pos = resolvePlazaPosition(rawX, rawZ, 0.8, era.venue);
+    const archetypes: EnemyArchetype[] = ['pipon', 'troll', 'contraloria'];
+    const arch = scale > 1.2 ? 'contraloria' : archetypes[Math.floor(Math.random() * archetypes.length)];
+    const rig = buildAnimatedCharacter(FALLBACK_ENEMY_LOOKS[arch], 'enemy', this.shadowTex, scale);
+    rig.root.position.set(pos.x, 0, pos.z);
+    this.eraActorsGroup.add(rig.root);
+    const telegraphRing = new THREE.Mesh(
+      new THREE.RingGeometry(0.65 * scale, 1.0 * scale, 20),
+      new THREE.MeshBasicMaterial({ color: 0xef4444, side: THREE.DoubleSide, transparent: true, opacity: 0, depthWrite: false }),
+    );
+    telegraphRing.rotation.x = -Math.PI / 2;
+    telegraphRing.position.set(pos.x, 0.055, pos.z);
+    this.eraActorsGroup.add(telegraphRing);
+    this.enemies.push({
+      archetype: arch,
+      name: label,
+      rig,
+      x: pos.x,
+      z: pos.z,
+      vx: 0,
+      vz: 0,
+      homeX: pos.x,
+      homeZ: pos.z,
+      patrolRadius: 7,
+      patrolAngle: Math.random() * Math.PI * 2,
+      facing: 0,
+      walkPhase: 0,
+      state: 'chase',
+      stateTimer: 0,
+      attackCooldown: 1.4,
+      chargeDirX: 0,
+      chargeDirZ: 1,
+      telegraphRing,
+      hasToken: false,
+    });
+    this.spawnParticleBurst(pos.x, 1.2, pos.z, 10, [0xef4444, 0xfacc15], 4.0);
+  }
+
+  private updateRoleNpcsAndEvents(dt: number): void {
+    const era = ERAS[this.eraIndex];
+    for (const npc of this.roleNpcs) {
+      if (npc.cooldown > 0) npc.cooldown = Math.max(0, npc.cooldown - dt);
+      npc.halo.visible = npc.cooldown <= 0;
+      if (npc.halo.visible) {
+        npc.halo.scale.setScalar(1 + Math.sin(this.elapsed * 4 + npc.homeX) * 0.08);
+      }
+      const wanderX = npc.homeX + Math.cos(this.elapsed * 0.55 + npc.homeZ) * 1.4;
+      const wanderZ = npc.homeZ + Math.sin(this.elapsed * 0.45 + npc.homeX) * 1.4;
+      const dx = wanderX - npc.x;
+      const dz = wanderZ - npc.z;
+      npc.x += dx * dt * 1.2;
+      npc.z += dz * dt * 1.2;
+      npc.facing = Math.atan2(dx, dz);
+      npc.walkPhase += Math.hypot(dx, dz) * dt * 2.5;
+      npc.rig.root.position.set(npc.x, 0, npc.z);
+      npc.rig.root.rotation.y = npc.facing;
+      npc.halo.position.set(npc.x, 0.04, npc.z);
+      animateCharacterRig(npc.rig, dt, this.elapsed, 0.8, npc.walkPhase, {
+        cheering: npc.kind === 'musico',
+        baseScale: 0.94,
+      });
+    }
+
+    // Dynamic bonus pickups (from events)
+    for (const b of this.bonusPickups) {
+      if (b.collected) continue;
+      b.life -= dt;
+      b.mesh.rotation.y += dt * 3.5;
+      b.mesh.position.y = 0.9 + Math.sin(this.elapsed * 5 + b.x) * 0.2;
+      if (Math.hypot(this.px - b.x, this.pz - b.z) < 1.8) {
+        b.collected = true;
+        b.mesh.visible = false;
+        this.walletPlatica += 25;
+        this.callbacks.onWalletChange(25);
+        this.addCombo(1);
+        this.audio.playPickup();
+        this.showCallout('¡VOLANTE DORADO! +$25', '#FACC15');
+      } else if (b.life <= 0) {
+        b.collected = true;
+        b.mesh.visible = false;
+      }
+    }
+
+    // Skip random events in pure soccer match
+    if (era.missionMode === 'partido_gol_2001') return;
+
+    // Trigger dynamic world event every ~19–24 seconds
+    this.eventCooldown -= dt;
+    if (this.eventCooldown <= 0) {
+      this.eventCooldown = 20 + Math.random() * 6;
+      const roll = Math.floor(Math.random() * (era.isMemorial ? 2 : 4));
+      if (roll === 0) {
+        this.isRaining = true;
+        this.rainTimer = 14;
+        this.triggerEventBanner('Llovizna andina en la plaza', '#38BDF8');
+      } else if (roll === 1) {
+        this.spawnAlly(this.px + (Math.random() > 0.5 ? 2.5 : -2.5), this.pz + 1.5, false, this.allies.length % 3);
+        this.triggerEventBanner('¡Llegó un aliado voluntario!', '#10B981');
+      } else if (roll === 2) {
+        for (let i = 0; i < 3; i++) {
+          const px = (Math.random() - 0.5) * 26;
+          const pz = 2 + Math.random() * 14;
+          const safe = resolvePlazaPosition(px, pz, 0.5, era.venue);
+          const mesh = new THREE.Mesh(
+            new THREE.OctahedronGeometry(0.42, 0),
+            new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0xf59e0b, emissiveIntensity: 0.9 }),
+          );
+          mesh.position.set(safe.x, 1.0, safe.z);
+          this.eraActorsGroup.add(mesh);
+          this.bonusPickups.push({ mesh, x: safe.x, z: safe.z, collected: false, life: 14 });
+        }
+        this.triggerEventBanner('¡Lluvia de volantes dorados!', '#FACC15');
+      } else {
+        this.spawnDynamicEnemy(1.05, 'Patrulla de Refuerzo');
+        this.triggerEventBanner('¡Alerta! Patrulla de refuerzo', '#EF4444');
+      }
+    }
+  }
+
+  private completeAllMissionObjectives(calloutText: string): void {
+    const era = ERAS[this.eraIndex];
+    if (this.objectives.every((o) => o.collected)) return;
+    this.objectives.forEach((o) => {
+      o.collected = true;
+      o.group.visible = false;
+    });
+    if (this.relayRing) this.relayRing.visible = false;
+    this.missionTimerSec = null;
+    if (!era.isMemorial) {
+      this.walletPlatica += 60;
+      this.callbacks.onWalletChange(60);
+    }
+    this.audio.playOnomatopoeia('aplauso');
+    void hapticTap('heavy');
+    this.showCallout(calloutText, '#10B981', '¡LOGRADO!');
+    this.emitHud(true);
+  }
+
+  private registerWaveStuns(count: number): void {
+    const era = ERAS[this.eraIndex];
+    if (era.missionMode !== 'oleada_resistencia' || this.objectives.every((o) => o.collected)) return;
+    this.waveDefeated += count;
+    if (this.waveDefeated >= this.waveNeeded) {
+      if (!this.isEndless && this.waveCurrent >= 3) {
+        this.slowMoTimer = 0.32;
+        this.completeAllMissionObjectives(`¡OLEADAS SUPERADAS! HABLA CON ${era.leaderName.toUpperCase()}`);
+      } else {
+        this.waveCurrent += 1;
+        this.waveDefeated = 0;
+        this.waveNeeded = 2 + this.waveCurrent;
+        if (this.isEndless) this.callbacks.onEndlessWave?.(this.waveCurrent);
+        this.spawnDynamicEnemy(1.05, 'Refuerzo de Oleada');
+        if (this.waveCurrent % 3 === 0) {
+          this.spawnDynamicEnemy(1.48, 'Jefe de Operaciones');
+          this.triggerEventBanner(`¡OLEADA ${this.waveCurrent} · MINI-JEFE!`, '#EF4444');
+        } else {
+          this.triggerEventBanner(
+            this.isEndless ? `¡OLEADA ${this.waveCurrent}!` : `¡OLEADA ${this.waveCurrent}/3!`,
+            '#F59E0B',
+          );
+        }
+        this.emitHud(true);
+      }
+    }
+  }
+
+  private updateSpecialModes(dt: number): void {
+    const era = ERAS[this.eraIndex];
+    if (this.objectives.every((o) => o.collected)) return;
+
+    if (this.missionTimerSec !== null) {
+      this.missionTimerSec = Math.max(0, this.missionTimerSec - dt);
+      if (this.missionTimerSec <= 0) {
+        this.damagePlayer(1, 0, this.px, this.pz - 1);
+        this.missionTimerSec = 12;
+        this.showCallout('¡TIEMPO EXTRA +12s!', '#EF4444');
+      }
+    }
+
+    if (era.missionMode === 'escape_ciudad') {
+      for (const pad of this.boostPads) {
+        if (pad.cd > 0) pad.cd = Math.max(0, pad.cd - dt);
+        pad.mesh.scale.setScalar(1 + Math.sin(this.elapsed * 6 + pad.x) * 0.08);
+        if (pad.cd <= 0 && Math.hypot(this.px - pad.x, this.pz - pad.z) < 1.9) {
+          pad.cd = 3.5;
+          this.speedBoostTimer = 2.8;
+          this.audio.playDash();
+          void hapticTap('medium');
+          this.spawnParticleBurst(pad.x, 0.4, pad.z, 12, [0x06b6d4, 0xffffff], 5.0);
+          this.showCallout('¡TURBO!', '#06B6D4');
+        }
+      }
+      if (this.extractionPortal) {
+        this.extractionPortal.children[0].scale.setScalar(1 + Math.sin(this.elapsed * 5) * 0.05);
+        if (Math.hypot(this.px - 0, this.pz - 19.2) < 2.8) {
+          this.completeAllMissionObjectives(`¡ESCAPE EXITOSO! HABLA CON ${era.leaderName.toUpperCase()}`);
+        }
+      }
+    } else if (era.missionMode === 'relevo_mensajero' && this.relayRing) {
+      const wp = this.relayWaypoints[this.relayIndex];
+      if (wp) {
+        this.relayRing.rotation.y += dt * 2.2;
+        if (Math.hypot(this.px - wp.x, this.pz - wp.z) < 2.3) {
+          this.relayIndex += 1;
+          this.speedBoostTimer = 2.2;
+          this.audio.playPickup();
+          void hapticTap('medium');
+          this.spawnParticleBurst(wp.x, 1.8, wp.z, 14, [0xfacc15, 0xffffff], 5.2);
+          if (this.relayIndex >= this.relayWaypoints.length) {
+            this.completeAllMissionObjectives(`¡POSTA COMPLETA! HABLA CON ${era.leaderName.toUpperCase()}`);
+          } else {
+            const next = this.relayWaypoints[this.relayIndex];
+            this.relayRing.position.set(next.x, 1.8, next.z);
+            if (this.missionTimerSec !== null) this.missionTimerSec += 6;
+            this.addCombo(1);
+            this.showCallout(`ANILLO ${this.relayIndex}/${this.relayWaypoints.length} · +6s`, '#FACC15');
+          }
+        }
+      }
+    }
+  }
+
+  private updateSoccerAndRelic(dt: number): void {
+    const era = ERAS[this.eraIndex];
+
+    // 1. Update 3D Flashlight in blackout eras
+    if (era.isBlackoutEra && this.blackoutDark && this.phase === 'playing') {
+      this.flashlight.intensity = 18;
+      this.flashlight.position.set(this.px, this.py + 1.5, this.pz);
+      this.flashlightTarget.position.set(
+        this.px + Math.sin(this.pFacing) * 10,
+        0.5,
+        this.pz + Math.cos(this.pFacing) * 10,
+      );
+    } else {
+      this.flashlight.intensity = 0;
+    }
+
+    // 2. Update Hidden Golden Relic
+    if (this.relicMesh && !this.relicCollected) {
+      this.relicMesh.rotation.y += dt * 2.8;
+      this.relicMesh.position.y = 1.05 + Math.sin(this.elapsed * 4) * 0.18;
+      if (Math.hypot(this.px - this.relicMesh.position.x, this.pz - this.relicMesh.position.z) < 1.8) {
+        this.relicCollected = true;
+        this.relicMesh.visible = false;
+        this.callbacks.onRelicFound?.(era.id);
+        this.stats.score += 200;
+        this.audio.playPickup();
+        void hapticTap('heavy');
+        this.spawnParticleBurst(this.relicMesh.position.x, 1.2, this.relicMesh.position.z, 20, [0xfacc15, 0xffffff], 5.5);
+        this.showCallout('¡RELIQUIA OCULTA! +200', '#FACC15');
+      }
+    }
+
+    // 3. Update 2001 Atahualpa Soccer Ball Physics (magnet dribble + steal without damage + 2-shot celebration!)
+    this.nearBall = false;
+    if (this.ballStealCooldown > 0) this.ballStealCooldown = Math.max(0, this.ballStealCooldown - dt);
+    if (this.soccerBall && !this.goalScored2001) {
+      const distP = Math.hypot(this.px - this.bx, this.pz - this.bz);
+      if (!this.playerHasBall && this.ballStealCooldown <= 0 && distP < 1.55 && this.by < 1.7) {
+        this.playerHasBall = true;
+        this.bvx = 0;
+        this.bvy = 0;
+        this.bvz = 0;
+        void hapticTap('light');
+      }
+      this.nearBall = this.playerHasBall || distP < 2.5;
+
+      if (this.playerHasBall) {
+        // Magnetic dribble glued right in front of player's feet!
+        const hSpd = Math.hypot(this.pvx, this.pvz);
+        this.bx = this.px + Math.sin(this.pFacing) * 0.92;
+        this.bz = this.pz + Math.cos(this.pFacing) * 0.92;
+        this.by = 0.42 + (hSpd > 0.4 ? Math.abs(Math.sin(this.walkPhase * 1.6)) * 0.06 : 0);
+        this.soccerBall.rotation.x += hSpd * dt * 1.8;
+
+        // Defenders try to STEAL the ball (no HP damage!)
+        for (let i = 0; i < 2; i++) {
+          const def = this.enemies[i];
+          if (def && def.state !== 'stunned' && Math.hypot(def.x - this.px, def.z - this.pz) < 1.35) {
+            this.playerHasBall = false;
+            this.ballStealCooldown = 0.95;
+            this.bvx = (def.x - this.px) * 6 + (Math.random() - 0.5) * 6;
+            this.bvz = 7.8;
+            this.bvy = 1.6;
+            def.state = 'recover';
+            def.stateTimer = 1.1;
+            this.audio.playLand();
+            void hapticTap('medium');
+            this.showCallout('¡TE LA QUITARON!', '#38BDF8');
+            break;
+          }
+        }
+      } else {
+        this.bvy -= 18 * dt;
+        this.bx += this.bvx * dt;
+        this.by += this.bvy * dt;
+        this.bz += this.bvz * dt;
+        if (this.by <= 0.42) {
+          this.by = 0.42;
+          this.bvy = Math.abs(this.bvy) > 1.5 ? Math.abs(this.bvy) * 0.45 : 0;
+          const drag = Math.exp(-3.2 * dt);
+          this.bvx *= drag;
+          this.bvz *= drag;
+        }
+      }
+
+      // Goalkeeper AI (3rd enemy patrols goal mouth)
+      const gk = this.enemies[2];
+      if (gk) {
+        const targetGx = clamp(this.bx * 0.72, -3.5, 3.5);
+        gk.x += (targetGx - gk.x) * Math.min(1, dt * 3.8);
+        gk.z = -8.4;
+        if (!this.playerHasBall && Math.hypot(gk.x - this.bx, gk.z - this.bz) < 1.25 && this.bvz < 0 && this.by < 2.3) {
+          this.bvz = Math.abs(this.bvz) * 0.7;
+          this.bvx = (Math.random() - 0.5) * 10;
+          this.audio.playLand();
+          this.showCallout('¡ATAJADA!', '#38BDF8');
+        }
+      }
+
+      // Check GOAL!
+      if (this.bz < -9.85 && Math.abs(this.bx) < 4.35 && this.by < 3.25) {
+        this.goalScored2001 = true;
+        this.playerHasBall = false;
+        this.soccerBall.visible = false;
+        this.slowMoTimer = 0.32;
+        this.clearInputs();
+        this.world.setStadiumGoalScored(true, this.renderer.capabilities.getMaxAnisotropy());
+        this.audio.playStadiumGoalRoar();
+        void hapticTap('heavy');
+
+        // Spawn 2 yellow teammates running to celebrate with player
+        this.spawnAlly(this.px - 2.2, this.pz + 1.0, true, 0);
+        this.spawnAlly(this.px + 2.2, this.pz + 1.0, true, 1);
+
+        // Spawn 10 realistic full-body cheering fans in north stand front row (8 yellow, 2 blue!)
+        const skins = [0xe0b28e, 0xd1946a, 0xc98b63, 0x9e6240, 0xd9a17b];
+        const hats: CharacterLook['hatStyle'][] = ['none', 'cap', 'panama', 'none', 'cap'];
+        for (let i = 0; i < 10; i++) {
+          const isBlue = i === 3 || i === 7; // 8 yellow, 2 blue!
+          const fanRig = buildAnimatedCharacter(
+            {
+              skinColor: skins[i % skins.length],
+              coatColor: isBlue ? 0x1d4ed8 : 0xfacc15,
+              pantsColor: isBlue ? 0xfacc15 : 0x1e3a8a,
+              accentColor: 0xdc2626,
+              hatStyle: hats[i % hats.length],
+              hatColor: isBlue ? 0x1d4ed8 : 0xfacc15,
+              hairStyle: i % 3 === 0 ? 'curly' : i % 3 === 1 ? 'short' : 'long',
+            },
+            'ally',
+            this.shadowTex,
+            1.02,
+          );
+          fanRig.root.position.set(-7.2 + i * 1.6, 2.08, -15.35);
+          fanRig.root.rotation.y = 0; // Facing the pitch/camera!
+          this.eraActorsGroup.add(fanRig.root);
+          this.celebrationFans.push(fanRig);
+        }
+
+        this.cutscene = {
+          kind: 'gol_2001',
+          timer: 7.5,
+          shot: 'player',
+          caption: '¡GOOOOOL! · 7 NOV 2001',
+          subtext: 'ECUADOR 1 - 1 URUGUAY · ¡CLASIFICADOS AL MUNDIAL!',
+        };
+        this.emitHud(true);
+        return;
+      }
+      // Keep ball inside pitch walls
+      if (Math.abs(this.bx) > 18.4) {
+        this.bx = Math.sign(this.bx) * 18.4;
+        this.bvx = -this.bvx * 0.7;
+      }
+      if (this.bz > 19.6) {
+        this.bz = 19.6;
+        this.bvz = -this.bvz * 0.7;
+      } else if (this.bz < -9.8 && Math.abs(this.bx) >= 4.35) {
+        this.bz = -9.8;
+        this.bvz = Math.abs(this.bvz) * 0.65;
+      }
+      this.soccerBall.position.set(this.bx, this.by, this.bz);
+      this.soccerBall.rotation.x += this.bvz * dt * 1.4;
+      this.soccerBall.rotation.z -= this.bvx * dt * 1.4;
+    }
+
+    // 4. Update 3D Compass Arrow pointing to active target
+    let tx: number | null = null;
+    let tz: number | null = null;
+    if (era.missionMode === 'partido_gol_2001' && !this.goalScored2001) {
+      if (!this.playerHasBall) {
+        tx = this.bx; tz = this.bz;
+      } else {
+        tx = 0; tz = -9.8;
+      }
+    } else if (era.missionMode === 'escape_ciudad' && !this.objectives.every((o) => o.collected)) {
+      tx = 0; tz = 19.2;
+    } else if (era.missionMode === 'relevo_mensajero' && this.relayWaypoints[this.relayIndex] && !this.objectives.every((o) => o.collected)) {
+      tx = this.relayWaypoints[this.relayIndex].x;
+      tz = this.relayWaypoints[this.relayIndex].z;
+    } else {
+      let bestDist = Infinity;
+      for (const o of this.objectives) {
+        if (o.collected) continue;
+        const d = Math.hypot(this.px - o.spec.x, this.pz - o.spec.z);
+        if (d < bestDist) {
+          bestDist = d;
+          tx = o.spec.x;
+          tz = o.spec.z;
+        }
+      }
+      if (tx === null && !this.isEndless) {
+        tx = LEADER_POS.x;
+        tz = LEADER_POS.z;
+      }
+    }
+    if (tx !== null && tz !== null && this.phase === 'playing' && !this.activeDialogue && !this.cutscene) {
+      const ang = Math.atan2(tx - this.px, tz - this.pz);
+      this.compassArrow.visible = true;
+      this.compassArrow.position.set(this.px + Math.sin(ang) * 1.55, 0.35 + Math.sin(this.elapsed * 6) * 0.08, this.pz + Math.cos(ang) * 1.55);
+      this.compassArrow.rotation.y = ang;
+    } else {
+      this.compassArrow.visible = false;
+    }
+  }
+
+  private launchEraIntroCutscene(era: EraDefinition): void {
+    this.clearInputs();
+    // 4 solemn, name-free commemorative intros for Memoria Cívica chapters
+    const memorials: Record<string, { caption: string; subtext: string }> = {
+      era_1988_yambo_restrepo: {
+        caption: 'En memoria de quienes buscaron la verdad',
+        subtext: 'La persistencia ciudadana es más fuerte que el silencio.',
+      },
+      era_2018_nos_faltan_3: {
+        caption: 'Que la voz libre nunca se apague',
+        subtext: 'En homenaje a quienes informan con valentía.',
+      },
+      era_2022_pusuqui: {
+        caption: 'Justicia, dignidad y no repetición',
+        subtext: 'Que ninguna vida vuelva a ser silenciada.',
+      },
+      era_2024_malvinas: {
+        caption: 'Cuidar la niñez es cuidar el futuro',
+        subtext: 'Unidos en respeto, memoria y esperanza.',
+      },
+    };
+    if (era.isMemorial && memorials[era.id]) {
+      const m = memorials[era.id];
+      this.audio.playMemorialChime();
+      this.cutscene = { kind: 'memorial', timer: 3.8, caption: m.caption, subtext: m.subtext };
+      this.emitHud(true);
+      return;
+    }
+
+    if (era.id === 'era_2024_quitofest_lolabum') {
+      this.cutscene = {
+        kind: 'tiktok',
+        timer: 5.8,
+        handle: '@PalacioTrends · En vivo',
+        caption: 'Cuando se va la luz pero toca subir trend',
+        subtext: '♪ Sonido original — Apagón Remix (Parodia)',
+      };
+    } else if (era.id === 'era_1996_abdala') {
+      this.cutscene = {
+        kind: 'intro_dance',
+        timer: 3.8,
+        caption: '¡Arranca el show de la tarima!',
+        subtext: 'Luces, micrófono y promesas en el malecón',
+      };
+    } else if (era.id === 'era_2001_clasificacion') {
+      this.cutscene = {
+        kind: 'story_pan',
+        timer: 3.0,
+        caption: '7 DE NOVIEMBRE DE 2001 · ATAHUALPA',
+        subtext: 'Minuto 72 · Ecuador 0 - 1 Uruguay · ¡Un gol al Mundial!',
+      };
+    } else {
+      this.cutscene = {
+        kind: 'story_pan',
+        timer: 2.7,
+        caption: `${era.yearLabel} · ${era.title.toUpperCase()}`,
+        subtext: era.missionModeLabel,
+      };
+    }
+    this.emitHud(true);
+  }
+
+  private getNearbyPrompt(): string | null {
+    if (this.phase !== 'playing' || this.activeDialogue || this.cutscene) return null;
+    const era = ERAS[this.eraIndex];
+    if (era.missionMode === 'partido_gol_2001') return null;
 
     if (era.missionMode === 'encender_protesta') {
       for (const obj of this.objectives) {
         if (!obj.collected && Math.hypot(this.px - obj.spec.x, this.pz - obj.spec.z) < 3.0) {
-          return `[Mantén E] Encender ${obj.spec.label}`;
+          return `Mantén · ${obj.spec.label}`;
+        }
+      }
+    } else if (era.missionMode === 'transmision_ritmo') {
+      for (const obj of this.objectives) {
+        if (!obj.collected && Math.hypot(this.px - obj.spec.x, this.pz - obj.spec.z) < 3.2) {
+          return `Calibrar · ${obj.spec.label}`;
         }
       }
     } else if (era.missionMode === 'sabotaje_corrupcion') {
       for (const obj of this.objectives) {
         if (!obj.collected && Math.hypot(this.px - obj.spec.x, this.pz - obj.spec.z) < 3.6) {
-          return `[E] Desmantelar ${obj.spec.label} (${obj.hp} golpes)`;
+          return `Desmantelar · ${obj.spec.label} (${obj.hp})`;
         }
       }
     }
@@ -2305,11 +3937,16 @@ export class CarondeletEngine {
     const distLeader = Math.hypot(this.px - LEADER_POS.x, this.pz - LEADER_POS.z);
     if (distLeader < 3.6) {
       const done = this.objectives.every((o) => o.collected);
-      return done ? `[E] Decidir con ${era.leaderName}` : `[E] Hablar con ${era.leaderName}`;
+      return done ? `Decidir · ${era.leaderName}` : `Hablar · ${era.leaderName}`;
     }
     const distInformant = Math.hypot(this.px - INFORMANT_POS.x, this.pz - INFORMANT_POS.z);
     if (distInformant < 3.3) {
-      return `[E] Hablar con ${era.informantName}`;
+      return `Hablar · ${era.informantName}`;
+    }
+    for (const npc of this.roleNpcs) {
+      if (npc.cooldown <= 0 && Math.hypot(this.px - npc.x, this.pz - npc.z) < 2.8) {
+        return npc.label;
+      }
     }
     return null;
   }
@@ -2358,12 +3995,56 @@ export class CarondeletEngine {
       protestCostModifier: this.stats.protestCostModifier,
       activeConsequenceLabel: this.stats.activeConsequenceLabel,
       dashReadyRatio: clamp(1 - this.dashCooldown / (1.15 * mods.dashCooldownMult), 0, 1),
-      denunciaReadyRatio: clamp(1 - this.denunciaCooldown / 0.8, 0, 1),
+      denunciaReadyRatio: clamp(1 - this.denunciaCooldown / 0.48, 0, 1),
       marchReadyRatio: clamp(1 - this.marchCooldown / (8.5 * mods.protestCooldownMult), 0, 1),
       megaReadyRatio: clamp(1 - this.megaCooldown / (10.5 * mods.protestCooldownMult), 0, 1),
       healReadyRatio: clamp(1 - this.healCooldown / 6.5, 0, 1),
       nearbyPrompt: this.getNearbyPrompt(),
       blackoutDark: this.blackoutDark,
+      isMemorial: Boolean(era.isMemorial),
+      cameraMode: this.cameraMode,
+      comboCount: this.comboCount,
+      comboTimerRatio: clamp(this.comboTimer / 4.6, 0, 1),
+      stealthAlertRatio: this.stealthAlertRatio,
+      speedBoostActive: this.speedBoostTimer > 0,
+      ultimateRatio: this.ultimateCharge / 100,
+      relicFound: this.relicCollected,
+      isEndless: this.isEndless,
+      nearBall: this.nearBall,
+      soccerScoreText:
+        era.missionMode === 'partido_gol_2001'
+          ? this.goalScored2001
+            ? 'ECU 1 - 1 URU'
+            : 'ECU 0 - 1 URU'
+          : null,
+      cutscene: this.cutscene
+        ? {
+            kind: this.cutscene.kind,
+            shot: this.cutscene.shot,
+            handle: this.cutscene.handle,
+            caption: this.cutscene.caption,
+            subtext: this.cutscene.subtext,
+          }
+        : null,
+      missionTimerSec: this.missionTimerSec !== null ? Math.ceil(this.missionTimerSec) : null,
+      waveInfo:
+        era.missionMode === 'oleada_resistencia' && collected < this.objectives.length
+          ? { current: this.waveCurrent, total: 3, defeated: this.waveDefeated, needed: this.waveNeeded }
+          : null,
+      activeEventBanner: this.activeEventBanner
+        ? { title: this.activeEventBanner.title, color: this.activeEventBanner.color, id: this.activeEventBanner.id }
+        : null,
+      timingGame: this.timingGame
+        ? {
+            active: true,
+            label: this.timingGame.target.spec.label,
+            cursor: this.timingGame.cursor,
+            zoneStart: this.timingGame.zoneStart,
+            zoneEnd: this.timingGame.zoneEnd,
+            hits: this.timingGame.hits,
+            needed: this.timingGame.needed,
+          }
+        : null,
       activeCallout: this.activeCallout
         ? {
             text: this.activeCallout.text,
