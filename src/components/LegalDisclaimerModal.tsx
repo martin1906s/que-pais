@@ -60,7 +60,7 @@ export function LegalDisclaimerModal({ open, onAccept }: LegalDisclaimerModalPro
             type="button"
             autoFocus
             onClick={onAccept}
-            className="poster-btn poster-btn-yellow h-10 px-5 text-[16px]"
+            className="poster-btn poster-btn-yellow h-12 px-6 text-[18px]"
           >
             {LEGAL_NOTICE.acceptLabel}
           </button>

@@ -65,55 +65,55 @@ export function TitleScreen({
 
       <div className="relative z-10 flex-1 min-w-0 min-h-0">
       {/* Utilidades arriba a la derecha (flotan: no restan altura a la portada) */}
-      <div className="absolute top-0 right-0 flex items-center gap-1.5 pointer-events-auto">
+      <div className="absolute top-0 right-0 flex items-center gap-2 pointer-events-auto">
         <button
           type="button"
           onClick={onCycleGraphics}
-          className="poster-btn poster-btn-dark text-[12px] px-2.5 h-8"
+          className="poster-btn poster-btn-dark text-[15px] px-3.5 h-11"
           aria-label="Calidad gráfica"
         >
-          <Sliders className="w-3.5 h-3.5 text-[var(--ec-yellow)]" />
+          <Sliders className="w-5 h-5 text-[var(--ec-yellow)]" />
           <span>3D: {qualityLabel}</span>
         </button>
         <button
           type="button"
           onClick={() => historicalAudio.toggleAnthem()}
-          className={`poster-btn w-8 h-8 p-0 ${
+          className={`poster-btn w-11 h-11 p-0 ${
             audioState.anthemPlaying ? 'poster-btn-yellow' : 'poster-btn-dark'
           }`}
           aria-label="Música"
           aria-pressed={audioState.anthemPlaying}
         >
-          <Music className="w-3.5 h-3.5" />
+          <Music className="w-5 h-5" />
         </button>
         <button
           type="button"
           onClick={onOpenAchievements}
-          className="poster-btn poster-btn-dark w-8 h-8 p-0"
+          className="poster-btn poster-btn-dark w-11 h-11 p-0"
           aria-label="Logros"
         >
-          <Trophy className="w-3.5 h-3.5 text-[var(--ec-yellow)]" />
+          <Trophy className="w-5 h-5 text-[var(--ec-yellow)]" />
         </button>
         <button
           type="button"
           onClick={onOpenSettings}
-          className="poster-btn poster-btn-dark w-8 h-8 p-0"
+          className="poster-btn poster-btn-dark w-11 h-11 p-0"
           aria-label="Ajustes"
         >
-          <Settings className="w-3.5 h-3.5" />
+          <Settings className="w-5 h-5" />
         </button>
         <button
           type="button"
           onClick={onOpenLegal}
-          className="poster-btn poster-btn-dark w-8 h-8 p-0"
+          className="poster-btn poster-btn-dark w-11 h-11 p-0"
           aria-label="Aviso legal"
         >
-          <ShieldCheck className="w-3.5 h-3.5" />
+          <ShieldCheck className="w-5 h-5" />
         </button>
       </div>
 
       {/* Portada: titular, frase y acciones */}
-      <div className="h-full flex flex-col justify-center max-w-[340px] pointer-events-auto">
+      <div className="h-full flex flex-col justify-center max-w-[380px] pointer-events-auto">
         <div className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.18em] text-white/85">
           <span className="bg-[var(--ec-red)] text-white px-1.5 py-0.5 rounded-sm">Aventura 3D</span>
           <span className="hud-shadow">
@@ -131,22 +131,22 @@ export function TitleScreen({
         </h1>
 
         <div
-          className="tricolor w-28 h-1.5 mt-2.5 border border-black/70 [@media(max-height:380px)]:hidden"
+          className="tricolor shrink-0 w-28 h-1.5 mt-2.5 border border-black/70 [@media(max-height:380px)]:hidden"
           aria-hidden="true"
         />
 
-        <p className="font-marker text-[13px] sm:text-[15px] text-white/95 mt-1.5 hud-shadow leading-snug">
+        <p className="font-marker text-[13px] sm:text-[15px] text-white/95 mt-1.5 hud-shadow leading-snug [@media(max-height:380px)]:hidden">
           {tagline}
         </p>
 
-        <div className="mt-3 [@media(max-height:380px)]:mt-2 flex flex-col gap-2 w-full max-w-[290px]">
+        <div className="mt-3 [@media(max-height:380px)]:mt-2.5 flex flex-col gap-2 w-full max-w-[360px]">
           <button
             type="button"
             data-start="true"
             onClick={() => onStart(continueIndex)}
-            className="poster-btn poster-btn-yellow w-full text-[20px] sm:text-[22px] h-12 [@media(max-height:420px)]:h-10"
+            className="poster-btn poster-btn-yellow w-full text-[24px] h-[52px] [@media(max-height:380px)]:h-12"
           >
-            <Play className="w-5 h-5 fill-current" />
+            <Play className="w-6 h-6 fill-current" />
             <span>{continueIndex > 0 ? 'Continuar' : 'Jugar'}</span>
             <span className="font-marker normal-case text-[11px] tracking-normal absolute -top-2.5 -right-2 bg-[var(--ec-red)] text-white px-1.5 py-0.5 rounded-sm rotate-6 border-2 border-black">
               ¡de una!
@@ -157,18 +157,18 @@ export function TitleScreen({
             <button
               type="button"
               onClick={onOpenEpisodes}
-              className="poster-btn poster-btn-paper text-[14px] h-9 [@media(max-height:380px)]:h-8"
+              className="poster-btn poster-btn-paper text-[17px] h-12 [@media(max-height:380px)]:h-11"
             >
-              <Layers className="w-4 h-4" />
+              <Layers className="w-5 h-5" />
               <span>Capítulos</span>
             </button>
             <button
               type="button"
               onClick={onOpenShop}
-              className="poster-btn poster-btn-blue text-[14px] h-9 [@media(max-height:380px)]:h-8"
+              className="poster-btn poster-btn-blue text-[17px] h-12 [@media(max-height:380px)]:h-11"
               aria-label={`Bazar, tienes ${save.walletPlatica} de platica`}
             >
-              <ShoppingBag className="w-4 h-4" />
+              <ShoppingBag className="w-5 h-5" />
               <span>Bazar · ${save.walletPlatica}</span>
             </button>
           </div>
@@ -177,17 +177,17 @@ export function TitleScreen({
             <button
               type="button"
               onClick={onStartEndless}
-              className="poster-btn poster-btn-red text-[13px] h-9 [@media(max-height:380px)]:h-8"
+              className="poster-btn poster-btn-red text-[17px] h-12 [@media(max-height:380px)]:h-11"
             >
-              <Flame className="w-3.5 h-3.5" />
+              <Flame className="w-5 h-5" />
               <span>Infinito{save.endlessBestWave > 1 ? ` · ${save.endlessBestWave}` : ''}</span>
             </button>
             <button
               type="button"
               onClick={onStartDaily}
-              className="poster-btn poster-btn-paper text-[13px] h-9 [@media(max-height:380px)]:h-8"
+              className="poster-btn poster-btn-paper text-[17px] h-12 [@media(max-height:380px)]:h-11"
             >
-              <Calendar className="w-3.5 h-3.5" />
+              <Calendar className="w-5 h-5" />
               <span>Reto diario</span>
             </button>
           </div>
@@ -206,7 +206,7 @@ export function TitleScreen({
                   role="radio"
                   aria-checked={active}
                   onClick={() => onSelectDifficulty(d)}
-                  className={`flex-1 h-7 rounded-md font-headline uppercase tracking-wide text-[12px] cursor-pointer transition-colors ${
+                  className={`flex-1 h-10 [@media(max-height:380px)]:h-9 rounded-md font-headline uppercase tracking-wide text-[15px] cursor-pointer transition-colors ${
                     active
                       ? 'bg-[var(--ec-yellow)] text-[var(--ink)]'
                       : 'text-white/80 hover:text-white'
@@ -221,7 +221,7 @@ export function TitleScreen({
       </div>
 
       {/* Cinta de datos curiosos, abajo a la derecha de la columna */}
-      <div className="absolute bottom-0 right-0 left-[356px] flex items-stretch h-6 border-2 border-black bg-[var(--paper)] text-[var(--ink)] rounded-sm overflow-hidden pointer-events-none">
+      <div className="absolute bottom-0 right-0 left-[396px] flex items-stretch h-6 border-2 border-black bg-[var(--paper)] text-[var(--ink)] rounded-sm overflow-hidden pointer-events-none">
         <span className="shrink-0 flex items-center bg-[var(--ec-red)] text-white font-headline uppercase tracking-wider text-[12px] px-2 border-r-2 border-black">
           ¿Sabías que?
         </span>
