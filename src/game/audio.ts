@@ -121,7 +121,7 @@ export class EcuadorAudioSynth {
         this.playTone(920, 560, 0.24, 'sawtooth', 0.07, 0.22);
         break;
       case 'corte_micro':
-        // Hilarious QuitoFest mic feedback squeal + abrupt switch cut pop!
+        // QuitoRock mic feedback squeal + abrupt switch cut pop!
         this.playTone(1450, 2250, 0.16, 'sine', 0.09, 0);
         this.playTone(180, 55, 0.09, 'square', 0.12, 0.17);
         this.playNoiseBurst(0.06, 0.11, 0.17);

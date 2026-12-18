@@ -224,7 +224,7 @@ export const ECUADOR_SKINS: SkinSpec[] = [
   },
   {
     id: 'rockero_quitofest',
-    name: 'Rockero QuitoFest',
+    name: 'Rockero QuitoRock',
     region: 'Tienda · Cultura Libre',
     description: 'Chaqueta negra rebelde, gafas oscuras y guitarra que nadie puede silenciar.',
     price: 300,

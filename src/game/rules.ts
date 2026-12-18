@@ -348,7 +348,7 @@ export function computePoliticalVerdict(stats: RunStats): PoliticalVerdict {
       summary:
         'Elegiste la transparencia, los derechos laborales, la libertad de expresión y la justicia frente a la impunidad, aun cuando el poder redobló la presión.',
       reflection:
-        'La historia del Ecuador demuestra que ninguna conquista social llegó sola: la educación laica de Eloy Alfaro, la memoria obrera del 15 de noviembre de 1922, la búsqueda de verdad de Pedro Restrepo, Yadira Aguagallo, Elizabeth Otavalo y las familias de Las Malvinas existen porque ciudadanos comunes decidieron no guardar silencio. Conocer nuestro pasado es la mejor herramienta para no repetir sus abusos.',
+        'La historia del Ecuador demuestra que ninguna conquista social llegó sola: la educación laica de Eloy Alfaro, la memoria obrera del 15 de noviembre de 1922 y la búsqueda de verdad de las familias, la prensa libre y las comunidades que defendieron la dignidad existen porque ciudadanos comunes decidieron no guardar silencio. Conocer nuestro pasado es la mejor herramienta para no repetir sus abusos.',
       badgeColor: '#16A34A',
     };
   }

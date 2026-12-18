@@ -38,7 +38,5 @@
         </provider>
     </application>
 
-    <!-- Permissions -->
-
-    <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Permissions: 100% offline, no network permission required -->
 </manifest>

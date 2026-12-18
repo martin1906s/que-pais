@@ -159,18 +159,18 @@ export const ERA_DETAILED_SUMMARIES: Record<string, EraDetailedSummary> = {
   },
   era_1996_jefferson: {
     overview:
-      'El 26 de julio de 1996, el cuencano Jefferson Pérez ganó la primera medalla olímpica —y de oro— en la historia del Ecuador en los 20 km marcha de Atlanta 1996.',
+      'El 26 de julio de 1996, el cuencano Jefferson Pérez ganó la primera medalla de oro mundial —y de oro— en la historia del Ecuador en los 20 km marcha de Atlanta 1996.',
     causes:
       'Años de disciplina férrea, entrenamiento en altura y determinación inquebrantable.',
-    keyFigures: ['Jefferson Pérez Quezada (Campeón Olímpico)', 'Afición ecuatoriana'],
+    keyFigures: ['Jefferson Pérez Quezada (Campeón de Marcha)', 'Afición ecuatoriana'],
     historicalImpact:
-      'Demostró a todo un país que el talento y la constancia ecuatoriana pueden conquistar la cima olímpica.',
+      'Demostró a todo un país que el talento y la constancia ecuatoriana pueden conquistar la cima deportiva mundial.',
     reflection:
       'La disciplina silenciosa rompe cualquier límite imaginado.',
   },
   era_2019_carapaz: {
     overview:
-      'En junio de 2019, el carchense Richard Carapaz conquistó la Maglia Rosa y se coronó campeón del Giro de Italia, convirtiéndose en el primer ecuatoriano en ganar una Gran Vuelta.',
+      'En junio de 2019, el carchense Richard Carapaz conquistó la Camiseta Rosa y se coronó campeón del Gran Vuelta 2019, convirtiéndose en el primer ecuatoriano en ganar una Gran Vuelta.',
     causes:
       'Forjado en las montañas de Carchi a más de 3.000 metros, brilló en las etapas de alta montaña.',
     keyFigures: ['Richard Carapaz Montenegro (Campeón del Giro)', 'Afición ciclística del Carchi y Ecuador'],
@@ -181,7 +181,7 @@ export const ERA_DETAILED_SUMMARIES: Record<string, EraDetailedSummary> = {
   },
   era_2001_clasificacion: {
     overview:
-      'El 7 de noviembre de 2001, en el Estadio Olímpico Atahualpa de Quito, Ecuador empató 1-1 ante Uruguay con un histórico gol de cabeza de Jaime Iván Kaviedes al minuto 72, logrando su primera clasificación a una Copa del Mundo.',
+      'El 7 de noviembre de 2001, en el Estadio Atahualpa de Quito, Ecuador empató 1-1 ante Uruguay con un histórico gol de cabeza de Jaime Iván Kaviedes al minuto 72, logrando su primera clasificación a una Copa del Mundo.',
     causes:
       'Una generación dorada dirigida con disciplina y el aliento incondicional de un país que venía golpeado por la crisis económica de 1999.',
     keyFigures: [

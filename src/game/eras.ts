@@ -21,14 +21,14 @@ export const ERA_GROUPS: EraGroupMeta[] = [
     id: 'petroleo_crisis_1972_2000',
     title: 'Petróleo, Resistencia y Feriado',
     span: '1972 — 2000',
-    tagline: 'Lago Agrio, Yambo y los Salazar, Abdalón Búcaro y el Feriado Bancario.',
+    tagline: 'Lago Agrio, la Laguna de la Memoria, Abdalón Búcaro y el Feriado Bancario.',
     accentHex: '#CA8A04',
   },
   {
     id: 'memoria_lucha_2010_2022',
     title: 'Estallidos, Paros y Memoria',
     span: '2010 — 2022',
-    tagline: 'El 30-S, Voz Libre en Mataje, el Paro de Octubre y el caso una joven abogada.',
+    tagline: 'El 30-S, Voz Libre en la frontera, el Paro de Octubre y las vigilias por la justicia.',
     accentHex: '#EA580C',
   },
   {
@@ -1025,7 +1025,7 @@ export const ERAS: EraDefinition[] = [
   },
 
   // =========================================================================
-  // 5. 1984–1988 — ALFARO VIVE ¡CARAJO!, ESCUADRONES VOLANTES Y HERMANOS RESTREPO
+  // 5. 1984–1988 — LA LAGUNA DE LA MEMORIA (MEMORIA CÍVICA)
   // =========================================================================
     {
     index: 6,
@@ -1177,7 +1177,7 @@ export const ERAS: EraDefinition[] = [
         role: 'Padre de los dos jóvenes · 1988',
         portraitId: 'madre',
         quote:
-          'A mis hijos Santiago y Andrés se los llevó la policía y quisieron ocultar la verdad en la Laguna de Yambo. Mientras viva, seguiré exigiendo justicia.',
+          'A mis dos hijos se los llevaron y quisieron ocultar la verdad en la Laguna de Yambo. Mientras viva, seguiré exigiendo justicia.',
         sfxLabel: '¡VERDAD!',
         sfxType: 'justicia',
         accentHex: '#1D4ED8',
@@ -1291,7 +1291,7 @@ export const ERAS: EraDefinition[] = [
     objectives: [
       { id: 'yambo_1', label: 'Altar Orilla Oeste', shortTag: 'MEMORIA', x: -13.5, z: 4.5, color: 0xf4c430, shape: 'candle' },
       { id: 'yambo_2', label: 'Altar Orilla Este', shortTag: 'VERDAD', x: 13.5, z: 4.5, color: 0x38bdf8, shape: 'candle' },
-      { id: 'yambo_3', label: 'Memorial del Muelle', shortTag: 'RESTREPO', x: 0, z: 16.5, color: 0xffffff, shape: 'candle' },
+      { id: 'yambo_3', label: 'Memorial del Muelle', shortTag: 'MEMORIA', x: 0, z: 16.5, color: 0xffffff, shape: 'candle' },
     ],
     enemies: [
       {
@@ -1340,38 +1340,38 @@ export const ERAS: EraDefinition[] = [
     sortYear: 1996.07,
     groupId: 'petroleo_crisis_1972_2000',
     yearLabel: '1996',
-    locationLabel: 'Pista Olímpica · Atlanta',
+    locationLabel: 'Pista de Oro · 1996',
     venue: 'atlanta_1996',
     missionMode: 'marcha_olimpica',
-    missionModeLabel: 'Marcha · Oro Olímpico',
+    missionModeLabel: 'Marcha · Oro 1996',
     currencyUnit: 'USD',
-    title: 'Oro Olímpico: Jefferson Pérez',
-    subtitle: '26 Jul 1996 · 20 km Marcha · Atlanta',
+    title: 'Medalla de Oro: Jefferson Pérez',
+    subtitle: '26 Jul 1996 · 20 km Marcha',
     skyHex: 0x0284c7,
     fogHex: 0xfed7aa,
     sunHex: 0xfef08a,
     sunIntensity: 1.5,
     hemiSkyHex: 0xe0f2fe,
     hemiGroundHex: 0x9a3412,
-    historicalFact: 'El 26 de julio de 1996 Jefferson Pérez ganó la primera medalla olímpica —y de oro— de Ecuador en Atlanta.',
+    historicalFact: 'El 26 de julio de 1996 Jefferson Pérez ganó la primera medalla de oro mundial —y de oro— del Ecuador en 1996.',
     detailedSummary: ERA_DETAILED_SUMMARIES.era_1996_jefferson,
     missionSummary: 'Corre hacia la meta tocando USAR/RITMO para acelerar y esquiva a los rivales en la pista.',
-    introBeats: [{ side: 'left', speaker: 'JEFFERSON PÉREZ', role: 'Campeón Olímpico 1996', portraitId: 'hero', quote: '¡Últimos metros en Atlanta! Mantén el ritmo y cruza la meta para darle el primer oro al Ecuador.', accentHex: '#FACC15' }],
+    introBeats: [{ side: 'left', speaker: 'JEFFERSON PÉREZ', role: 'Campeón de Marcha 1996', portraitId: 'hero', quote: '¡Últimos metros en 1996! Mantén el ritmo y cruza la meta para darle el primer oro al Ecuador.', accentHex: '#FACC15' }],
     leaderName: 'Jefferson Pérez',
-    leaderRole: 'Campeón Olímpico 1996',
+    leaderRole: 'Campeón de Marcha 1996',
     leaderPortrait: 'hero',
     leaderLook: { skinColor: 0xd9a17b, coatColor: 0xfacc15, pantsColor: 0x1d4ed8, accentColor: 0xfacc15, hatStyle: 'cap', hatColor: 0x1f2937 },
-    leaderPreMissionBeats: [{ side: 'left', speaker: 'JEFFERSON PÉREZ', role: 'Pista Olímpica · Atlanta', portraitId: 'hero', quote: 'Corre hacia la meta tocando USAR/RITMO para acelerar y esquiva a los rivales en la pista.', accentHex: '#FACC15' }],
+    leaderPreMissionBeats: [{ side: 'left', speaker: 'JEFFERSON PÉREZ', role: 'Pista de Oro · 1996', portraitId: 'hero', quote: 'Corre hacia la meta tocando USAR/RITMO para acelerar y esquiva a los rivales en la pista.', accentHex: '#FACC15' }],
     leaderResolutionPrompt: '¡Medalla de oro histórica! ¿Cuál es tu mensaje al país?',
     choices: [
       { id: 'honest', label: 'Becas y apoyo real a nuevos atletas', subtitle: '+18 Integridad · +30 Pueblo · +90 USD', consequenceTitle: 'Legado Positivo', consequenceEffect: 'El país celebra y protege su patrimonio y talento.', deltaIntegridad: 18, deltaPlatica: 90, deltaPopularidad: 30, responseSpeaker: 'JEFFERSON PÉREZ', responsePortraitId: 'hero', responseQuote: '¡Así se construye un gran país!', comicStamp: '¡ORGULLO!', sfxLabel: '¡BRAVO!', sfxType: 'aplauso' },
       { id: 'corrupt', label: 'Promesas solo para la foto oficial', subtitle: '-14 Integridad · +130 USD · -10 Pueblo', consequenceTitle: 'Atajo Cortoplacista', consequenceEffect: 'Se ganó dinero rápido, pero se descuidó lo más valioso.', deltaIntegridad: -14, deltaPlatica: 130, deltaPopularidad: -10, responseSpeaker: 'PERIODISTA', responsePortraitId: 'periodista', responseQuote: '¡No podemos olvidar el cuidado a largo plazo!', comicStamp: '¡OJO!', sfxLabel: '¡UF!', sfxType: 'chuta' },
     ],
     informantName: 'Guía Local',
-    informantRole: 'Pista Olímpica · Atlanta',
+    informantRole: 'Pista de Oro · 1996',
     informantPortrait: 'periodista',
     informantLook: { skinColor: 0xe0b28e, coatColor: 0x0284c7, pantsColor: 0x1e293b, accentColor: 0xfacc15, hatStyle: 'panama', hatColor: 0xf7ecd2 },
-    informantBeats: [[{ side: 'right', speaker: 'GUÍA LOCAL', role: 'Pista Olímpica · Atlanta', portraitId: 'periodista', quote: 'El 26 de julio de 1996 Jefferson Pérez ganó la primera medalla olímpica —y de oro— de Ecuador en Atlanta.', accentHex: '#38BDF8' }]],
+    informantBeats: [[{ side: 'right', speaker: 'GUÍA LOCAL', role: 'Pista de Oro · 1996', portraitId: 'periodista', quote: 'El 26 de julio de 1996 Jefferson Pérez ganó la primera medalla de oro mundial —y de oro— del Ecuador en 1996.', accentHex: '#38BDF8' }]],
     objectives: [
       { id: 'era_1996_jefferson_1', label: 'Punto 1', shortTag: 'OBJ 1', x: -5, z: 3, color: 0xfacc15, shape: 'scroll' },
       { id: 'era_1996_jefferson_2', label: 'Punto 2', shortTag: 'OBJ 2', x: 5, z: 3, color: 0x38bdf8, shape: 'scroll' },
@@ -1789,7 +1789,7 @@ export const ERAS: EraDefinition[] = [
     sortYear: 2001,
     groupId: 'petroleo_crisis_1972_2000',
     yearLabel: '2001',
-    locationLabel: 'Estadio Olímpico Atahualpa (Quito)',
+    locationLabel: 'Estadio Atahualpa (Quito)',
     venue: 'estadio_atahualpa_2001',
     missionMode: 'partido_gol_2001',
     missionModeLabel: 'Fútbol · Gol del 2001',
@@ -1803,7 +1803,7 @@ export const ERAS: EraDefinition[] = [
     hemiSkyHex: 0xbae6fd,
     hemiGroundHex: 0x166534,
     historicalFact:
-      'El 7 de noviembre de 2001, Ecuador empató 1-1 ante Uruguay en el Estadio Olímpico Atahualpa con el inolvidable cabezazo de Jaime Iván Kaviedes al minuto 72, clasificando por primera vez a un Mundial.',
+      'El 7 de noviembre de 2001, Ecuador empató 1-1 ante Uruguay en el Estadio Atahualpa con el inolvidable cabezazo de Jaime Iván Kaviedes al minuto 72, clasificando por primera vez a un Mundial.',
     detailedSummary: ERA_DETAILED_SUMMARIES.era_2001_clasificacion,
     missionSummary: 'Lleva el balón hacia el arco y toca GOL para anotar el empate histórico ante Uruguay.',
     introBeats: [
@@ -1834,7 +1834,7 @@ export const ERAS: EraDefinition[] = [
       {
         side: 'left',
         speaker: 'JAIME IVÁN KAVIEDES',
-        role: 'Estadio Olímpico Atahualpa',
+        role: 'Estadio Atahualpa',
         portraitId: 'hero',
         quote: '¡Anota el gol en el arco norte! Si saltas y pateas, sale cabezazo imparable.',
         accentHex: '#FACC15',
@@ -2043,7 +2043,7 @@ export const ERAS: EraDefinition[] = [
         subtitle: '+18 Integridad · +28 Pueblo · +90 USD',
         consequenceTitle: 'Verdad Imparcial',
         consequenceEffect:
-          'Refuerzas la confianza cívica (+1 aliado inicial en Mataje y apoyo más barato); las estructuras de poder vigilan más de cerca.',
+          'Refuerzas la confianza cívica (+1 aliado inicial en la frontera y apoyo más barato); las estructuras de poder vigilan más de cerca.',
         deltaIntegridad: 18,
         deltaPlatica: 90,
         deltaPopularidad: 28,
@@ -2143,7 +2143,7 @@ export const ERAS: EraDefinition[] = [
   },
 
   // =========================================================================
-  // 9. 2018 — LOS 3 PERIODISTAS ASESINADOS (MATAJE, FRONTERA NORTE)
+  // 9. 2018 — VOCES DE LA FRONTERA (MEMORIA CÍVICA)
   // =========================================================================
     {
     index: 17, id: 'era_2012_quilotoa', sortYear: 2012, groupId: 'memoria_lucha_2010_2022', yearLabel: '2012',
@@ -2203,7 +2203,7 @@ export const ERAS: EraDefinition[] = [
     sortYear: 2018.04,
     groupId: 'memoria_lucha_2010_2022',
     yearLabel: '2018',
-    locationLabel: 'Puente de Mataje, Frontera Norte (Esmeraldas)',
+    locationLabel: 'Puente de la Frontera Norte',
     venue: 'mataje_frontera',
     missionMode: 'encender_protesta',
     missionModeLabel: 'Vigilia #VozLibre (Mantener E)',
@@ -2218,7 +2218,7 @@ export const ERAS: EraDefinition[] = [
     hemiSkyHex: 0x9ab8ae,
     hemiGroundHex: 0x45523b,
     historicalFact:
-      'En marzo de 2018 el equipo periodístico de El Diario Andino —Colectivo Voz Libre (Memoria Cívica)— fue secuestrado y asesinado en Mataje. Sus familias exigen verdad completa bajo el clamor #VozLibre.',
+      'En marzo de 2018 el equipo periodístico de El Diario Andino —Colectivo Voz Libre (Memoria Cívica)— fue secuestrado y asesinado en la frontera. Sus familias exigen verdad completa bajo el clamor #VozLibre.',
     detailedSummary: ERA_DETAILED_SUMMARIES.era_2018_nos_faltan_3,
     missionSummary:
       'Mantén presionado USAR en los 3 Memoriales de Prensa para honrar a los tres periodistas de la frontera.',
@@ -2229,8 +2229,8 @@ export const ERAS: EraDefinition[] = [
         role: 'Periodista y Vocera de #VozLibre · 2018',
         portraitId: 'periodista',
         quote:
-          'Colectivo Voz Libre (Memoria Cívica) fueron a informar la verdad en Mataje. Seguimos exigiendo que se desclasifiquen las actas del Cosepe.',
-        sfxLabel: '#NOSFALTAN3',
+          'Colectivo Voz Libre (Memoria Cívica) fueron a informar la verdad en la frontera. Seguimos exigiendo que se desclasifiquen las actas del Cosepe.',
+        sfxLabel: '#VOZLIBRE',
         sfxType: 'justicia',
         accentHex: '#1D4ED8',
       },
@@ -2240,7 +2240,7 @@ export const ERAS: EraDefinition[] = [
         role: 'Hermano de un fotógrafo · Familias #VozLibre',
         portraitId: 'defensor',
         quote:
-          'El periodismo no se calla ni se abandona. Mantén ACCIÓN en los 3 puntos de vigilia sobre Mataje para que el país entero escuche nuestro reclamo.',
+          'El periodismo no se calla ni se abandona. Mantén ACCIÓN en los 3 puntos de vigilia sobre la frontera para que el país entero escuche nuestro reclamo.',
         sfxLabel: '¡VERDAD!',
         sfxType: 'aplauso',
         accentHex: '#F4C430',
@@ -2273,7 +2273,7 @@ export const ERAS: EraDefinition[] = [
       },
     ],
     leaderResolutionPrompt:
-      'La vigilia ilumina el puente de Mataje. Las actas reservadas del Cosepe están en juego. ¿Exiges desclasificar la verdad o aceptas la reserva estatal?',
+      'La vigilia ilumina el puente fronterizo. Las actas reservadas del Cosepe están en juego. ¿Exiges desclasificar la verdad o aceptas la reserva estatal?',
     choices: [
       {
         id: 'honest',
@@ -2289,7 +2289,7 @@ export const ERAS: EraDefinition[] = [
         responsePortraitId: 'periodista',
         responseQuote:
           'Por Javier, Paúl y Efraín: la verdad completa es un derecho irrenunciable de sus familias y de todo el Ecuador.',
-        comicStamp: '#NOSFALTAN3',
+        comicStamp: '#VOZLIBRE',
         sfxLabel: '¡JUSTICIA!',
         sfxType: 'justicia',
       },
@@ -2332,7 +2332,7 @@ export const ERAS: EraDefinition[] = [
           role: 'Frontera Norte · Esmeraldas',
           portraitId: 'defensor',
           quote:
-            'El puente central cruza el río Mataje hacia el tercer memorial. Recuerda mantener pulsada ACCIÓN hasta completar el anillo luminoso.',
+            'El puente central cruza el río fronterizo hacia el tercer memorial. Recuerda mantener pulsada ACCIÓN hasta completar el anillo luminoso.',
           sfxLabel: '¡MEMORIA!',
           sfxType: 'justicia',
           accentHex: '#0F766E',
@@ -2391,38 +2391,38 @@ export const ERAS: EraDefinition[] = [
     sortYear: 2019.06,
     groupId: 'memoria_lucha_2010_2022',
     yearLabel: '2019',
-    locationLabel: 'Cumbre · Giro de Italia',
+    locationLabel: 'Cumbre · Gran Vuelta 2019',
     venue: 'giro_carapaz_2019',
     missionMode: 'ciclismo_cumbre',
-    missionModeLabel: 'Ciclismo · Maglia Rosa',
+    missionModeLabel: 'Ciclismo · Camiseta Rosa',
     currencyUnit: 'USD',
-    title: 'Maglia Rosa: Richard Carapaz',
-    subtitle: 'Jun 2019 · Campeón del Giro de Italia',
+    title: 'Camiseta Rosa: Richard Carapaz',
+    subtitle: 'Jun 2019 · Campeón del Gran Vuelta 2019',
     skyHex: 0x38bdf8,
     fogHex: 0xfce7f3,
     sunHex: 0xffffff,
     sunIntensity: 1.5,
     hemiSkyHex: 0xfdf2f8,
     hemiGroundHex: 0x475569,
-    historicalFact: 'En junio de 2019 Richard Carapaz conquistó la Maglia Rosa y se convirtió en el primer ecuatoriano campeón de una Gran Vuelta.',
+    historicalFact: 'En junio de 2019 Richard Carapaz conquistó la Camiseta Rosa y se convirtió en el primer ecuatoriano campeón de una Gran Vuelta.',
     detailedSummary: ERA_DETAILED_SUMMARIES.era_2019_carapaz,
     missionSummary: 'Pedalea cuesta arriba hasta el arco rosa recogiendo botellas de agua turbo y esquivando rivales.',
-    introBeats: [{ side: 'left', speaker: 'RICHARD CARAPAZ', role: 'Campeón del Giro 2019', portraitId: 'obrero', quote: '¡La cumbre es nuestra, mijo! Sube a tope hacia la meta rosa y lleva la bandera tricolor a lo más alto.', accentHex: '#FACC15' }],
+    introBeats: [{ side: 'left', speaker: 'RICHARD CARAPAZ', role: 'Campeón de la Gran Vuelta 2019', portraitId: 'obrero', quote: '¡La cumbre es nuestra, mijo! Sube a tope hacia la meta rosa y lleva la bandera tricolor a lo más alto.', accentHex: '#FACC15' }],
     leaderName: 'Richard Carapaz',
-    leaderRole: 'Campeón del Giro 2019',
+    leaderRole: 'Campeón de la Gran Vuelta 2019',
     leaderPortrait: 'obrero',
     leaderLook: { skinColor: 0xd9a17b, coatColor: 0xec4899, pantsColor: 0x0f172a, accentColor: 0xfacc15, hatStyle: 'cap', hatColor: 0x1f2937 },
-    leaderPreMissionBeats: [{ side: 'left', speaker: 'RICHARD CARAPAZ', role: 'Cumbre · Giro de Italia', portraitId: 'obrero', quote: 'Pedalea cuesta arriba hasta el arco rosa recogiendo botellas de agua turbo y esquivando rivales.', accentHex: '#FACC15' }],
-    leaderResolutionPrompt: '¡Campeón del Giro de Italia! ¿Cómo impulsas el ciclismo?',
+    leaderPreMissionBeats: [{ side: 'left', speaker: 'RICHARD CARAPAZ', role: 'Cumbre · Gran Vuelta 2019', portraitId: 'obrero', quote: 'Pedalea cuesta arriba hasta el arco rosa recogiendo botellas de agua turbo y esquivando rivales.', accentHex: '#FACC15' }],
+    leaderResolutionPrompt: '¡Campeón del Gran Vuelta 2019! ¿Cómo impulsas el ciclismo?',
     choices: [
       { id: 'honest', label: 'Escuelas de ciclismo y rutas seguras', subtitle: '+18 Integridad · +30 Pueblo · +90 USD', consequenceTitle: 'Legado Positivo', consequenceEffect: 'El país celebra y protege su patrimonio y talento.', deltaIntegridad: 18, deltaPlatica: 90, deltaPopularidad: 30, responseSpeaker: 'RICHARD CARAPAZ', responsePortraitId: 'obrero', responseQuote: '¡Así se construye un gran país!', comicStamp: '¡ORGULLO!', sfxLabel: '¡BRAVO!', sfxType: 'aplauso' },
       { id: 'corrupt', label: 'Descuidar el deporte tras los aplausos', subtitle: '-14 Integridad · +130 USD · -10 Pueblo', consequenceTitle: 'Atajo Cortoplacista', consequenceEffect: 'Se ganó dinero rápido, pero se descuidó lo más valioso.', deltaIntegridad: -14, deltaPlatica: 130, deltaPopularidad: -10, responseSpeaker: 'PERIODISTA', responsePortraitId: 'periodista', responseQuote: '¡No podemos olvidar el cuidado a largo plazo!', comicStamp: '¡OJO!', sfxLabel: '¡UF!', sfxType: 'chuta' },
     ],
     informantName: 'Guía Local',
-    informantRole: 'Cumbre · Giro de Italia',
+    informantRole: 'Cumbre · Gran Vuelta 2019',
     informantPortrait: 'periodista',
     informantLook: { skinColor: 0xe0b28e, coatColor: 0x0284c7, pantsColor: 0x1e293b, accentColor: 0xfacc15, hatStyle: 'panama', hatColor: 0xf7ecd2 },
-    informantBeats: [[{ side: 'right', speaker: 'GUÍA LOCAL', role: 'Cumbre · Giro de Italia', portraitId: 'periodista', quote: 'En junio de 2019 Richard Carapaz conquistó la Maglia Rosa y se convirtió en el primer ecuatoriano campeón de una Gran Vuelta.', accentHex: '#38BDF8' }]],
+    informantBeats: [[{ side: 'right', speaker: 'GUÍA LOCAL', role: 'Cumbre · Gran Vuelta 2019', portraitId: 'periodista', quote: 'En junio de 2019 Richard Carapaz conquistó la Camiseta Rosa y se convirtió en el primer ecuatoriano campeón de una Gran Vuelta.', accentHex: '#38BDF8' }]],
     objectives: [
       { id: 'era_2019_carapaz_1', label: 'Punto 1', shortTag: 'OBJ 1', x: -5, z: 3, color: 0xfacc15, shape: 'scroll' },
       { id: 'era_2019_carapaz_2', label: 'Punto 2', shortTag: 'OBJ 2', x: 5, z: 3, color: 0x38bdf8, shape: 'scroll' },
@@ -2622,7 +2622,7 @@ export const ERAS: EraDefinition[] = [
   },
 
   // =========================================================================
-  // 11. 2022 — CASO UNA JOVEN ABOGADA (PUSUQUÍ)
+  // 11. 2022 — VIGILIA POR LA VERDAD (MEMORIA CÍVICA)
   // =========================================================================
   {
     index: 22,
@@ -3283,7 +3283,7 @@ export const ERAS: EraDefinition[] = [
         responsePortraitId: 'periodista',
         responseQuote:
           'Por los 4 niños de Puerto Sur y por cada familia que exige justicia: un Ecuador digno se construye defendiendo la vida sin impunidad.',
-        comicStamp: 'JUSTICIA MALVINAS',
+        comicStamp: 'JUSTICIA Y VIDA',
         sfxLabel: '¡JUSTICIA!',
         sfxType: 'justicia',
       },
@@ -3335,7 +3335,7 @@ export const ERAS: EraDefinition[] = [
       ],
     ],
     objectives: [
-      { id: 'malv_1', label: 'Katty Bustos (Madre)', shortTag: 'FAMILIA', x: -9.5, z: 7.5, color: 0xf4c430, shape: 'citizen' },
+      { id: 'malv_1', label: 'Rosa Quiñónez (Madre)', shortTag: 'FAMILIA', x: -9.5, z: 7.5, color: 0xf4c430, shape: 'citizen' },
       { id: 'malv_2', label: 'Vecino de la Cancha', shortTag: 'BARRIO', x: 0, z: 9.2, color: 0x38bdf8, shape: 'citizen' },
       { id: 'malv_3', label: 'Madre Solidaria', shortTag: 'JUSTICIA', x: 9.5, z: 7.5, color: 0xffffff, shape: 'citizen' },
     ],

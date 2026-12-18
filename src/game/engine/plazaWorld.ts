@@ -1362,7 +1362,7 @@ export function buildPlazaWorld(
       addSignboard('ISLAS ENCANTADAS · 1959', 'PARQUE NACIONAL GALÁPAGOS', 0, 6.2, -10.5, 14, 1.9, 0, aniso);
       addInstancedTrees([[-19, 1], [19, 1], [-16, 13], [16, 13]], true, 0x228b22);
     } else if (v === 'atlanta_1996') {
-      // PISTA OLÍMPICA ATLANTA 1996 — JEFFERSON PÉREZ
+      // PISTA OLÍMPICA PISTA DE ORO 1996 — JEFFERSON PÉREZ
       plazaFloor.material = new THREE.MeshStandardMaterial({ color: 0xb5442e, roughness: 0.84, bumpMap: asphalt.bumpMap, bumpScale: 0.04 });
       // White running lanes
       for (let lx = -8; lx <= 8; lx += 2.66) {
@@ -1388,7 +1388,7 @@ export function buildPlazaWorld(
         stand.position.set(sx, 3, 5);
         venueGroup.add(stand);
       }
-      addSignboard('26 JUL 1996 · 20 KM MARCHA', 'ATLANTA · ORO OLÍMPICO', 0, 10.5, -8.0, 14, 1.8, 0, aniso);
+      addSignboard('26 JUL 1996 · 20 KM MARCHA', '1996 · ORO HISTÓRICO', 0, 10.5, -8.0, 14, 1.8, 0, aniso);
     } else if (v === 'giro_carapaz_2019') {
       // CUMBRE Y PÁRAMO — GIRO DE ITALIA 2019 (RICHARD CARAPAZ)
       plazaFloor.material = mats.asphalt;
@@ -1419,7 +1419,7 @@ export function buildPlazaWorld(
       const finishArch = new THREE.Mesh(new THREE.TorusGeometry(8.5, 0.5, 10, 24, Math.PI), pinkMat);
       finishArch.position.set(0, 0.2, -6.5);
       venueGroup.add(finishArch);
-      addSignboard('2 JUN 2019 · MAGLIA ROSA', 'CUMBRE · CAMPEÓN DEL GIRO', 0, 10.5, -8.0, 14, 1.8, 0, aniso);
+      addSignboard('2 JUN 2019 · CAMISETA ROSA', 'CUMBRE · CAMPEÓN DE LA GRAN VUELTA', 0, 10.5, -8.0, 14, 1.8, 0, aniso);
     } else if (v === 'mitad_del_mundo') {
       // MITAD DEL MUNDO — QUITO (MONUMENTO Y LÍNEA 0°00'00")
       plazaFloor.material = mats.cobble;
