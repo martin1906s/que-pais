@@ -745,3 +745,177 @@ body,
 @media (prefers-reduced-motion: reduce) {
   .difficulty-reminder, .difficulty-reminder.is-leaving { animation-duration: 1ms; animation-delay: 0ms; }
 }
+
+/* ───────── Bazar: puesto de mercado ───────── */
+.stall {
+  position: relative;
+  color: var(--ink);
+  background: var(--paper);
+  border: 3px solid var(--ink);
+  border-top: none;
+  border-radius: 0 0 12px 12px;
+  box-shadow: 5px 5px 0 rgba(0, 0, 0, 0.85);
+  padding-top: 30px;
+  animation: stallIn 380ms cubic-bezier(0.2, 0.9, 0.3, 1.1) both;
+}
+/* Toldo a rayas tricolor con borde ondulado */
+.stall-awning {
+  position: absolute;
+  inset: 0 -6px auto -6px;
+  height: 34px;
+  background: repeating-linear-gradient(90deg,
+    var(--ec-yellow) 0 34px, var(--ec-blue) 34px 68px, var(--ec-red) 68px 102px);
+  border: 3px solid var(--ink);
+  border-bottom: none;
+  border-radius: 8px 8px 0 0;
+  -webkit-mask: radial-gradient(circle 9px at 50% 100%, transparent 96%, #000) 0 0 / 17px 100% repeat-x;
+  mask: radial-gradient(circle 9px at 50% 100%, transparent 96%, #000) 0 0 / 17px 100% repeat-x;
+  -webkit-mask: linear-gradient(#000 0 0) top / 100% 25px no-repeat,
+    radial-gradient(circle 8.5px at 50% 0, #000 96%, transparent) 0 25px / 17px 9px repeat-x;
+  mask: linear-gradient(#000 0 0) top / 100% 25px no-repeat,
+    radial-gradient(circle 8.5px at 50% 0, #000 96%, transparent) 0 25px / 17px 9px repeat-x;
+  filter: drop-shadow(0 3px 0 rgba(0, 0, 0, 0.35));
+  z-index: 1;
+}
+@keyframes stallIn {
+  from { opacity: 0; transform: translateX(24px); }
+  to { opacity: 1; transform: none; }
+}
+
+.stall-item {
+  position: relative;
+  background: #fff;
+  border: 2px solid var(--ink);
+  border-radius: 10px;
+  box-shadow: 2px 2px 0 var(--ink);
+  transition: transform 140ms ease-out, box-shadow 140ms ease-out, background-color 140ms;
+  -webkit-tap-highlight-color: transparent;
+}
+button.stall-item:active { transform: translate(2px, 2px); box-shadow: 0 0 0 var(--ink); }
+.stall-item.is-previewing { background: #fff7cc; outline: 3px solid var(--ec-yellow); outline-offset: 1px; }
+.stall-item.is-owned { background: #f3f7f2; }
+.stall-item:focus-visible { outline: 3px solid var(--ec-blue); outline-offset: 2px; }
+
+/* Muestra de tela: dos colores del traje */
+.swatch {
+  width: 38px;
+  height: 38px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px solid var(--ink);
+  border-radius: 8px;
+  background: linear-gradient(135deg, var(--a) 0 58%, var(--b) 58% 100%);
+}
+
+/* Etiqueta de precio colgante, con su agujerito */
+.price-tag {
+  position: relative;
+  flex-shrink: 0;
+  font-family: var(--font-headline);
+  font-size: 15px;
+  line-height: 1;
+  padding: 5px 8px 5px 14px;
+  background: var(--ec-yellow);
+  border: 2px solid var(--ink);
+  border-radius: 4px 6px 6px 4px;
+  clip-path: polygon(8px 0, 100% 0, 100% 100%, 8px 100%, 0 50%);
+  transform: rotate(-4deg);
+}
+.price-tag::before {
+  content: '';
+  position: absolute;
+  left: 6px;
+  top: 50%;
+  width: 5px;
+  height: 5px;
+  margin-top: -2.5px;
+  border-radius: 50%;
+  background: var(--ink);
+}
+.price-tag.is-short { background: #e7e2d6; color: #6b665c; }
+.price-tag.is-secret { background: var(--ink); color: var(--ec-yellow); }
+
+.state-dot {
+  width: 30px;
+  height: 30px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+  border: 2px solid var(--ink);
+  border-radius: 50%;
+}
+
+.perk-chip {
+  display: inline-block;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 1px 6px;
+  color: #14532d;
+  background: #dcfce7;
+  border: 1.5px solid #15803d;
+  border-radius: 999px;
+}
+
+.sold-stamp {
+  display: inline-block;
+  flex-shrink: 0;
+  font-family: var(--font-headline);
+  font-size: 15px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  padding: 2px 8px;
+  color: #15803d;
+  border: 3px double #15803d;
+  border-radius: 6px;
+  transform: rotate(-8deg);
+}
+
+.wallet-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+  font-family: var(--font-headline);
+  font-size: 18px;
+  line-height: 1;
+  padding: 6px 10px;
+  color: var(--ink);
+  background: var(--ec-yellow);
+  border: 2px solid var(--ink);
+  border-radius: 999px;
+  box-shadow: 2px 2px 0 var(--ink);
+}
+
+/* Cartel de detalle del traje (abajo a la izquierda) */
+.skin-detail {
+  color: var(--ink);
+  background: var(--paper);
+  border: 3px solid var(--ink);
+  border-radius: 12px;
+  box-shadow: 4px 4px 0 rgba(0, 0, 0, 0.85);
+  animation: detailIn 260ms cubic-bezier(0.2, 0.9, 0.3, 1.15) both;
+}
+@keyframes detailIn {
+  from { opacity: 0; transform: translateY(10px) rotate(-1deg); }
+  to { opacity: 1; transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stall, .skin-detail { animation: none; }
+  .stall-item { transition: none; }
+}
+.owned-tag {
+  flex-shrink: 0;
+  font-family: var(--font-headline);
+  font-size: 13px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  padding: 3px 7px;
+  color: var(--ec-blue);
+  border: 2px solid var(--ec-blue);
+  border-radius: 999px;
+}

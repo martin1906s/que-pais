@@ -1,7 +1,21 @@
-import { ArrowLeft, Check, Eye } from 'lucide-react';
-import { useState } from 'react';
+import {
+  ArrowLeft,
+  Check,
+  Coins,
+  CookingPot,
+  Footprints,
+  Lock,
+  Megaphone,
+  Shield,
+  Shirt,
+  Sparkles,
+  Store,
+  type LucideIcon,
+} from 'lucide-react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { ECUADOR_SKINS, SHOP_UPGRADES, getSkinPassive } from '../game/skinsAndShop';
-import type { SaveProgress, ShopUpgradeId } from '../game/types';
+import type { SaveProgress, ShopUpgradeId, SkinSpec } from '../game/types';
+import { Button, SegmentedControl, uiConfirm, uiTick, useCountUp } from './ui';
 
 interface ShopWardrobeScreenProps {
   save: SaveProgress;
@@ -11,6 +25,34 @@ interface ShopWardrobeScreenProps {
   onBack: () => void;
 }
 
+type Tab = 'skins' | 'upgrades';
+
+const UPGRADE_ICONS: Record<ShopUpgradeId, LucideIcon> = {
+  megafono: Megaphone,
+  zapatos_marcha: Footprints,
+  escudo_pueblo: Shield,
+  caja_cacerolas: CookingPot,
+};
+
+/** El traje secreto no se compra: se gana con reliquias o estrellas. */
+const SECRET_PRICE = 9999;
+/** Cuánto dura el sello «¡Vendido!» tras una compra (ms). */
+const SOLD_STAMP_MS = 1800;
+
+type SkinState = 'wearing' | 'owned' | 'buyable' | 'short' | 'secret';
+
+function skinState(skin: SkinSpec, save: SaveProgress): SkinState {
+  const owned = skin.price === 0 || save.unlockedSkins.includes(skin.id);
+  if (save.selectedSkinId === skin.id) return 'wearing';
+  if (owned) return 'owned';
+  if (skin.price >= SECRET_PRICE) return 'secret';
+  return save.walletPlatica >= skin.price ? 'buyable' : 'short';
+}
+
+/**
+ * Bazar como puesto de mercado: toldo tricolor, prendas con etiqueta de precio
+ * y un cartel con el detalle del traje junto al personaje 3D (que queda a la vista).
+ */
 export function ShopWardrobeScreen({
   save,
   onSelectOrBuySkin,
@@ -18,180 +60,281 @@ export function ShopWardrobeScreen({
   onBuyUpgrade,
   onBack,
 }: ShopWardrobeScreenProps) {
-  const [tab, setTab] = useState<'skins' | 'upgrades'>('skins');
+  const [tab, setTab] = useState<Tab>('skins');
   const [previewId, setPreviewId] = useState<string>(save.selectedSkinId);
+  const [soldId, setSoldId] = useState<string | null>(null);
+  const soldTimer = useRef<number | undefined>(undefined);
+  const wallet = useCountUp(save.walletPlatica);
+  useEffect(() => () => window.clearTimeout(soldTimer.current), []);
 
-  const previewSkinObj = ECUADOR_SKINS.find((s) => s.id === previewId);
-  const isPreviewOwned =
-    !previewSkinObj ||
-    previewSkinObj.price === 0 ||
-    save.unlockedSkins.includes(previewSkinObj.id);
+  const stampSold = (id: string) => {
+    uiConfirm();
+    setSoldId(id);
+    window.clearTimeout(soldTimer.current);
+    soldTimer.current = window.setTimeout(() => setSoldId(null), SOLD_STAMP_MS);
+  };
 
-  const handleRowTap = (skinId: string) => {
-    setPreviewId(skinId);
-    onPreviewSkin(skinId);
+  const preview = ECUADOR_SKINS.find((s) => s.id === previewId) ?? ECUADOR_SKINS[0];
+  const previewState = skinState(preview, save);
+
+  const pickSkin = (skin: SkinSpec) => {
+    uiTick();
+    setPreviewId(skin.id);
+    onPreviewSkin(skin.id);
+  };
+
+  const actOnSkin = (skin: SkinSpec) => {
+    const state = skinState(skin, save);
+    if (state === 'short' || state === 'secret' || state === 'wearing') return;
+    if (state === 'buyable') stampSold(skin.id);
+    else uiTick();
+    onSelectOrBuySkin(skin.id);
+    onPreviewSkin(null);
   };
 
   return (
-    <div className="fixed inset-0 z-30 pointer-events-none flex justify-between safe-hud">
-      {/* Left side stays OPEN so the close-up 3D rotating character is clearly visible! */}
-      <div className="pointer-events-auto flex flex-col justify-between items-start">
-        <button
-          type="button"
+    <div className="fixed inset-0 z-30 pointer-events-none flex justify-between gap-3 safe-hud">
+      {/* Columna izquierda: deja ver al personaje 3D en el centro */}
+      <div className="pointer-events-auto flex flex-col justify-between items-start min-w-0 w-[40%]">
+        <Button
+          variant="dark"
+          size="sm"
+          icon={ArrowLeft}
           onClick={() => {
             onPreviewSkin(null);
             onBack();
           }}
-          className="game-btn game-btn-dark text-xs px-3.5 py-2"
         >
-          <ArrowLeft className="w-4 h-4" />
-          <span>Menú</span>
-        </button>
+          Menú
+        </Button>
 
-        {/* Compact floating badge showing currently previewed skin */}
-        {tab === 'skins' && previewSkinObj && (
-          <div className="floating-glass px-3.5 py-2 rounded-2xl max-w-[38vw]">
-            <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-amber-300">
-              <Eye className="w-3 h-3" />
-              <span>{isPreviewOwned ? 'Vista previa' : 'Probando sin comprar'}</span>
-            </div>
-            <div className="font-game text-sm sm:text-base font-black text-white truncate">
-              {previewSkinObj.name}
-            </div>
-            {!isPreviewOwned && (
-              <button
-                type="button"
-                disabled={save.walletPlatica < previewSkinObj.price}
-                onClick={() => {
-                  onSelectOrBuySkin(previewSkinObj.id);
-                  onPreviewSkin(null);
-                }}
-                className="game-btn game-btn-gold text-[11px] px-3 py-1 mt-1.5"
-              >
-                Comprar · ${previewSkinObj.price}
-              </button>
-            )}
-          </div>
+        {tab === 'skins' && (
+          <SkinDetail
+            key={preview.id}
+            skin={preview}
+            state={previewState}
+            wallet={save.walletPlatica}
+            sold={soldId === preview.id}
+            onAct={() => actOnSkin(preview)}
+          />
         )}
       </div>
 
-      {/* Right Floating Translucent Panel */}
-      <aside className="pointer-events-auto w-[54%] max-w-md h-full floating-glass rounded-2xl flex flex-col overflow-hidden">
-        <div className="px-4 py-3 border-b border-white/10 flex items-center justify-between gap-2">
-          <div className="flex items-center gap-1">
-            <button
-              type="button"
-              onClick={() => setTab('skins')}
-              className={`px-3 py-1 rounded-full text-xs font-bold cursor-pointer ${
-                tab === 'skins' ? 'bg-amber-400 text-slate-950' : 'text-slate-300'
-              }`}
-            >
-              Trajes
-            </button>
-            <button
-              type="button"
-              onClick={() => setTab('upgrades')}
-              className={`px-3 py-1 rounded-full text-xs font-bold cursor-pointer ${
-                tab === 'upgrades' ? 'bg-amber-400 text-slate-950' : 'text-slate-300'
-              }`}
-            >
-              Mejoras
-            </button>
-          </div>
-          <span className="font-mono-num text-sm font-black text-amber-300">
-            ${save.walletPlatica}
+      {/* Puesto del mercado */}
+      <aside className="stall pointer-events-auto w-[56%] max-w-[480px] h-full flex flex-col" aria-label="Bazar">
+        <div className="stall-awning" aria-hidden="true" />
+
+        <div className="px-3 pt-2 pb-2 flex items-center gap-2">
+          <h1 className="flex items-center gap-1.5 font-headline uppercase text-[22px] leading-none text-[var(--ink)] shrink-0">
+            <Store className="w-5 h-5" aria-hidden="true" />
+            Bazar
+          </h1>
+          <SegmentedControl<Tab>
+            label="Sección del bazar"
+            className="flex-1 min-w-0"
+            options={[
+              { value: 'skins', label: 'Trajes' },
+              { value: 'upgrades', label: 'Mejoras' },
+            ]}
+            value={tab}
+            onChange={(t) => {
+              uiTick();
+              setTab(t);
+              if (t === 'upgrades') onPreviewSkin(null);
+            }}
+          />
+          <span className="wallet-chip" aria-label={`Platica: ${save.walletPlatica} dólares`}>
+            <Coins className="w-4 h-4" aria-hidden="true" />
+            <span className="tabular-nums">${wallet}</span>
           </span>
         </div>
 
-        <div className="flex-1 overflow-y-auto no-scrollbar divide-y divide-white/10 px-4">
-          {tab === 'skins'
-            ? ECUADOR_SKINS.map((skin) => {
-                const owned = skin.price === 0 || save.unlockedSkins.includes(skin.id);
-                const selected = save.selectedSkinId === skin.id;
-                const isPreviewing = previewId === skin.id;
-                const canAfford = save.walletPlatica >= skin.price;
-                return (
-                  <div
-                    key={skin.id}
-                    onClick={() => handleRowTap(skin.id)}
-                    className={`py-2.5 flex items-center justify-between gap-3 cursor-pointer transition-colors ${
-                      isPreviewing ? 'bg-white/[0.06] -mx-4 px-4' : ''
-                    }`}
-                  >
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <span
-                        className="w-6 h-6 rounded-full shrink-0 border-2"
-                        style={{
-                          backgroundColor: skin.swatchHex,
-                          borderColor: isPreviewing ? '#fbbf24' : skin.accentHex,
-                        }}
-                      />
-                      <div className="min-w-0">
-                        <div className="font-game text-xs sm:text-sm font-bold text-white truncate">
-                          {skin.name}
-                        </div>
-                        <div className="text-[10px] text-emerald-300 font-semibold truncate">
-                          {getSkinPassive(skin.id).label}
-                        </div>
-                      </div>
-                    </div>
-
-                    <button
-                      type="button"
-                      disabled={!owned && !canAfford}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setPreviewId(skin.id);
-                        onSelectOrBuySkin(skin.id);
-                        onPreviewSkin(null);
-                      }}
-                      className={`game-btn text-[11px] px-3 py-1 shrink-0 ${
-                        selected
-                          ? 'game-btn-emerald'
-                          : owned
-                            ? 'game-btn-dark'
-                            : 'game-btn-gold'
-                      }`}
-                    >
-                      {selected ? (
-                        <Check className="w-3.5 h-3.5 stroke-[3]" />
-                      ) : owned ? (
-                        'Usar'
-                      ) : (
-                        `$${skin.price}`
-                      )}
-                    </button>
-                  </div>
-                );
-              })
-            : SHOP_UPGRADES.map((up) => {
+        <div key={tab} className="flex-1 min-h-0 overflow-y-auto no-scrollbar px-3 pb-3">
+          {tab === 'skins' ? (
+            <ul key="skins" className="stagger-in grid grid-cols-2 gap-2">
+              {ECUADOR_SKINS.map((skin, i) => (
+                <li key={skin.id} style={{ '--i': i } as CSSProperties}>
+                  <SkinCard
+                    skin={skin}
+                    state={skinState(skin, save)}
+                    previewing={previewId === skin.id}
+                    sold={soldId === skin.id}
+                    onPick={() => pickSkin(skin)}
+                  />
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <ul key="upgrades" className="stagger-in grid grid-cols-1 gap-2">
+              {SHOP_UPGRADES.map((up, i) => {
                 const owned = save.unlockedUpgrades.includes(up.id);
-                const canAfford = save.walletPlatica >= up.price;
+                const short = up.price - save.walletPlatica;
+                const Icon = UPGRADE_ICONS[up.id] ?? Sparkles;
                 return (
-                  <div key={up.id} className="py-2.5 flex items-center justify-between gap-3">
-                    <div className="min-w-0">
-                      <div className="font-game text-xs sm:text-sm font-bold text-white truncate">
-                        {up.name}
+                  <li key={up.id} style={{ '--i': i } as CSSProperties}>
+                    <div className={`stall-item flex items-center gap-3 p-2.5 ${owned ? 'is-owned' : ''}`}>
+                      <span
+                        className="w-12 h-12 shrink-0 rounded-lg border-2 border-black flex items-center justify-center text-white"
+                        style={{ backgroundColor: up.accentHex }}
+                      >
+                        <Icon className="w-6 h-6" aria-hidden="true" />
+                      </span>
+                      <div className="flex-1 min-w-0">
+                        <p className="font-headline uppercase text-[17px] leading-tight truncate">{up.name}</p>
+                        <p className="text-[12px] text-stone-600 leading-snug line-clamp-2">{up.description}</p>
+                        <span className="perk-chip mt-1">{up.effectBadge}</span>
                       </div>
-                      <div className="text-[10px] text-emerald-300 font-semibold truncate">
-                        {up.effectBadge}
-                      </div>
+                      {owned ? (
+                        <span className={`sold-stamp ${soldId === up.id ? 'stamp-pop' : ''}`}>
+                          {soldId === up.id ? '¡Vendido!' : 'Tuyo'}
+                        </span>
+                      ) : (
+                        <Button
+                          variant={short > 0 ? 'dark' : 'primary'}
+                          disabled={short > 0}
+                          onClick={() => {
+                            stampSold(up.id);
+                            onBuyUpgrade(up.id);
+                          }}
+                          className="shrink-0 min-w-[86px] flex-col! gap-0! leading-none"
+                          aria-label={short > 0 ? `${up.name}: te faltan ${short} dólares` : `Comprar ${up.name} por ${up.price} dólares`}
+                        >
+                          <span>${up.price}</span>
+                          {short > 0 && <span className="font-sans normal-case tracking-normal text-[10px] mt-0.5">Faltan ${short}</span>}
+                        </Button>
+                      )}
                     </div>
-                    <button
-                      type="button"
-                      disabled={owned || !canAfford}
-                      onClick={() => onBuyUpgrade(up.id)}
-                      className={`game-btn text-[11px] px-3 py-1 shrink-0 ${
-                        owned ? 'game-btn-emerald' : 'game-btn-gold'
-                      }`}
-                    >
-                      {owned ? <Check className="w-3.5 h-3.5 stroke-[3]" /> : `$${up.price}`}
-                    </button>
-                  </div>
+                  </li>
                 );
               })}
+            </ul>
+          )}
         </div>
       </aside>
+    </div>
+  );
+}
+
+/* ───────── Tarjeta de traje en el puesto ───────── */
+
+function SkinCard({
+  skin,
+  state,
+  previewing,
+  sold,
+  onPick,
+}: {
+  skin: SkinSpec;
+  state: SkinState;
+  previewing: boolean;
+  sold: boolean;
+  onPick: () => void;
+}) {
+  const passive = getSkinPassive(skin.id);
+  return (
+    <button
+      type="button"
+      onClick={onPick}
+      aria-pressed={previewing}
+      aria-label={`${skin.name}. ${passive.label}. ${STATE_LABEL[state](skin)}`}
+      className={`stall-item w-full h-full min-h-[64px] flex items-center gap-2 p-2 text-left cursor-pointer ${
+        previewing ? 'is-previewing' : ''
+      }`}
+    >
+      <span className="swatch" style={{ '--a': skin.swatchHex, '--b': skin.accentHex } as CSSProperties} aria-hidden="true">
+        {state === 'secret' && <Lock className="w-4 h-4 text-white drop-shadow" />}
+      </span>
+      <span className="flex-1 min-w-0">
+        <span className="block font-headline uppercase text-[14px] leading-[1.2] pt-1 line-clamp-2 break-words">{skin.name}</span>
+        <span className="block text-[11px] font-bold text-[#15803d] truncate">{passive.label}</span>
+      </span>
+      <StateTag skin={skin} state={state} sold={sold} />
+    </button>
+  );
+}
+
+const STATE_LABEL: Record<SkinState, (s: SkinSpec) => string> = {
+  wearing: () => 'Lo llevas puesto',
+  owned: () => 'Ya es tuyo',
+  buyable: (s) => `Cuesta ${s.price} dólares`,
+  short: (s) => `Cuesta ${s.price} dólares, no te alcanza`,
+  secret: () => 'Traje secreto',
+};
+
+function StateTag({ skin, state, sold }: { skin: SkinSpec; state: SkinState; sold: boolean }) {
+  if (sold) return <span className="sold-stamp stamp-pop">¡Vendido!</span>;
+  if (state === 'wearing')
+    return (
+      <span className="state-dot bg-[#1f9d55]" title="Puesto">
+        <Check className="w-4 h-4 stroke-[3]" aria-hidden="true" />
+      </span>
+    );
+  if (state === 'owned')
+    return (
+      <span className="owned-tag" title="Ya es tuyo">
+        Tuyo
+      </span>
+    );
+  if (state === 'secret')
+    return (
+      <span className="price-tag is-secret" title="Secreto">
+        ★
+      </span>
+    );
+  return <span className={`price-tag ${state === 'short' ? 'is-short' : ''}`}>${skin.price}</span>;
+}
+
+/* ───────── Cartel de detalle junto al personaje ───────── */
+
+function SkinDetail({
+  skin,
+  state,
+  wallet,
+  sold,
+  onAct,
+}: {
+  skin: SkinSpec;
+  state: SkinState;
+  wallet: number;
+  sold: boolean;
+  onAct: () => void;
+}) {
+  const passive = getSkinPassive(skin.id);
+  const short = skin.price - wallet;
+  return (
+    <div className="skin-detail w-full max-w-[300px] p-3" aria-live="polite">
+      <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-stone-500 truncate">{skin.region}</p>
+      <h2 className="font-headline uppercase text-[24px] leading-[1.25] truncate">{skin.name}</h2>
+      <p className="text-[12px] text-stone-700 leading-snug line-clamp-2 [@media(max-height:380px)]:hidden">
+        {skin.description}
+      </p>
+      <span className="perk-chip mt-1.5">{passive.label}</span>
+
+      <div className="mt-2">
+        {sold ? (
+          <span className="sold-stamp stamp-pop text-[18px]">¡Vendido! Ya lo llevas</span>
+        ) : state === 'wearing' ? (
+          <Button variant="success" icon={Check} disabled fullWidth>
+            Lo llevas puesto
+          </Button>
+        ) : state === 'owned' ? (
+          <Button variant="info" icon={Shirt} fullWidth onClick={onAct}>
+            Ponérmelo
+          </Button>
+        ) : state === 'buyable' ? (
+          <Button variant="primary" icon={Coins} fullWidth onClick={onAct}>
+            Comprar · ${skin.price}
+          </Button>
+        ) : state === 'short' ? (
+          <Button variant="dark" icon={Lock} disabled fullWidth>
+            Te faltan ${short}
+          </Button>
+        ) : (
+          <Button variant="dark" icon={Lock} disabled fullWidth className="normal-case! text-[13px]!">
+            10 reliquias o 25 ★
+          </Button>
+        )}
+      </div>
     </div>
   );
 }
