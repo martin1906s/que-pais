@@ -12,3 +12,5 @@ export { Modal, type ModalProps } from './Modal';
 export { ProgressBar, type ProgressBarProps } from './ProgressBar';
 export { Slider, type SliderProps } from './Slider';
 export { Switch, type SwitchProps } from './Switch';
+export { ArrowNavButton, type ArrowNavButtonProps } from './ArrowNavButton';
+export { useSwipeDrag, type SwipeDirection, type UseSwipeDragOptions } from './useSwipeDrag';

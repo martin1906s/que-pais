@@ -448,3 +448,271 @@ body,
   .modal-backdrop, .modal-panel, .stagger-in > *, .stamp-pop { animation: none; }
   .ui-switch, .ui-switch-knob, .ui-slider::-webkit-slider-thumb { transition: none; }
 }
+
+/* ───────────── Ruta de la Historia (capítulos) ───────────── */
+
+/* Vía de tren: dos rieles y durmientes */
+.rail {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: 14px;
+  transform: translateY(-50%);
+  background:
+    linear-gradient(#6b5b4b, #6b5b4b) top / 100% 3px no-repeat,
+    linear-gradient(#6b5b4b, #6b5b4b) bottom / 100% 3px no-repeat,
+    repeating-linear-gradient(90deg, #3b2f25 0 6px, transparent 6px 18px);
+  pointer-events: none;
+}
+
+/* Boleto con muescas a los lados y línea perforada */
+.ticket {
+  position: relative;
+  background: var(--paper);
+  color: var(--ink);
+  border: 2px solid var(--ink);
+  border-radius: 10px;
+  box-shadow: 5px 5px 0 rgba(0, 0, 0, 0.9);
+  -webkit-mask: radial-gradient(circle 10px at var(--perf, 132px) 0, transparent 98%, #000) top / 100% 51% no-repeat,
+    radial-gradient(circle 10px at var(--perf, 132px) 100%, transparent 98%, #000) bottom / 100% 51% no-repeat;
+  mask: radial-gradient(circle 10px at var(--perf, 132px) 0, transparent 98%, #000) top / 100% 51% no-repeat,
+    radial-gradient(circle 10px at var(--perf, 132px) 100%, transparent 98%, #000) bottom / 100% 51% no-repeat;
+}
+.ticket-perf {
+  border-left: 3px dashed rgba(17, 17, 17, 0.35);
+}
+
+.ticket-in-next { animation: ticketInNext 260ms cubic-bezier(0.2, 0.9, 0.3, 1.1) both; }
+.ticket-in-prev { animation: ticketInPrev 260ms cubic-bezier(0.2, 0.9, 0.3, 1.1) both; }
+@keyframes ticketInNext {
+  from { opacity: 0; transform: translateX(40px) rotate(1.5deg); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes ticketInPrev {
+  from { opacity: 0; transform: translateX(-40px) rotate(-1.5deg); }
+  to { opacity: 1; transform: none; }
+}
+
+/* Estación seleccionada: pequeño salto */
+.station-pop { animation: stationPop 260ms cubic-bezier(0.3, 1.6, 0.5, 1) both; }
+@keyframes stationPop {
+  from { transform: scale(0.8); }
+  to { transform: scale(1); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ticket-in-next, .ticket-in-prev, .station-pop { animation: none; }
+}
+
+/* ───────── Flecha de navegación tipo señal de vía (ArrowNavButton) ───────── */
+.arrow-nav {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+  min-width: 56px;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+.arrow-nav-sign {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 56px;
+  height: 96px;
+  color: var(--ink);
+  background: var(--ec-yellow);
+  border: 3px solid var(--ink);
+  box-shadow: 3px 3px 0 var(--ink);
+  transition: transform 160ms cubic-bezier(0.2, 0.9, 0.3, 1.2), box-shadow 160ms ease-out;
+}
+/* Forma de flecha: punta hacia donde lleva */
+.arrow-nav-next .arrow-nav-sign { border-radius: 10px 28px 28px 10px; }
+.arrow-nav-prev .arrow-nav-sign { border-radius: 28px 10px 10px 28px; }
+.arrow-nav-next .arrow-nav-sign svg { animation: arrowNudgeNext 2.4s ease-in-out infinite; }
+.arrow-nav-prev .arrow-nav-sign svg { animation: arrowNudgePrev 2.4s ease-in-out infinite; }
+@keyframes arrowNudgeNext { 0%, 70%, 100% { transform: none; } 80% { transform: translateX(4px); } 90% { transform: translateX(-1px); } }
+@keyframes arrowNudgePrev { 0%, 70%, 100% { transform: none; } 80% { transform: translateX(-4px); } 90% { transform: translateX(1px); } }
+.arrow-nav-caption {
+  font-family: var(--font-headline);
+  font-size: 14px;
+  line-height: 1;
+  white-space: nowrap;
+  color: var(--ec-yellow);
+  text-shadow: 1px 1px 0 var(--ink);
+}
+@media (hover: hover) {
+  .arrow-nav-next:hover:not(:disabled) .arrow-nav-sign { transform: translateX(2px); }
+  .arrow-nav-prev:hover:not(:disabled) .arrow-nav-sign { transform: translateX(-2px); }
+}
+.arrow-nav:active:not(:disabled) .arrow-nav-sign { transform: translate(3px, 3px) scale(0.96); box-shadow: 0 0 0 var(--ink); }
+.arrow-nav:focus-visible { outline: none; }
+.arrow-nav:focus-visible .arrow-nav-sign { outline: 3px solid #fff; outline-offset: 3px; }
+.arrow-nav:disabled { cursor: default; }
+.arrow-nav:disabled .arrow-nav-sign {
+  color: rgb(255 255 255 / 0.25);
+  background: transparent;
+  border: 3px dashed rgb(255 255 255 / 0.2);
+  box-shadow: none;
+}
+.arrow-nav:disabled .arrow-nav-sign svg { animation: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  .arrow-nav-sign svg { animation: none !important; }
+  .arrow-nav-sign { transition: none; }
+}
+
+/* ───────── Boleto rasgado al entrar a un nivel ─────────
+   El boleto pierde su silueta y cada mitad pasa a ser un papel con borde dentado:
+   el cuerpo se cae girando y el talón crece hasta cubrir la pantalla. */
+.ticket.ticket-torn {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+  -webkit-mask: none;
+  mask: none;
+}
+.ticket-torn > .ticket-stub,
+.ticket-torn > .ticket-body {
+  background: var(--paper);
+  border: 2px solid var(--ink);
+}
+.ticket-torn > .ticket-stub {
+  position: relative;
+  z-index: 2;
+  border-right: none;
+  border-radius: 10px 0 0 10px;
+  clip-path: var(--stub-edge);
+  transform-origin: center;
+  animation: stubTear 1050ms cubic-bezier(0.55, 0, 0.25, 1) forwards;
+}
+.ticket-torn > .ticket-body {
+  border-left: none;
+  border-radius: 0 10px 10px 0;
+  clip-path: var(--body-edge);
+  transform-origin: 0% 0%;
+  animation: bodyTear 760ms cubic-bezier(0.5, 0, 0.75, 0.2) forwards;
+}
+@keyframes stubTear {
+  0% { transform: none; }
+  12% { transform: translateX(-5px) rotate(-2deg); }
+  30% { transform: translateX(-12px) rotate(-4deg); }
+  100% { transform: translate(var(--tx, 0px), var(--ty, 0px)) scale(var(--s, 6)) rotate(0deg); }
+}
+@keyframes bodyTear {
+  0% { transform: none; }
+  12% { transform: translateX(6px) rotate(1.5deg); }
+  100% { transform: translate(80px, 110vh) rotate(22deg); opacity: 0.6; }
+}
+.ticket-tear-veil {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  background: #0b0b0d;
+  pointer-events: none;
+  animation: tearVeil 1050ms linear forwards;
+}
+@keyframes tearVeil {
+  0%, 68% { opacity: 0; }
+  100% { opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ticket-torn > .ticket-stub, .ticket-torn > .ticket-body, .ticket-tear-veil { animation: none; }
+}
+
+/* ───────── Letrero de estación (encabezado de Capítulos) ───────── */
+.station-sign {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  max-width: min(56vw, 520px);
+  margin-top: 6px;
+  padding: 6px 22px 8px;
+  background: var(--sign, var(--ec-blue));
+  border: 3px solid var(--ink);
+  border-radius: 10px;
+  /* Filete blanco interior, como los letreros esmaltados de las estaciones */
+  box-shadow: inset 0 0 0 3px var(--sign, var(--ec-blue)), inset 0 0 0 5px rgb(255 255 255 / 0.85), 4px 4px 0 var(--ink);
+  transform-origin: 50% -8px;
+  animation: signSwing 900ms cubic-bezier(0.3, 1.4, 0.5, 1) both;
+}
+/* Soportes que lo cuelgan del techo */
+.station-sign::before,
+.station-sign::after {
+  content: '';
+  position: absolute;
+  top: -12px;
+  width: 4px;
+  height: 10px;
+  background: var(--ink);
+  border-radius: 2px 2px 0 0;
+}
+.station-sign::before { left: 22%; }
+.station-sign::after { right: 22%; }
+.station-sign-kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 100%;
+  font-family: var(--font-headline);
+  font-size: 11px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  line-height: 1;
+  opacity: 0.85;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.station-sign-title {
+  max-width: 100%;
+  font-family: var(--font-headline);
+  font-size: 24px;
+  line-height: 1.05;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+@keyframes signSwing {
+  0% { transform: rotate(-4deg); }
+  45% { transform: rotate(2deg); }
+  75% { transform: rotate(-0.8deg); }
+  100% { transform: none; }
+}
+
+/* Contador como talón de boleto con muescas laterales */
+.progress-stub {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 84px;
+  padding: 7px 14px 8px;
+  color: var(--ink);
+  background: var(--paper);
+  border: 2px solid var(--ink);
+  border-radius: 8px;
+  box-shadow: 3px 3px 0 var(--ink);
+  -webkit-mask: radial-gradient(circle 6px at 0 50%, transparent 98%, #000) left / 51% 100% no-repeat,
+    radial-gradient(circle 6px at 100% 50%, transparent 98%, #000) right / 51% 100% no-repeat;
+  mask: radial-gradient(circle 6px at 0 50%, transparent 98%, #000) left / 51% 100% no-repeat,
+    radial-gradient(circle 6px at 100% 50%, transparent 98%, #000) right / 51% 100% no-repeat;
+}
+.progress-stub-bar {
+  display: block;
+  height: 5px;
+  border-radius: 3px;
+  overflow: hidden;
+  background: rgb(17 17 17 / 0.15);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .station-sign { animation: none; }
+}
+
