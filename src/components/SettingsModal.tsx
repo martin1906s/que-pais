@@ -1,6 +1,6 @@
-import { RotateCcw, Settings, X } from 'lucide-react';
-import { useState } from 'react';
+import { Crosshair, Map as MapIcon, RotateCcw, Settings, Vibrate } from 'lucide-react';
 import type { SaveProgress } from '../game/types';
+import { HoldButton, Modal, Slider, Switch } from './ui';
 
 interface SettingsModalProps {
   open: boolean;
@@ -11,96 +11,53 @@ interface SettingsModalProps {
 }
 
 export function SettingsModal({ open, save, onUpdate, onResetProgress, onClose }: SettingsModalProps) {
-  const [confirmReset, setConfirmReset] = useState(false);
-  if (!open) return null;
-
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/85" onClick={onClose}>
-      <div className="game-panel w-full max-w-md p-5" onClick={(e) => e.stopPropagation()}>
-        <div className="flex items-center justify-between pb-3 border-b border-white/10">
-          <div className="flex items-center gap-2">
-            <Settings className="w-5 h-5 text-sky-300" />
-            <h2 className="font-game text-lg font-black text-white">Ajustes</h2>
-          </div>
-          <button type="button" onClick={onClose} className="game-btn game-btn-dark w-8 h-8 p-0">
-            <X className="w-4 h-4" />
-          </button>
-        </div>
-
-        <div className="mt-4 space-y-3.5 text-xs sm:text-sm">
-          <div className="flex items-center justify-between">
-            <span className="font-semibold text-slate-200">Vibración háptica</span>
-            <button
-              type="button"
-              onClick={() => onUpdate({ hapticsEnabled: !save.hapticsEnabled })}
-              className={`game-btn text-xs px-3.5 py-1 ${save.hapticsEnabled ? 'game-btn-emerald' : 'game-btn-dark'}`}
-            >
-              {save.hapticsEnabled ? 'Activada' : 'Apagada'}
-            </button>
-          </div>
-
-          <div className="flex items-center justify-between">
-            <span className="font-semibold text-slate-200">Minimapa circular</span>
-            <button
-              type="button"
-              onClick={() => onUpdate({ showMinimap: !save.showMinimap })}
-              className={`game-btn text-xs px-3.5 py-1 ${save.showMinimap ? 'game-btn-emerald' : 'game-btn-dark'}`}
-            >
-              {save.showMinimap ? 'Visible' : 'Oculto'}
-            </button>
-          </div>
-
-          <div className="space-y-1">
-            <div className="flex items-center justify-between">
-              <span className="font-semibold text-slate-200">Sensibilidad 1ª persona</span>
-              <span className="font-mono-num font-bold text-amber-300">{save.fpSensitivity.toFixed(1)}×</span>
-            </div>
-            <input
-              type="range"
-              min="0.5"
-              max="2.0"
-              step="0.1"
-              value={save.fpSensitivity}
-              onChange={(e) => onUpdate({ fpSensitivity: parseFloat(e.target.value) })}
-              className="w-full accent-amber-400"
-            />
-          </div>
-
-          <div className="pt-3 border-t border-white/10">
-            {!confirmReset ? (
-              <button
-                type="button"
-                onClick={() => setConfirmReset(true)}
-                className="game-btn game-btn-dark text-xs px-4 py-1.5 text-rose-300"
-              >
-                <RotateCcw className="w-3.5 h-3.5" />
-                <span>Reiniciar progreso</span>
-              </button>
-            ) : (
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    onResetProgress();
-                    setConfirmReset(false);
-                    onClose();
-                  }}
-                  className="game-btn game-btn-crimson text-xs px-4 py-1.5"
-                >
-                  Confirmar borrado
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setConfirmReset(false)}
-                  className="game-btn game-btn-dark text-xs px-3 py-1.5"
-                >
-                  Cancelar
-                </button>
-              </div>
-            )}
-          </div>
-        </div>
+    <Modal open={open} onClose={onClose} title="Ajustes" icon={Settings} size="lg">
+      <div className="grid grid-cols-1 sm:grid-cols-[1.4fr_1fr] gap-2 p-2">
+      <div className="space-y-1">
+        <Switch
+          icon={Vibrate}
+          label="Vibración"
+          description="El celular vibra al tocar botones y en los golpes."
+          checked={save.hapticsEnabled}
+          onChange={(v) => onUpdate({ hapticsEnabled: v })}
+        />
+        <Switch
+          icon={MapIcon}
+          label="Minimapa"
+          description="Muestra el mapa circular mientras juegas."
+          checked={save.showMinimap}
+          onChange={(v) => onUpdate({ showMinimap: v })}
+        />
+        <Slider
+          icon={Crosshair}
+          label="Sensibilidad en 1ª persona"
+          description="Qué tan rápido gira la cámara al deslizar."
+          min={0.5}
+          max={2}
+          step={0.1}
+          value={save.fpSensitivity}
+          onChange={(v) => onUpdate({ fpSensitivity: v })}
+          format={(v) => `${v.toFixed(1)}×`}
+        />
       </div>
-    </div>
+
+      <div className="m-2 p-3 rounded-lg border-2 border-dashed border-[var(--ec-red)]/60 self-start">
+        <p className="text-[12px] font-bold uppercase tracking-widest text-[var(--ec-red)] mb-0.5">Zona de peligro</p>
+        <p className="text-[12px] text-white/65 mb-2">
+          Borra capítulos, platica, skins y logros. No se puede deshacer.
+        </p>
+        <HoldButton
+          icon={RotateCcw}
+          label="Mantén para reiniciar"
+          holdingLabel="Sigue presionando…"
+          onConfirm={() => {
+            onResetProgress();
+            onClose();
+          }}
+        />
+      </div>
+      </div>
+    </Modal>
   );
 }

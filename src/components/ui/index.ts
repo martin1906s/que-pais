@@ -6,3 +6,9 @@ export { IconButton, type IconButtonProps, type IconButtonVariant } from './Icon
 export { Panel, type PanelProps, type PanelTone } from './Panel';
 export { SegmentedControl, type SegmentedControlProps, type SegmentedOption } from './SegmentedControl';
 export { contrastRatio, readableOn } from './color';
+export { uiConfirm, uiTick } from './feedback';
+export { HoldButton, type HoldButtonProps } from './HoldButton';
+export { Modal, type ModalProps } from './Modal';
+export { ProgressBar, type ProgressBarProps } from './ProgressBar';
+export { Slider, type SliderProps } from './Slider';
+export { Switch, type SwitchProps } from './Switch';

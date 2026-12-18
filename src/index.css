@@ -337,3 +337,114 @@ body,
 @media (prefers-reduced-motion: reduce) {
   .tap-hint { animation: none; }
 }
+
+/* ───────────── Kit UI: ventanas, interruptores, deslizadores ───────────── */
+
+.modal-backdrop {
+  animation: modalFade 160ms ease-out both;
+}
+.modal-panel {
+  animation: modalIn 240ms cubic-bezier(0.2, 0.9, 0.3, 1.15) both;
+}
+@keyframes modalFade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes modalIn {
+  from { opacity: 0; transform: translateY(10px) scale(0.96); }
+  to { opacity: 1; transform: none; }
+}
+
+/* Entrada escalonada de listas: cada hijo define --i */
+.stagger-in > * {
+  animation: staggerUp 260ms ease-out both;
+  animation-delay: calc(var(--i, 0) * 35ms);
+}
+@keyframes staggerUp {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: none; }
+}
+
+/* Interruptor */
+.ui-switch {
+  position: relative;
+  width: 56px;
+  height: 32px;
+  border-radius: 9999px;
+  border: 2px solid var(--ink);
+  background: #3a3a3a;
+  box-shadow: 2px 2px 0 var(--ink);
+  transition: background-color 160ms ease;
+  flex-shrink: 0;
+}
+.ui-switch[data-on='true'] { background: #1f9d55; }
+.ui-switch-knob {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 24px;
+  height: 24px;
+  border-radius: 9999px;
+  background: var(--paper);
+  border: 2px solid var(--ink);
+  transition: transform 200ms cubic-bezier(0.3, 1.5, 0.5, 1);
+}
+.ui-switch[data-on='true'] .ui-switch-knob { transform: translateX(24px); }
+
+/* Deslizador con pulgar grande para el dedo */
+.ui-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 44px;
+  background: transparent;
+  cursor: pointer;
+  touch-action: pan-y;
+}
+.ui-slider::-webkit-slider-runnable-track {
+  height: 12px;
+  border-radius: 9999px;
+  border: 2px solid var(--ink);
+  background: linear-gradient(90deg, var(--ec-yellow) 0 var(--fill, 50%), #3a3a3a var(--fill, 50%) 100%);
+}
+.ui-slider::-moz-range-track {
+  height: 12px;
+  border-radius: 9999px;
+  border: 2px solid var(--ink);
+  background: linear-gradient(90deg, var(--ec-yellow) 0 var(--fill, 50%), #3a3a3a var(--fill, 50%) 100%);
+}
+.ui-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 30px;
+  height: 30px;
+  margin-top: -11px;
+  border-radius: 9999px;
+  background: var(--paper);
+  border: 3px solid var(--ink);
+  box-shadow: 2px 2px 0 var(--ink);
+  transition: transform 120ms ease;
+}
+.ui-slider::-moz-range-thumb {
+  width: 26px;
+  height: 26px;
+  border-radius: 9999px;
+  background: var(--paper);
+  border: 3px solid var(--ink);
+}
+.ui-slider:active::-webkit-slider-thumb { transform: scale(1.15); }
+.ui-slider:focus-visible { outline: 3px solid #ffffff; outline-offset: 2px; border-radius: 8px; }
+
+/* Logro recién desbloqueado: sello que «cae» */
+.stamp-pop {
+  animation: stampPop 320ms cubic-bezier(0.3, 1.6, 0.5, 1) both;
+  animation-delay: calc(var(--i, 0) * 35ms + 120ms);
+}
+@keyframes stampPop {
+  from { opacity: 0; transform: scale(1.6) rotate(-14deg); }
+  to { opacity: 1; transform: scale(1) rotate(-6deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .modal-backdrop, .modal-panel, .stagger-in > *, .stamp-pop { animation: none; }
+  .ui-switch, .ui-switch-knob, .ui-slider::-webkit-slider-thumb { transition: none; }
+}
