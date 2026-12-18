@@ -1,6 +1,9 @@
-import { Crosshair, Map as MapIcon, RotateCcw, Settings, Vibrate } from 'lucide-react';
-import type { SaveProgress } from '../game/types';
-import { HoldButton, Modal, Slider, Switch } from './ui';
+import { Crosshair, Gauge, Map as MapIcon, RotateCcw, Settings, Vibrate } from 'lucide-react';
+import { DIFFICULTY_CONFIGS } from '../game/skinsAndShop';
+import type { DifficultyId, SaveProgress } from '../game/types';
+import { HoldButton, Modal, SegmentedControl, Slider, Switch, uiTick } from './ui';
+
+const DIFFICULTIES: DifficultyId[] = ['facil', 'normal', 'dificil'];
 
 interface SettingsModalProps {
   open: boolean;
@@ -13,7 +16,7 @@ interface SettingsModalProps {
 export function SettingsModal({ open, save, onUpdate, onResetProgress, onClose }: SettingsModalProps) {
   return (
     <Modal open={open} onClose={onClose} title="Ajustes" icon={Settings} size="lg">
-      <div className="grid grid-cols-1 sm:grid-cols-[1.4fr_1fr] gap-2 p-2">
+      <div className="grid grid-cols-1 sm:grid-cols-[1.25fr_1fr] gap-2 p-2">
       <div className="space-y-1">
         <Switch
           icon={Vibrate}
@@ -42,6 +45,27 @@ export function SettingsModal({ open, save, onUpdate, onResetProgress, onClose }
         />
       </div>
 
+      <div className="flex flex-col">
+      <section className="m-2 p-3 rounded-lg bg-white/5 border-2 border-white/10" aria-labelledby="settings-difficulty">
+        <p id="settings-difficulty" className="flex items-center gap-1.5 text-[12px] font-bold uppercase tracking-widest text-[var(--ec-yellow)] mb-2">
+          <Gauge className="w-4 h-4" aria-hidden="true" />
+          Dificultad
+        </p>
+        <SegmentedControl
+          label="Dificultad"
+          options={DIFFICULTIES.map((d) => ({ value: d, label: DIFFICULTY_CONFIGS[d].label }))}
+          value={save.difficulty}
+          onChange={(d) => {
+            uiTick();
+            onUpdate({ difficulty: d });
+          }}
+        />
+        <p className="text-[12px] text-white/70 mt-2 leading-snug min-h-[2.5em]">
+          {DIFFICULTY_CONFIGS[save.difficulty].subtitle}
+        </p>
+        <p className="text-[11px] text-white/45 mt-1">Se aplica al empezar o reintentar un nivel.</p>
+      </section>
+
       <div className="m-2 p-3 rounded-lg border-2 border-dashed border-[var(--ec-red)]/60 self-start">
         <p className="text-[12px] font-bold uppercase tracking-widest text-[var(--ec-red)] mb-0.5">Zona de peligro</p>
         <p className="text-[12px] text-white/65 mb-2">
@@ -56,6 +80,7 @@ export function SettingsModal({ open, save, onUpdate, onResetProgress, onClose }
             onClose();
           }}
         />
+      </div>
       </div>
       </div>
     </Modal>

@@ -716,3 +716,32 @@ body,
   .station-sign { animation: none; }
 }
 
+/* ───────── Recordatorio de dificultad al empezar un nivel ───────── */
+.difficulty-reminder {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: min(92vw, 460px);
+  margin-top: 64px;
+  padding: 6px 12px 6px 6px;
+  color: var(--ink);
+  background: var(--paper);
+  border: 2px solid var(--ink);
+  border-radius: 10px;
+  box-shadow: 3px 3px 0 var(--ink);
+  animation: reminderIn 420ms cubic-bezier(0.3, 1.4, 0.5, 1) 600ms both;
+}
+.difficulty-reminder.is-leaving {
+  animation: reminderOut 260ms ease-in forwards;
+}
+@keyframes reminderIn {
+  from { opacity: 0; transform: translateY(-24px) scale(0.96); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes reminderOut {
+  from { opacity: 1; transform: none; }
+  to { opacity: 0; transform: translateY(-16px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .difficulty-reminder, .difficulty-reminder.is-leaving { animation-duration: 1ms; animation-delay: 0ms; }
+}

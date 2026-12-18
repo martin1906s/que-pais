@@ -6,6 +6,7 @@ import { EpisodeAccordionScreen } from './components/EpisodeAccordionScreen';
 import { GameHud } from './components/GameHud';
 import { HistoricalSummaryDrawer } from './components/HistoricalSummaryDrawer';
 import { LegalDisclaimerModal } from './components/LegalDisclaimerModal';
+import { DifficultyReminder } from './components/DifficultyReminder';
 import { SettingsModal } from './components/SettingsModal';
 import { ShopWardrobeScreen } from './components/ShopWardrobeScreen';
 import { StatusModal } from './components/StatusModal';
@@ -116,6 +117,8 @@ export default function App() {
   const [legalOpen, setLegalOpen] = useState<boolean>(() => !save.disclaimerAccepted);
   const [achievementsOpen, setAchievementsOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  /** Cambia en cada partida con combate para volver a mostrar el recordatorio de dificultad. */
+  const [reminderRun, setReminderRun] = useState(0);
   const phaseRef = useRef<GamePhase>(phase);
   phaseRef.current = phase;
 
@@ -318,12 +321,14 @@ export default function App() {
 
   const handleStart = useCallback((startEra = 0) => {
     setSummaryEraId(null);
+    setReminderRun((n) => n + 1);
     document.body.dataset.state = 'playing';
     engineRef.current?.startNewGame(startEra, false);
   }, []);
 
   const handleRestart = useCallback(() => {
     setSummaryEraId(null);
+    setReminderRun((n) => n + 1);
     document.body.dataset.state = 'playing';
     engineRef.current?.startNewGame(eraIndex, false);
   }, [eraIndex]);
@@ -430,6 +435,7 @@ export default function App() {
 
   const handleStartEndless = useCallback(() => {
     setSummaryEraId(null);
+    setReminderRun((n) => n + 1);
     document.body.dataset.state = 'playing';
     engineRef.current?.startEndlessMode();
   }, []);
@@ -450,6 +456,7 @@ export default function App() {
     const mods: Array<'first_person' | 'rain' | 'double_speed'> = ['first_person', 'rain', 'double_speed'];
     const mod = mods[daySeed % mods.length];
     setSummaryEraId(null);
+    setReminderRun((n) => n + 1);
     document.body.dataset.state = 'playing';
     engineRef.current?.startDailyChallenge(eraIdx, mod);
   }, []);
@@ -507,7 +514,6 @@ export default function App() {
           onOpenShop={handleOpenShop}
           onOpenAchievements={() => setAchievementsOpen(true)}
           onOpenSettings={() => setSettingsOpen(true)}
-          onSelectDifficulty={handleSelectDifficulty}
           onCycleGraphics={handleCycleGraphics}
           onOpenLegal={() => setLegalOpen(true)}
         />
@@ -560,6 +566,10 @@ export default function App() {
         />
       )}
 
+      {phase === 'playing' && reminderRun > 0 && (
+        <DifficultyReminder key={reminderRun} difficulty={save.difficulty} />
+      )}
+
       {phase === 'playing' && dialogue && (
         <ComicDialogueModal
           dialogue={dialogue}
@@ -582,6 +592,8 @@ export default function App() {
         onOpenShop={handleOpenShop}
         onOpenSummary={handleOpenSummary}
         onReturnTitle={handleReturnTitle}
+        difficulty={save.difficulty}
+        onOpenSettings={() => setSettingsOpen(true)}
       />
 
       <HistoricalSummaryDrawer

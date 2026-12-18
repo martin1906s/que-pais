@@ -5,8 +5,10 @@ import {
   historicalAudio,
   type AudioPlaybackState,
 } from '../game/historicalAudio';
+import { Settings } from 'lucide-react';
 import { computePoliticalVerdict } from '../game/rules';
-import type { GameOutcome, GamePhase, RunStats } from '../game/types';
+import { DIFFICULTY_CONFIGS } from '../game/skinsAndShop';
+import type { DifficultyId, GameOutcome, GamePhase, RunStats } from '../game/types';
 
 interface StatusModalProps {
   phase: GamePhase;
@@ -20,6 +22,8 @@ interface StatusModalProps {
   onOpenShop: () => void;
   onOpenSummary: (eraId: string) => void;
   onReturnTitle: () => void;
+  difficulty: DifficultyId;
+  onOpenSettings: () => void;
 }
 
 export function StatusModal({
@@ -34,6 +38,8 @@ export function StatusModal({
   onOpenShop,
   onOpenSummary,
   onReturnTitle,
+  difficulty,
+  onOpenSettings,
 }: StatusModalProps) {
   const [audioState, setAudioState] = useState<AudioPlaybackState>(() =>
     historicalAudio.getState(),
@@ -316,6 +322,28 @@ export function StatusModal({
             <p className="mt-2 text-sm text-slate-300 leading-relaxed">
               Los represores cerraron el paso en {era.title}. Repasa el resumen histórico o vuelve a la jornada con la fuerza del pueblo.
             </p>
+
+            {/* Recordatorio: la dificultad se cambia en Ajustes y vale para el reintento */}
+            <div className="mt-4 flex items-center gap-3 rounded-lg border-2 border-dashed border-white/20 bg-white/5 p-3">
+              <p className="flex-1 text-[13px] text-slate-200 leading-snug">
+                Estás en{' '}
+                <span
+                  className="font-bold px-1.5 py-0.5 rounded-sm text-white"
+                  style={{ backgroundColor: DIFFICULTY_CONFIGS[difficulty].badgeColor }}
+                >
+                  {DIFFICULTY_CONFIGS[difficulty].label}
+                </span>
+                . Recuerda que puedes cambiar la dificultad en Ajustes antes de reintentar.
+              </p>
+              <button
+                type="button"
+                onClick={onOpenSettings}
+                className="game-btn game-btn-dark shrink-0 inline-flex items-center gap-1.5 text-sm px-4 min-h-11"
+              >
+                <Settings className="w-4 h-4" aria-hidden="true" />
+                Ajustes
+              </button>
+            </div>
 
             <div className="grid grid-cols-3 gap-4 mt-5 py-4 border-y border-white/12 text-center">
               <div>

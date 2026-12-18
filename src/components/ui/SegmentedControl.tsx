@@ -38,7 +38,7 @@ export function SegmentedControl<T extends string>({
             aria-checked={active}
             onClick={() => onChange(opt.value)}
             className={cx(
-              'flex-1 h-10 [@media(max-height:380px)]:h-9 rounded-md font-headline uppercase tracking-wide text-[15px] cursor-pointer transition-colors',
+              'flex-1 min-h-10 [@media(max-height:380px)]:min-h-9 px-1 py-1 leading-[1.05] rounded-md font-headline uppercase tracking-wide text-[15px] cursor-pointer transition-colors',
               active ? 'bg-[var(--ec-yellow)] text-[var(--ink)]' : 'text-white/80 hover:text-white',
             )}
           >

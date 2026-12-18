@@ -2,10 +2,9 @@ import { Calendar, Flame, Layers, Music, Play, Settings, ShieldCheck, ShoppingBa
 import { useEffect, useState } from 'react';
 import { ERAS } from '../game/eras';
 import { historicalAudio, type AudioPlaybackState } from '../game/historicalAudio';
-import { DIFFICULTY_CONFIGS } from '../game/skinsAndShop';
 import { FUN_FACTS, pickTagline } from '../game/titleCopy';
-import type { DifficultyId, SaveProgress } from '../game/types';
-import { Button, IconButton, SegmentedControl } from './ui';
+import type { SaveProgress } from '../game/types';
+import { Button, IconButton } from './ui';
 
 interface TitleScreenProps {
   save: SaveProgress;
@@ -16,7 +15,6 @@ interface TitleScreenProps {
   onOpenShop: () => void;
   onOpenAchievements: () => void;
   onOpenSettings: () => void;
-  onSelectDifficulty: (difficulty: DifficultyId) => void;
   onCycleGraphics: () => void;
   onOpenLegal: () => void;
 }
@@ -30,7 +28,6 @@ export function TitleScreen({
   onOpenShop,
   onOpenAchievements,
   onOpenSettings,
-  onSelectDifficulty,
   onCycleGraphics,
   onOpenLegal,
 }: TitleScreenProps) {
@@ -38,7 +35,6 @@ export function TitleScreen({
     historicalAudio.getState(),
   );
   const [tagline] = useState(pickTagline);
-  const difficulties: DifficultyId[] = ['facil', 'normal', 'dificil'];
   const continueIndex = Math.min(save.highestEraIndex, ERAS.length - 1);
 
   useEffect(() => historicalAudio.subscribe(setAudioState), []);
@@ -156,13 +152,6 @@ export function TitleScreen({
               Reto diario
             </Button>
           </div>
-
-          <SegmentedControl
-            label="Dificultad"
-            options={difficulties.map((d) => ({ value: d, label: DIFFICULTY_CONFIGS[d].label }))}
-            value={save.difficulty}
-            onChange={onSelectDifficulty}
-          />
         </div>
       </div>
 
