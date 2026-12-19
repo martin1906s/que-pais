@@ -1,3 +1,4 @@
+import { Music, Square, Volume2, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { ERAS } from '../game/eras';
 import {
@@ -5,23 +6,30 @@ import {
   historicalAudio,
   type AudioPlaybackState,
 } from '../game/historicalAudio';
+import { PORTRAIT_ASSETS } from '../game/portraits';
+import { uiTick } from './ui';
 
 interface HistoricalSummaryDrawerProps {
   eraId: string | null;
   onClose: () => void;
 }
 
-export function HistoricalSummaryDrawer({
-  eraId,
-  onClose,
-}: HistoricalSummaryDrawerProps) {
-  const [audioState, setAudioState] = useState<AudioPlaybackState>(() =>
-    historicalAudio.getState(),
-  );
+/** Nombre del periódico ficticio del juego (no imita a ningún diario real). */
+const MASTHEAD = 'La Crónica de la República';
 
-  useEffect(() => {
-    return historicalAudio.subscribe(setAudioState);
-  }, []);
+/**
+ * Resumen histórico como portada de periódico de época: cabecera, titular a todo lo ancho,
+ * columnas separadas por filetes, grabado del protagonista y sello del archivo.
+ */
+export function HistoricalSummaryDrawer({ eraId, onClose }: HistoricalSummaryDrawerProps) {
+  const [audioState, setAudioState] = useState<AudioPlaybackState>(() => historicalAudio.getState());
+
+  useEffect(() => historicalAudio.subscribe(setAudioState), []);
+
+  const close = () => {
+    historicalAudio.stopNarration();
+    onClose();
+  };
 
   useEffect(() => {
     if (!eraId) return;
@@ -37,11 +45,12 @@ export function HistoricalSummaryDrawer({
   }, [eraId, onClose]);
 
   if (!eraId) return null;
-
   const era = ERAS.find((item) => item.id === eraId);
   if (!era) return null;
 
   const summary = era.detailedSummary;
+  const portrait = PORTRAIT_ASSETS[era.leaderPortrait];
+  const issue = String(era.index + 1).padStart(2, '0');
   const narrationLabel = `Resumen · ${era.yearLabel} ${era.title}`;
   const fullNarrationText = [
     `${era.yearLabel}. ${era.title}. ${era.locationLabel}.`,
@@ -50,156 +59,130 @@ export function HistoricalSummaryDrawer({
     `Impacto en el Ecuador: ${summary.historicalImpact}`,
     `Reflexión: ${summary.reflection}`,
   ].join(' ');
-
-  const isReadingThis =
-    audioState.narrating && audioState.narrationLabel === narrationLabel;
+  const isReadingThis = audioState.narrating && audioState.narrationLabel === narrationLabel;
 
   return (
     <div
-      className="fixed inset-0 z-50 flex justify-end bg-slate-950/75"
+      className="news-backdrop fixed inset-0 z-50 flex items-stretch justify-center gap-2 p-2 sm:p-3 bg-black/80 safe-hud"
       role="dialog"
       aria-modal="true"
       aria-label={`Resumen histórico de ${era.title}`}
       data-testid="historical-summary-drawer"
       onClick={(e) => {
-        if (e.target === e.currentTarget) {
-          historicalAudio.stopNarration();
-          onClose();
-        }
+        if (e.target === e.currentTarget) close();
       }}
     >
-      <aside className="relative w-full max-w-2xl h-full bg-[#0c1220] text-slate-100 border-l border-white/15 shadow-2xl flex flex-col overflow-hidden">
-        {/* Top Editorial Header */}
-        <header className="px-6 sm:px-8 pt-6 pb-4 border-b border-white/12 flex items-start justify-between gap-4">
-          <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2 text-xs font-mono-num font-bold text-amber-400">
-              <span>EPISODIO {String(era.index + 1).padStart(2, '0')}</span>
-              <span aria-hidden="true" className="text-slate-600">·</span>
-              <span>{era.yearLabel}</span>
-              <span aria-hidden="true" className="text-slate-600">·</span>
-              <span className="text-sky-300 font-sans font-semibold">{era.locationLabel}</span>
+      <article lang="es" className="newspaper relative flex-1 min-w-0 max-w-[980px] h-full flex flex-col">
+        <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 sm:px-6 pb-5">
+          {/* Cabecera del diario */}
+          <header className="news-masthead">
+            <div className="news-meta">
+              <span>Edición N.º {issue}</span>
+              <span className="hidden sm:inline">{era.locationLabel}</span>
+              <span>Año {era.yearLabel}</span>
             </div>
-            <h2 className="font-game text-2xl sm:text-3xl font-bold text-white mt-1 leading-tight">
-              {era.title}
-            </h2>
-            <p className="text-sm text-slate-300 mt-0.5">{era.subtitle}</p>
-          </div>
+            <p className="news-title">{MASTHEAD}</p>
+            <div className="news-meta news-meta-bottom">
+              <span>Archivo educativo del Ecuador</span>
+              <span className="news-tricolor" aria-hidden="true" />
+              <span>Precio: un real</span>
+            </div>
+          </header>
 
+          {/* Titular */}
+          <h2 className="news-headline">{era.title}</h2>
+          <p className="news-deck">{era.subtitle}</p>
+
+          {/* Cuerpo en tres columnas */}
+          <div className="news-columns">
+            <section>
+              <h3 className="news-kicker">Contexto histórico</h3>
+              <p className="news-text news-dropcap">{summary.overview}</p>
+              <h3 className="news-kicker mt-3">Causas principales</h3>
+              <p className="news-text">{summary.causes}</p>
+            </section>
+
+            <section>
+              <figure className="news-engraving">
+                <img src={portrait.src} alt={`Grabado de ${era.leaderName}`} loading="lazy" />
+                <figcaption>{era.leaderName} · {era.locationLabel}</figcaption>
+              </figure>
+              <h3 className="news-kicker mt-3">Protagonistas</h3>
+              <ul className="news-figures">
+                {summary.keyFigures.map((figure) => (
+                  <li key={figure}>{figure}</li>
+                ))}
+              </ul>
+            </section>
+
+            <section>
+              <h3 className="news-kicker">Impacto en el Ecuador</h3>
+              <p className="news-text">{summary.historicalImpact}</p>
+              <blockquote className="news-quote">
+                <span className="news-quote-label">Reflexión</span>
+                {summary.reflection}
+              </blockquote>
+              <div className="news-seal" aria-hidden="true">
+                <span>Archivo</span>
+                <strong>{era.yearLabel}</strong>
+                <span>Ecuador</span>
+              </div>
+            </section>
+          </div>
+        </div>
+      </article>
+
+      {/* Botonera a un costado del papel, para no tapar el texto */}
+      <div className="news-tools">
+          <button
+            type="button"
+            data-testid="summary-narrate-btn"
+            disabled={!audioState.speechSupported}
+            onClick={() => {
+              uiTick();
+              historicalAudio.toggleNarration(fullNarrationText, narrationLabel);
+            }}
+            className={`news-tool ${isReadingThis ? 'is-on' : ''}`}
+            aria-pressed={isReadingThis}
+            aria-label={isReadingThis ? 'Detener narración' : 'Escuchar narración'}
+          >
+            {isReadingThis ? (
+              <>
+                <Square className="w-5 h-5 fill-current" aria-hidden="true" />
+                <span className="news-tool-label">Detener</span>
+              </>
+            ) : (
+              <>
+                <Volume2 className="w-5 h-5" aria-hidden="true" />
+                <span className="news-tool-label">Oír</span>
+              </>
+            )}
+          </button>
+          <button
+            type="button"
+            data-testid="summary-anthem-btn"
+            onClick={() => {
+              uiTick();
+              historicalAudio.toggleAnthem();
+            }}
+            className={`news-tool ${audioState.anthemPlaying ? 'is-on' : ''}`}
+            aria-pressed={audioState.anthemPlaying}
+            aria-label={audioState.anthemPlaying ? 'Detener himno' : HIMNO_NACIONAL_CLIP.shortLabel}
+          >
+            <Music className="w-5 h-5" aria-hidden="true" />
+            <span className="news-tool-label">{audioState.anthemPlaying ? 'Parar' : audioState.anthemLoading ? '…' : 'Himno'}</span>
+          </button>
           <button
             type="button"
             data-testid="summary-close-btn"
-            onClick={() => {
-              historicalAudio.stopNarration();
-              onClose();
-            }}
-            className="game-btn game-btn-dark text-xs px-3 py-1.5 shrink-0"
+            onClick={close}
+            className="news-tool news-close"
+            aria-label="Cerrar periódico"
+            autoFocus
           >
-            Cerrar
+            <X className="w-5 h-5 stroke-[3]" aria-hidden="true" />
           </button>
-        </header>
-
-        {/* Audio Narration & National Anthem Strip (clean hairline, no nested cards) */}
-        <div className="px-6 sm:px-8 py-3 border-b border-white/10 bg-slate-950/50 flex flex-wrap items-center justify-between gap-2.5">
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              data-testid="summary-narrate-btn"
-              disabled={!audioState.speechSupported}
-              onClick={() =>
-                historicalAudio.toggleNarration(fullNarrationText, narrationLabel)
-              }
-              className={`game-btn text-xs px-3.5 py-1.5 ${
-                isReadingThis ? 'game-btn-crimson' : 'game-btn-gold'
-              }`}
-            >
-              {isReadingThis ? (
-                <>
-                  <span className="inline-flex items-end gap-0.5 h-3" aria-hidden="true">
-                    <span className="w-0.5 h-full bg-white eq-bar" />
-                    <span className="w-0.5 h-full bg-white eq-bar" style={{ animationDelay: '0.18s' }} />
-                    <span className="w-0.5 h-full bg-white eq-bar" style={{ animationDelay: '0.35s' }} />
-                  </span>
-                  <span>Detener Narración</span>
-                </>
-              ) : (
-                <span>Escuchar Narración (Voz)</span>
-              )}
-            </button>
-
-            <button
-              type="button"
-              data-testid="summary-anthem-btn"
-              onClick={() => historicalAudio.toggleAnthem()}
-              className={`game-btn text-xs px-3 py-1.5 ${
-                audioState.anthemPlaying ? 'game-btn-crimson' : 'game-btn-blue'
-              }`}
-            >
-              {audioState.anthemPlaying
-                ? 'Detener Himno'
-                : audioState.anthemLoading
-                  ? 'Cargando Himno...'
-                  : HIMNO_NACIONAL_CLIP.shortLabel}
-            </button>
-          </div>
-
-          <span className="text-[11px] font-mono-num text-slate-400">
-            Archivo Educativo del Ecuador
-          </span>
-        </div>
-
-        {/* Open Typographic Body (no boxed cards inside — clean vertical flow with hairline dividers) */}
-        <div className="flex-1 overflow-y-auto px-6 sm:px-8 py-6 space-y-6">
-          <section>
-            <h3 className="font-game text-xs font-bold uppercase tracking-widest text-amber-400">
-              Contexto Histórico
-            </h3>
-            <p className="mt-2 text-sm sm:text-[15px] text-slate-200 leading-relaxed">
-              {summary.overview}
-            </p>
-          </section>
-
-          <section className="pt-5 border-t border-white/10">
-            <h3 className="font-game text-xs font-bold uppercase tracking-widest text-sky-400">
-              Causas Principales
-            </h3>
-            <p className="mt-2 text-sm sm:text-[15px] text-slate-200 leading-relaxed">
-              {summary.causes}
-            </p>
-          </section>
-
-          <section className="pt-5 border-t border-white/10">
-            <h3 className="font-game text-xs font-bold uppercase tracking-widest text-emerald-400">
-              Protagonistas Reales
-            </h3>
-            <ul className="mt-2.5 space-y-1.5 text-sm text-slate-200">
-              {summary.keyFigures.map((figure) => (
-                <li key={figure} className="flex items-start gap-2.5">
-                  <span className="text-amber-400 mt-0.5 shrink-0" aria-hidden="true">▸</span>
-                  <span>{figure}</span>
-                </li>
-              ))}
-            </ul>
-          </section>
-
-          <section className="pt-5 border-t border-white/10">
-            <h3 className="font-game text-xs font-bold uppercase tracking-widest text-rose-400">
-              Impacto en el Ecuador
-            </h3>
-            <p className="mt-2 text-sm sm:text-[15px] text-slate-200 leading-relaxed">
-              {summary.historicalImpact}
-            </p>
-          </section>
-
-          <section className="pt-5 border-t border-amber-400/30">
-            <h3 className="font-game text-xs font-bold uppercase tracking-widest text-amber-300">
-              Reflexión Histórica
-            </h3>
-            <p className="mt-2 text-sm sm:text-[15px] font-medium text-amber-100/95 leading-relaxed italic">
-              “{summary.reflection}”
-            </p>
-          </section>
-        </div>
-      </aside>
+      </div>
     </div>
   );
 }

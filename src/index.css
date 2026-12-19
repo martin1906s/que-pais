@@ -194,3 +194,953 @@ body,
   transform-origin: bottom;
   animation: eqPulse 0.72s ease-in-out infinite;
 }
+
+/* ───────────── Identidad «¡Qué País!»: portada de diario + cartel de protesta ───────────── */
+
+@font-face {
+  font-family: 'Anton';
+  src: url('./assets/fonts/anton-latin.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Permanent Marker';
+  src: url('./assets/fonts/permanent-marker-latin.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+:root {
+  --font-headline: 'Anton', 'Impact', 'Arial Narrow', sans-serif;
+  --font-marker: 'Permanent Marker', 'Comic Sans MS', cursive;
+  --ec-yellow: #ffd100;
+  --ec-blue: #034ea2;
+  --ec-red: #ed1c24;
+  --ink: #111111;
+}
+
+.font-headline {
+  font-family: var(--font-headline);
+  font-weight: 400;
+  letter-spacing: 0.01em;
+}
+
+.font-marker {
+  font-family: var(--font-marker);
+  font-weight: 400;
+}
+
+/* Franja tricolor (amarillo doble, azul, rojo) */
+.tricolor {
+  background: linear-gradient(90deg, var(--ec-yellow) 0 50%, var(--ec-blue) 50% 75%, var(--ec-red) 75% 100%);
+}
+
+/* Titular con sombra dura de cartel serigrafiado */
+.poster-title {
+  color: #ffffff;
+  text-shadow:
+    3px 3px 0 var(--ink),
+    0 6px 18px rgba(0, 0, 0, 0.55);
+}
+
+/* Etiqueta tipo cinta adhesiva / sticker */
+.sticker {
+  display: inline-block;
+  background: var(--ec-yellow);
+  color: var(--ink);
+  border: 2px solid var(--ink);
+  box-shadow: 3px 3px 0 var(--ink);
+}
+
+/* Botones de cartel: borde negro y sombra dura, sin degradados brillantes */
+.poster-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  font-family: var(--font-headline);
+  font-weight: 400;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  border: 2px solid var(--ink);
+  border-radius: 10px;
+  box-shadow: 3px 3px 0 var(--ink);
+  cursor: pointer;
+  transition: transform 90ms ease, box-shadow 90ms ease;
+}
+.poster-btn:active {
+  transform: translate(2px, 2px);
+  box-shadow: 1px 1px 0 var(--ink);
+}
+.poster-btn:focus-visible {
+  outline: 3px solid #ffffff;
+  outline-offset: 2px;
+}
+.poster-btn-yellow { background: var(--ec-yellow); color: var(--ink); }
+.poster-btn-blue { background: var(--ec-blue); color: #ffffff; }
+.poster-btn-red { background: var(--ec-red); color: #ffffff; }
+.poster-btn-paper { background: var(--paper); color: var(--ink); }
+.poster-btn-dark { background: rgba(17, 17, 17, 0.86); color: #ffffff; border-color: rgba(255, 255, 255, 0.85); box-shadow: 2px 2px 0 rgba(0, 0, 0, 0.9); }
+.poster-btn-green { background: #1f9d55; color: #ffffff; }
+
+/* Superficie oscura con borde claro y sombra dura (HUD, diálogos) */
+.poster-panel {
+  background: rgba(17, 17, 17, 0.88);
+  color: #ffffff;
+  border: 2px solid rgba(255, 255, 255, 0.85);
+  border-radius: 10px;
+  box-shadow: 3px 3px 0 rgba(0, 0, 0, 0.9);
+}
+
+/* Cinta de datos curiosos que pasa en bucle */
+.ticker {
+  overflow: hidden;
+  white-space: nowrap;
+  mask-image: linear-gradient(90deg, transparent 0, #000 24px, #000 calc(100% - 24px), transparent 100%);
+}
+.ticker-track {
+  display: inline-flex;
+  animation: tickerScroll 38s linear infinite;
+  will-change: transform;
+}
+@keyframes tickerScroll {
+  from { transform: translateX(0); }
+  to { transform: translateX(-50%); }
+}
+
+/* Hoja de papel para el aviso legal */
+.paper-doc {
+  background: var(--paper);
+  color: #1c1917;
+  border: 2px solid var(--ink);
+  border-radius: 6px;
+  box-shadow: 6px 6px 0 rgba(0, 0, 0, 0.85);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ticker-track { animation: none; }
+  .poster-btn, .poster-btn:active { transition: none; }
+}
+
+/* Indicador «Toca para continuar» de los diálogos */
+.tap-hint {
+  animation: tapHint 1.2s ease-in-out infinite;
+}
+@keyframes tapHint {
+  0%, 100% { opacity: 0.55; transform: translateX(0); }
+  50% { opacity: 1; transform: translateX(3px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tap-hint { animation: none; }
+}
+
+/* ───────────── Kit UI: ventanas, interruptores, deslizadores ───────────── */
+
+.modal-backdrop {
+  animation: modalFade 160ms ease-out both;
+}
+.modal-panel {
+  animation: modalIn 240ms cubic-bezier(0.2, 0.9, 0.3, 1.15) both;
+}
+@keyframes modalFade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes modalIn {
+  from { opacity: 0; transform: translateY(10px) scale(0.96); }
+  to { opacity: 1; transform: none; }
+}
+
+/* Entrada escalonada de listas: cada hijo define --i */
+.stagger-in > * {
+  animation: staggerUp 260ms ease-out both;
+  animation-delay: calc(var(--i, 0) * 35ms);
+}
+@keyframes staggerUp {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: none; }
+}
+
+/* Interruptor */
+.ui-switch {
+  position: relative;
+  width: 56px;
+  height: 32px;
+  border-radius: 9999px;
+  border: 2px solid var(--ink);
+  background: #3a3a3a;
+  box-shadow: 2px 2px 0 var(--ink);
+  transition: background-color 160ms ease;
+  flex-shrink: 0;
+}
+.ui-switch[data-on='true'] { background: #1f9d55; }
+.ui-switch-knob {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 24px;
+  height: 24px;
+  border-radius: 9999px;
+  background: var(--paper);
+  border: 2px solid var(--ink);
+  transition: transform 200ms cubic-bezier(0.3, 1.5, 0.5, 1);
+}
+.ui-switch[data-on='true'] .ui-switch-knob { transform: translateX(24px); }
+
+/* Deslizador con pulgar grande para el dedo */
+.ui-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 44px;
+  background: transparent;
+  cursor: pointer;
+  touch-action: pan-y;
+}
+.ui-slider::-webkit-slider-runnable-track {
+  height: 12px;
+  border-radius: 9999px;
+  border: 2px solid var(--ink);
+  background: linear-gradient(90deg, var(--ec-yellow) 0 var(--fill, 50%), #3a3a3a var(--fill, 50%) 100%);
+}
+.ui-slider::-moz-range-track {
+  height: 12px;
+  border-radius: 9999px;
+  border: 2px solid var(--ink);
+  background: linear-gradient(90deg, var(--ec-yellow) 0 var(--fill, 50%), #3a3a3a var(--fill, 50%) 100%);
+}
+.ui-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 30px;
+  height: 30px;
+  margin-top: -11px;
+  border-radius: 9999px;
+  background: var(--paper);
+  border: 3px solid var(--ink);
+  box-shadow: 2px 2px 0 var(--ink);
+  transition: transform 120ms ease;
+}
+.ui-slider::-moz-range-thumb {
+  width: 26px;
+  height: 26px;
+  border-radius: 9999px;
+  background: var(--paper);
+  border: 3px solid var(--ink);
+}
+.ui-slider:active::-webkit-slider-thumb { transform: scale(1.15); }
+.ui-slider:focus-visible { outline: 3px solid #ffffff; outline-offset: 2px; border-radius: 8px; }
+
+/* Logro recién desbloqueado: sello que «cae» */
+.stamp-pop {
+  animation: stampPop 320ms cubic-bezier(0.3, 1.6, 0.5, 1) both;
+  animation-delay: calc(var(--i, 0) * 35ms + 120ms);
+}
+@keyframes stampPop {
+  from { opacity: 0; transform: scale(1.6) rotate(-14deg); }
+  to { opacity: 1; transform: scale(1) rotate(-6deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .modal-backdrop, .modal-panel, .stagger-in > *, .stamp-pop { animation: none; }
+  .ui-switch, .ui-switch-knob, .ui-slider::-webkit-slider-thumb { transition: none; }
+}
+
+/* ───────────── Ruta de la Historia (capítulos) ───────────── */
+
+/* Vía de tren: dos rieles y durmientes */
+.rail {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: 14px;
+  transform: translateY(-50%);
+  background:
+    linear-gradient(#6b5b4b, #6b5b4b) top / 100% 3px no-repeat,
+    linear-gradient(#6b5b4b, #6b5b4b) bottom / 100% 3px no-repeat,
+    repeating-linear-gradient(90deg, #3b2f25 0 6px, transparent 6px 18px);
+  pointer-events: none;
+}
+
+/* Boleto con muescas a los lados y línea perforada */
+.ticket {
+  position: relative;
+  background: var(--paper);
+  color: var(--ink);
+  border: 2px solid var(--ink);
+  border-radius: 10px;
+  box-shadow: 5px 5px 0 rgba(0, 0, 0, 0.9);
+  -webkit-mask: radial-gradient(circle 10px at var(--perf, 132px) 0, transparent 98%, #000) top / 100% 51% no-repeat,
+    radial-gradient(circle 10px at var(--perf, 132px) 100%, transparent 98%, #000) bottom / 100% 51% no-repeat;
+  mask: radial-gradient(circle 10px at var(--perf, 132px) 0, transparent 98%, #000) top / 100% 51% no-repeat,
+    radial-gradient(circle 10px at var(--perf, 132px) 100%, transparent 98%, #000) bottom / 100% 51% no-repeat;
+}
+.ticket-perf {
+  border-left: 3px dashed rgba(17, 17, 17, 0.35);
+}
+
+.ticket-in-next { animation: ticketInNext 260ms cubic-bezier(0.2, 0.9, 0.3, 1.1) both; }
+.ticket-in-prev { animation: ticketInPrev 260ms cubic-bezier(0.2, 0.9, 0.3, 1.1) both; }
+@keyframes ticketInNext {
+  from { opacity: 0; transform: translateX(40px) rotate(1.5deg); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes ticketInPrev {
+  from { opacity: 0; transform: translateX(-40px) rotate(-1.5deg); }
+  to { opacity: 1; transform: none; }
+}
+
+/* Estación seleccionada: pequeño salto */
+.station-pop { animation: stationPop 260ms cubic-bezier(0.3, 1.6, 0.5, 1) both; }
+@keyframes stationPop {
+  from { transform: scale(0.8); }
+  to { transform: scale(1); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ticket-in-next, .ticket-in-prev, .station-pop { animation: none; }
+}
+
+/* ───────── Flecha de navegación tipo señal de vía (ArrowNavButton) ───────── */
+.arrow-nav {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+  min-width: 56px;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+.arrow-nav-sign {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 56px;
+  height: 96px;
+  color: var(--ink);
+  background: var(--ec-yellow);
+  border: 3px solid var(--ink);
+  box-shadow: 3px 3px 0 var(--ink);
+  transition: transform 160ms cubic-bezier(0.2, 0.9, 0.3, 1.2), box-shadow 160ms ease-out;
+}
+/* Forma de flecha: punta hacia donde lleva */
+.arrow-nav-next .arrow-nav-sign { border-radius: 10px 28px 28px 10px; }
+.arrow-nav-prev .arrow-nav-sign { border-radius: 28px 10px 10px 28px; }
+.arrow-nav-next .arrow-nav-sign svg { animation: arrowNudgeNext 2.4s ease-in-out infinite; }
+.arrow-nav-prev .arrow-nav-sign svg { animation: arrowNudgePrev 2.4s ease-in-out infinite; }
+@keyframes arrowNudgeNext { 0%, 70%, 100% { transform: none; } 80% { transform: translateX(4px); } 90% { transform: translateX(-1px); } }
+@keyframes arrowNudgePrev { 0%, 70%, 100% { transform: none; } 80% { transform: translateX(-4px); } 90% { transform: translateX(1px); } }
+.arrow-nav-caption {
+  font-family: var(--font-headline);
+  font-size: 14px;
+  line-height: 1;
+  white-space: nowrap;
+  color: var(--ec-yellow);
+  text-shadow: 1px 1px 0 var(--ink);
+}
+@media (hover: hover) {
+  .arrow-nav-next:hover:not(:disabled) .arrow-nav-sign { transform: translateX(2px); }
+  .arrow-nav-prev:hover:not(:disabled) .arrow-nav-sign { transform: translateX(-2px); }
+}
+.arrow-nav:active:not(:disabled) .arrow-nav-sign { transform: translate(3px, 3px) scale(0.96); box-shadow: 0 0 0 var(--ink); }
+.arrow-nav:focus-visible { outline: none; }
+.arrow-nav:focus-visible .arrow-nav-sign { outline: 3px solid #fff; outline-offset: 3px; }
+.arrow-nav:disabled { cursor: default; }
+.arrow-nav:disabled .arrow-nav-sign {
+  color: rgb(255 255 255 / 0.25);
+  background: transparent;
+  border: 3px dashed rgb(255 255 255 / 0.2);
+  box-shadow: none;
+}
+.arrow-nav:disabled .arrow-nav-sign svg { animation: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  .arrow-nav-sign svg { animation: none !important; }
+  .arrow-nav-sign { transition: none; }
+}
+
+/* ───────── Boleto rasgado al entrar a un nivel ─────────
+   El boleto pierde su silueta y cada mitad pasa a ser un papel con borde dentado:
+   el cuerpo se cae girando y el talón crece hasta cubrir la pantalla. */
+.ticket.ticket-torn {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+  -webkit-mask: none;
+  mask: none;
+}
+.ticket-torn > .ticket-stub,
+.ticket-torn > .ticket-body {
+  background: var(--paper);
+  border: 2px solid var(--ink);
+}
+.ticket-torn > .ticket-stub {
+  position: relative;
+  z-index: 2;
+  border-right: none;
+  border-radius: 10px 0 0 10px;
+  clip-path: var(--stub-edge);
+  transform-origin: center;
+  animation: stubTear 1050ms cubic-bezier(0.55, 0, 0.25, 1) forwards;
+}
+.ticket-torn > .ticket-body {
+  border-left: none;
+  border-radius: 0 10px 10px 0;
+  clip-path: var(--body-edge);
+  transform-origin: 0% 0%;
+  animation: bodyTear 760ms cubic-bezier(0.5, 0, 0.75, 0.2) forwards;
+}
+@keyframes stubTear {
+  0% { transform: none; }
+  12% { transform: translateX(-5px) rotate(-2deg); }
+  30% { transform: translateX(-12px) rotate(-4deg); }
+  100% { transform: translate(var(--tx, 0px), var(--ty, 0px)) scale(var(--s, 6)) rotate(0deg); }
+}
+@keyframes bodyTear {
+  0% { transform: none; }
+  12% { transform: translateX(6px) rotate(1.5deg); }
+  100% { transform: translate(80px, 110vh) rotate(22deg); opacity: 0.6; }
+}
+.ticket-tear-veil {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  background: #0b0b0d;
+  pointer-events: none;
+  animation: tearVeil 1050ms linear forwards;
+}
+@keyframes tearVeil {
+  0%, 68% { opacity: 0; }
+  100% { opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ticket-torn > .ticket-stub, .ticket-torn > .ticket-body, .ticket-tear-veil { animation: none; }
+}
+
+/* ───────── Letrero de estación (encabezado de Capítulos) ───────── */
+.station-sign {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  max-width: min(56vw, 520px);
+  margin-top: 6px;
+  padding: 6px 22px 8px;
+  background: var(--sign, var(--ec-blue));
+  border: 3px solid var(--ink);
+  border-radius: 10px;
+  /* Filete blanco interior, como los letreros esmaltados de las estaciones */
+  box-shadow: inset 0 0 0 3px var(--sign, var(--ec-blue)), inset 0 0 0 5px rgb(255 255 255 / 0.85), 4px 4px 0 var(--ink);
+  transform-origin: 50% -8px;
+  animation: signSwing 900ms cubic-bezier(0.3, 1.4, 0.5, 1) both;
+}
+/* Soportes que lo cuelgan del techo */
+.station-sign::before,
+.station-sign::after {
+  content: '';
+  position: absolute;
+  top: -12px;
+  width: 4px;
+  height: 10px;
+  background: var(--ink);
+  border-radius: 2px 2px 0 0;
+}
+.station-sign::before { left: 22%; }
+.station-sign::after { right: 22%; }
+.station-sign-kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 100%;
+  font-family: var(--font-headline);
+  font-size: 11px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  line-height: 1;
+  opacity: 0.85;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.station-sign-title {
+  max-width: 100%;
+  font-family: var(--font-headline);
+  font-size: 24px;
+  line-height: 1.05;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+@keyframes signSwing {
+  0% { transform: rotate(-4deg); }
+  45% { transform: rotate(2deg); }
+  75% { transform: rotate(-0.8deg); }
+  100% { transform: none; }
+}
+
+/* Contador como talón de boleto con muescas laterales */
+.progress-stub {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 84px;
+  padding: 7px 14px 8px;
+  color: var(--ink);
+  background: var(--paper);
+  border: 2px solid var(--ink);
+  border-radius: 8px;
+  box-shadow: 3px 3px 0 var(--ink);
+  -webkit-mask: radial-gradient(circle 6px at 0 50%, transparent 98%, #000) left / 51% 100% no-repeat,
+    radial-gradient(circle 6px at 100% 50%, transparent 98%, #000) right / 51% 100% no-repeat;
+  mask: radial-gradient(circle 6px at 0 50%, transparent 98%, #000) left / 51% 100% no-repeat,
+    radial-gradient(circle 6px at 100% 50%, transparent 98%, #000) right / 51% 100% no-repeat;
+}
+.progress-stub-bar {
+  display: block;
+  height: 5px;
+  border-radius: 3px;
+  overflow: hidden;
+  background: rgb(17 17 17 / 0.15);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .station-sign { animation: none; }
+}
+
+/* ───────── Recordatorio de dificultad al empezar un nivel ───────── */
+.difficulty-reminder {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: min(92vw, 460px);
+  margin-top: 64px;
+  padding: 6px 12px 6px 6px;
+  color: var(--ink);
+  background: var(--paper);
+  border: 2px solid var(--ink);
+  border-radius: 10px;
+  box-shadow: 3px 3px 0 var(--ink);
+  animation: reminderIn 420ms cubic-bezier(0.3, 1.4, 0.5, 1) 600ms both;
+}
+.difficulty-reminder.is-leaving {
+  animation: reminderOut 260ms ease-in forwards;
+}
+@keyframes reminderIn {
+  from { opacity: 0; transform: translateY(-24px) scale(0.96); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes reminderOut {
+  from { opacity: 1; transform: none; }
+  to { opacity: 0; transform: translateY(-16px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .difficulty-reminder, .difficulty-reminder.is-leaving { animation-duration: 1ms; animation-delay: 0ms; }
+}
+
+/* ───────── Bazar: puesto de mercado ───────── */
+.stall {
+  position: relative;
+  color: var(--ink);
+  background: var(--paper);
+  border: 3px solid var(--ink);
+  border-top: none;
+  border-radius: 0 0 12px 12px;
+  box-shadow: 5px 5px 0 rgba(0, 0, 0, 0.85);
+  padding-top: 30px;
+  animation: stallIn 380ms cubic-bezier(0.2, 0.9, 0.3, 1.1) both;
+}
+/* Toldo a rayas tricolor con borde ondulado */
+.stall-awning {
+  position: absolute;
+  inset: 0 -6px auto -6px;
+  height: 34px;
+  background: repeating-linear-gradient(90deg,
+    var(--ec-yellow) 0 34px, var(--ec-blue) 34px 68px, var(--ec-red) 68px 102px);
+  border: 3px solid var(--ink);
+  border-bottom: none;
+  border-radius: 8px 8px 0 0;
+  -webkit-mask: radial-gradient(circle 9px at 50% 100%, transparent 96%, #000) 0 0 / 17px 100% repeat-x;
+  mask: radial-gradient(circle 9px at 50% 100%, transparent 96%, #000) 0 0 / 17px 100% repeat-x;
+  -webkit-mask: linear-gradient(#000 0 0) top / 100% 25px no-repeat,
+    radial-gradient(circle 8.5px at 50% 0, #000 96%, transparent) 0 25px / 17px 9px repeat-x;
+  mask: linear-gradient(#000 0 0) top / 100% 25px no-repeat,
+    radial-gradient(circle 8.5px at 50% 0, #000 96%, transparent) 0 25px / 17px 9px repeat-x;
+  filter: drop-shadow(0 3px 0 rgba(0, 0, 0, 0.35));
+  z-index: 1;
+}
+@keyframes stallIn {
+  from { opacity: 0; transform: translateX(24px); }
+  to { opacity: 1; transform: none; }
+}
+
+.stall-item {
+  position: relative;
+  background: #fff;
+  border: 2px solid var(--ink);
+  border-radius: 10px;
+  box-shadow: 2px 2px 0 var(--ink);
+  transition: transform 140ms ease-out, box-shadow 140ms ease-out, background-color 140ms;
+  -webkit-tap-highlight-color: transparent;
+}
+button.stall-item:active { transform: translate(2px, 2px); box-shadow: 0 0 0 var(--ink); }
+.stall-item.is-previewing { background: #fff7cc; outline: 3px solid var(--ec-yellow); outline-offset: 1px; }
+.stall-item.is-owned { background: #f3f7f2; }
+.stall-item:focus-visible { outline: 3px solid var(--ec-blue); outline-offset: 2px; }
+
+/* Muestra de tela: dos colores del traje */
+.swatch {
+  width: 38px;
+  height: 38px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px solid var(--ink);
+  border-radius: 8px;
+  background: linear-gradient(135deg, var(--a) 0 58%, var(--b) 58% 100%);
+}
+
+/* Etiqueta de precio colgante, con su agujerito */
+.price-tag {
+  position: relative;
+  flex-shrink: 0;
+  font-family: var(--font-headline);
+  font-size: 15px;
+  line-height: 1;
+  padding: 5px 8px 5px 14px;
+  background: var(--ec-yellow);
+  border: 2px solid var(--ink);
+  border-radius: 4px 6px 6px 4px;
+  clip-path: polygon(8px 0, 100% 0, 100% 100%, 8px 100%, 0 50%);
+  transform: rotate(-4deg);
+}
+.price-tag::before {
+  content: '';
+  position: absolute;
+  left: 6px;
+  top: 50%;
+  width: 5px;
+  height: 5px;
+  margin-top: -2.5px;
+  border-radius: 50%;
+  background: var(--ink);
+}
+.price-tag.is-short { background: #e7e2d6; color: #6b665c; }
+.price-tag.is-secret { background: var(--ink); color: var(--ec-yellow); }
+
+.state-dot {
+  width: 30px;
+  height: 30px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+  border: 2px solid var(--ink);
+  border-radius: 50%;
+}
+
+.perk-chip {
+  display: inline-block;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 1px 6px;
+  color: #14532d;
+  background: #dcfce7;
+  border: 1.5px solid #15803d;
+  border-radius: 999px;
+}
+
+.sold-stamp {
+  display: inline-block;
+  flex-shrink: 0;
+  font-family: var(--font-headline);
+  font-size: 15px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  padding: 2px 8px;
+  color: #15803d;
+  border: 3px double #15803d;
+  border-radius: 6px;
+  transform: rotate(-8deg);
+}
+
+.wallet-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+  font-family: var(--font-headline);
+  font-size: 18px;
+  line-height: 1;
+  padding: 6px 10px;
+  color: var(--ink);
+  background: var(--ec-yellow);
+  border: 2px solid var(--ink);
+  border-radius: 999px;
+  box-shadow: 2px 2px 0 var(--ink);
+}
+
+/* Cartel de detalle del traje (abajo a la izquierda) */
+.skin-detail {
+  color: var(--ink);
+  background: var(--paper);
+  border: 3px solid var(--ink);
+  border-radius: 12px;
+  box-shadow: 4px 4px 0 rgba(0, 0, 0, 0.85);
+  animation: detailIn 260ms cubic-bezier(0.2, 0.9, 0.3, 1.15) both;
+}
+@keyframes detailIn {
+  from { opacity: 0; transform: translateY(10px) rotate(-1deg); }
+  to { opacity: 1; transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stall, .skin-detail { animation: none; }
+  .stall-item { transition: none; }
+}
+.owned-tag {
+  flex-shrink: 0;
+  font-family: var(--font-headline);
+  font-size: 13px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  padding: 3px 7px;
+  color: var(--ec-blue);
+  border: 2px solid var(--ec-blue);
+  border-radius: 999px;
+}
+
+/* ───────── Resumen histórico como periódico de época ───────── */
+.news-backdrop {
+  --news-ink: #1d1a16;
+  --news-paper: #f3ead6;
+  --news-serif: Georgia, 'Noto Serif', 'Times New Roman', serif;
+}
+.newspaper {
+  color: var(--news-ink);
+  background:
+    radial-gradient(ellipse at 20% 10%, rgb(255 255 255 / 0.55), transparent 55%),
+    radial-gradient(ellipse at 85% 90%, rgb(160 120 60 / 0.18), transparent 60%),
+    repeating-linear-gradient(0deg, rgb(0 0 0 / 0.018) 0 1px, transparent 1px 3px),
+    var(--news-paper);
+  border: 2px solid var(--news-ink);
+  border-radius: 4px;
+  box-shadow: 0 0 0 6px rgb(243 234 214 / 0.15), 8px 10px 0 rgb(0 0 0 / 0.6);
+  font-family: var(--news-serif);
+  animation: paperIn 420ms cubic-bezier(0.2, 0.9, 0.3, 1.1) both;
+}
+@keyframes paperIn {
+  from { opacity: 0; transform: translateY(40px) rotate(-1.5deg) scale(0.97); }
+  to { opacity: 1; transform: none; }
+}
+.news-backdrop { animation: newsFade 220ms ease-out both; }
+@keyframes newsFade { from { opacity: 0; } to { opacity: 1; } }
+
+/* Botonera */
+.news-tools {
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.news-tool-label { font-size: 11px; line-height: 1; }
+.news-tool {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  width: 56px;
+  min-height: 56px;
+  padding: 0;
+  font-family: var(--font-headline);
+  font-size: 14px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--news-ink);
+  background: var(--news-paper);
+  border: 2px solid var(--news-ink);
+  border-radius: 6px;
+  box-shadow: 2px 2px 0 var(--news-ink);
+  cursor: pointer;
+  transition: transform 120ms ease-out, box-shadow 120ms ease-out;
+}
+.news-tool:active { transform: translate(2px, 2px); box-shadow: none; }
+.news-tool.is-on { color: #fff; background: var(--ec-red); }
+.news-tool:disabled { opacity: 0.45; cursor: default; }
+.news-close { order: -1; color: #fff; background: var(--news-ink); }
+.news-tool:focus-visible { outline: 3px solid var(--ec-blue); outline-offset: 2px; }
+
+/* Cabecera */
+.news-masthead {
+  padding-top: 8px;
+  text-align: center;
+}
+.news-title {
+  font-family: var(--news-serif);
+  font-weight: 900;
+  font-size: clamp(24px, 4.2vw, 40px);
+  line-height: 1.05;
+  letter-spacing: -0.01em;
+  padding: 4px 0;
+  font-variant: small-caps;
+}
+.news-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11px;
+  font-style: italic;
+  padding: 3px 0;
+  border-bottom: 1px solid var(--news-ink);
+}
+.news-meta:first-child { border-bottom: none; border-top: 3px double var(--news-ink); }
+.news-meta-bottom { border-top: 1px solid var(--news-ink); border-bottom: 3px double var(--news-ink); }
+.news-tricolor {
+  flex: 0 0 64px;
+  height: 6px;
+  background: linear-gradient(90deg, var(--ec-yellow) 0 50%, var(--ec-blue) 50% 75%, var(--ec-red) 75% 100%);
+  border: 1px solid var(--news-ink);
+}
+
+/* Titular */
+.news-headline {
+  margin-top: 10px;
+  font-family: var(--font-headline);
+  font-size: clamp(30px, 5.6vw, 56px);
+  line-height: 1.12;
+  text-transform: uppercase;
+  text-align: center;
+  letter-spacing: 0.01em;
+}
+.news-deck {
+  margin: 2px auto 10px;
+  max-width: 60ch;
+  font-size: 15px;
+  font-style: italic;
+  text-align: center;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--news-ink);
+}
+
+/* Columnas */
+.news-columns {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 14px;
+}
+@media (min-width: 640px) {
+  .news-columns { grid-template-columns: 1.25fr 0.8fr 1.15fr; gap: 0; }
+  .news-columns > section { padding: 0 14px; }
+  .news-columns > section + section { border-left: 1px solid var(--news-ink); }
+  .news-columns > section:first-child { padding-left: 0; }
+  .news-columns > section:last-child { padding-right: 0; }
+}
+.news-kicker {
+  font-family: var(--font-headline);
+  font-size: 14px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  padding-bottom: 2px;
+  margin-bottom: 4px;
+  border-bottom: 2px solid var(--news-ink);
+}
+.news-text {
+  font-size: 14px;
+  line-height: 1.5;
+  text-align: justify;
+  hyphens: auto;
+}
+.news-dropcap::first-letter {
+  float: left;
+  font-family: var(--font-headline);
+  font-size: 46px;
+  line-height: 0.85;
+  padding: 4px 6px 0 0;
+  color: var(--ec-red);
+}
+
+/* Grabado del protagonista */
+.news-engraving {
+  border: 2px solid var(--news-ink);
+  padding: 4px;
+  background: rgb(255 255 255 / 0.35);
+}
+.news-engraving img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
+  object-fit: cover;
+  object-position: top;
+  filter: grayscale(1) sepia(0.55) contrast(1.15) brightness(0.98);
+  mix-blend-mode: multiply;
+}
+.news-engraving figcaption {
+  margin-top: 4px;
+  font-size: 11px;
+  font-style: italic;
+  text-align: center;
+}
+.news-figures { font-size: 14px; line-height: 1.35; }
+.news-figures li { padding: 4px 0; border-bottom: 1px dotted rgb(29 26 22 / 0.45); }
+.news-figures li::before { content: '✦ '; color: var(--ec-blue); }
+
+/* Cita y sello */
+.news-quote {
+  margin-top: 12px;
+  padding: 10px 12px;
+  font-size: 16px;
+  font-style: italic;
+  line-height: 1.4;
+  border-top: 3px double var(--news-ink);
+  border-bottom: 3px double var(--news-ink);
+  background: rgb(255 209 0 / 0.18);
+}
+.news-quote-label {
+  display: block;
+  font-family: var(--font-headline);
+  font-style: normal;
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  color: var(--ec-red);
+}
+.news-seal {
+  width: 96px;
+  height: 96px;
+  margin: 14px 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  color: #9b1c1c;
+  border: 3px double #9b1c1c;
+  border-radius: 50%;
+  font-family: var(--font-headline);
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.15em;
+  transform: rotate(-12deg);
+  opacity: 0.85;
+  animation: sealStamp 420ms cubic-bezier(0.3, 1.6, 0.5, 1) 380ms both;
+}
+.news-seal strong { font-size: 17px; letter-spacing: 0.02em; line-height: 1.1; }
+@keyframes sealStamp {
+  from { opacity: 0; transform: rotate(-12deg) scale(1.8); }
+  to { opacity: 0.85; transform: rotate(-12deg) scale(1); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .newspaper, .news-backdrop, .news-seal { animation: none; }
+}
