@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { ARCADE_COCHES_ERA, ARCADE_ECUAVOLEY_ERA } from '../arcadeEras';
 import { EcuadorAudioSynth } from '../audio';
 import { ERAS } from '../eras';
 import { historicalAudio } from '../historicalAudio';
@@ -13,6 +14,7 @@ import {
   computeAdjustedActionCost,
   createInitialRunStats,
   getNextEraIndex,
+  getRegionalClimate,
   INFORMANT_POS,
   LEADER_POS,
   PLAYER_SPAWN,
@@ -20,6 +22,7 @@ import {
 } from '../rules';
 import {
   getDifficultyConfig,
+  getPetBonus,
   getPlayerUpgradeModifiers,
   getSkinById,
   getSkinPassive,
@@ -36,17 +39,31 @@ import type {
   GamePhase,
   HudSnapshot,
   OnomatopoeiaSfx,
+  PetId,
   PoliticalChoice,
+  PostcardPose,
+  QuickEmoteId,
   RunStats,
   ShopUpgradeId,
 } from '../types';
 import {
   animateCharacterRig,
+  applyUpgradeVisuals,
   buildAnimatedCharacter,
   triggerCharacterHitFlash,
   type AnimatedCharacterRig,
 } from './characters';
 import { preloadChullaGlb, setRigCaneVisible } from './glbCharacter';
+import {
+  createCocheMaderaMesh,
+  createDiabloPillaroMask,
+  createEspumillaCartMesh,
+  createHandTricolorFlagMesh,
+  createPetMesh3D,
+  createPigeonMesh,
+  type PetRig3D,
+  type PigeonRig3D,
+} from './glbExpansion';
 import { buildPlazaWorld, type PlazaWorldHandles } from './plazaWorld';
 import { createContactShadowTexture, createSoccerBallTexture } from './textures';
 
@@ -61,6 +78,7 @@ export interface EngineCallbacks {
   onAchievement?: (achievementId: string) => void;
   onDailyComplete?: () => void;
   onToggleSummary?: () => void;
+  onArcadeComplete?: (mode: 'ecuavoley' | 'coches', won: boolean, place?: number) => void;
 }
 
 interface ObjectiveActor {
@@ -263,11 +281,78 @@ export class CarondeletEngine {
   private difficulty: DifficultyId = 'normal';
   private selectedSkinId = 'chulla_quiteno';
   private previewSkinId: string | null = null;
+  private previewUpgradeId: ShopUpgradeId | null = null;
+  private selectedPetId: PetId = 'none';
+  private petRig: PetRig3D | null = null;
+  private petX = 0;
+  private petZ = 16.5;
+  private petAngle = 0;
+  private arcadeEraOverride: EraDefinition | null = null;
+  private kartColorHex = 0xdc2626;
+  private kartDorsalNumber = 10;
+  private ecuavoleyTeamName = 'Los del Barrio';
+  private ecuavoleySpikeTrailTimer = 0;
+  private foodStallCooldown = 0;
+  private postcardPose: PostcardPose | null = null;
+  private quickEmote: QuickEmoteId | null = null;
+  private quickEmoteTimer = 0;
+  private handFlagMesh: THREE.Group | null = null;
+  private pigeons: Array<{
+    rig: PigeonRig3D;
+    x: number;
+    y: number;
+    z: number;
+    vx: number;
+    vy: number;
+    vz: number;
+    flying: boolean;
+    phase: number;
+  }> = [];
+
+  // B1.1 Ecuavóley 3D state (3 vs 3 oficial: 12 puntos, Cambio de saque, máx. 3 toques)
+  private vBall: THREE.Mesh | null = null;
+  private vLandingRing: THREE.Mesh | null = null;
+  private vbx = 0;
+  private vby = 2.5;
+  private vbz = 10.5;
+  private vvx = 0;
+  private vvy = 0;
+  private vvz = 0;
+  private ecuavoleyPlayerPts = 0;
+  private ecuavoleyCpuPts = 0;
+  private ecuavoleyServing: 'player' | 'cpu' = 'player';
+  private ecuavoleyTouches = 0;
+  private ecuavoleyLastSide: 'player' | 'cpu' = 'player';
+  private ecuavoleyLastTeam: 'player' | 'cpu' = 'player';
+  private ecuavoleyServeTimer = 0;
+  private ecuavoleyTouchCd = 0;
+  private ecuavoleyCpuRigs: Array<{ rig: AnimatedCharacterRig; role: string; x: number; z: number; homeX: number; homeZ: number }> = [];
+  private ecuavoleyTeamRigs: Array<{ rig: AnimatedCharacterRig; role: string; x: number; z: number; homeX: number; homeZ: number }> = [];
+
+  // B1.2 Coches de Madera — física real con colisiones entre coches/casas y errores IA
+  private kartRivals: Array<{
+    rig: AnimatedCharacterRig;
+    kart: THREE.Group;
+    x: number;
+    z: number;
+    vx: number;
+    vz: number;
+    facing: number;
+    wpIndex: number;
+    totalGates: number;
+    baseSpeed: number;
+    stunTimer: number;
+    errPhase: number;
+    errAmp: number;
+  }> = [];
   private unlockedUpgrades: ShopUpgradeId[] = [];
   private walletPlatica = 140;
 
-  // Camera Mode (third / first person)
-  private cameraMode: CameraMode = 'third';
+  // Camera Mode (free 360° by default / first person / fixed third)
+  private cameraMode: CameraMode = 'free';
+  private orbitYaw = 0;
+  private orbitPitch = 0.44;
+  private orbitManualTimer = 0;
   private fpYaw = Math.PI;
   private fpPitch = -0.06;
   private fpSensitivity = 1.0;
@@ -555,6 +640,7 @@ export class CarondeletEngine {
     );
     this.playerRig.root.position.set(this.px, 0, this.pz);
     this.playerRig.root.rotation.y = this.pFacing;
+    this.refreshPlayerUpgradesVisual();
     this.scene.add(this.playerRig.root);
 
     // Denuncia / Cacerolazo Shockwave Ring
@@ -632,6 +718,8 @@ export class CarondeletEngine {
       if (!this.previewSkinId) {
         this.rebuildPlayerRig(this.selectedSkinId);
       }
+    } else {
+      this.refreshPlayerUpgradesVisual();
     }
     this.emitHud(true);
   }
@@ -653,10 +741,35 @@ export class CarondeletEngine {
       this.playerBike.rotation.y = this.pFacing;
       this.playerBike.visible = this.cameraMode !== 'first' || this.phase !== 'playing';
     }
-    const mode = ERAS[this.eraIndex]?.missionMode;
+    const mode = this.getActiveEra().missionMode;
     setRigCaneVisible(this.playerRig, !this.playerBike && mode !== 'partido_gol_2001');
+    this.refreshPlayerUpgradesVisual();
     this.playerRig.root.visible = this.cameraMode !== 'first' || this.phase !== 'playing';
     this.scene.add(this.playerRig.root);
+  }
+
+  private refreshPlayerUpgradesVisual(): void {
+    const active: ShopUpgradeId[] =
+      this.phase === 'shop' && this.previewUpgradeId
+        ? [this.previewUpgradeId]
+        : this.unlockedUpgrades;
+    applyUpgradeVisuals(this.playerRig, active);
+  }
+
+  public previewUpgrade(upgradeId: ShopUpgradeId | null): void {
+    this.previewUpgradeId = upgradeId;
+    this.refreshPlayerUpgradesVisual();
+    if (this.phase === 'shop' && upgradeId) {
+      this.pFacing = 0.28;
+      this.playerRig.root.rotation.y = this.pFacing;
+      const palette: Record<ShopUpgradeId, number[]> = {
+        megafono: [0x1d4ed8, 0x38bdf8, 0xf8fafc],
+        zapatos_marcha: [0x16a34a, 0x4ade80, 0xfacc15],
+        escudo_pueblo: [0xdc2626, 0xfacc15, 0x1d4ed8],
+        caja_cacerolas: [0xfacc15, 0xe2e8f0, 0xf97316],
+      };
+      this.spawnParticleBurst(this.px, 1.15, this.pz, 12, palette[upgradeId], 3.2);
+    }
   }
 
   public previewSkin(skinId: string | null): void {
@@ -668,10 +781,18 @@ export class CarondeletEngine {
   }
 
   public toggleCameraMode(): CameraMode {
-    this.cameraMode = this.cameraMode === 'third' ? 'first' : 'third';
+    this.cameraMode =
+      this.cameraMode === 'third' ? 'free' : this.cameraMode === 'free' ? 'first' : 'third';
     if (this.cameraMode === 'first') {
       this.fpYaw = this.pFacing;
       this.fpPitch = -0.05;
+      this.showCallout('PRIMERA PERSONA', '#38BDF8');
+    } else if (this.cameraMode === 'free') {
+      this.orbitYaw = Math.atan2(this.camPos.x - this.px, this.camPos.z - this.pz);
+      this.orbitPitch = 0.44;
+      this.showCallout('CÁMARA LIBRE 360°', '#34D399');
+    } else {
+      this.showCallout('TERCERA PERSONA', '#FACC15');
     }
     this.playerRig.root.visible = this.cameraMode !== 'first' || this.phase !== 'playing';
     void hapticTap('light');
@@ -680,10 +801,17 @@ export class CarondeletEngine {
   }
 
   public rotateFirstPerson(deltaX: number, deltaY: number): void {
-    if (this.cameraMode !== 'first' || this.phase !== 'playing' || this.activeDialogue) return;
-    this.fpYaw -= deltaX * 0.0055 * this.fpSensitivity;
-    this.fpPitch = clamp(this.fpPitch - deltaY * 0.004 * this.fpSensitivity, -0.52, 0.42);
-    this.pFacing = this.fpYaw;
+    if (this.phase !== 'playing' || this.activeDialogue) return;
+    if (this.cameraMode === 'first') {
+      this.fpYaw -= deltaX * 0.0055 * this.fpSensitivity;
+      this.fpPitch = clamp(this.fpPitch - deltaY * 0.004 * this.fpSensitivity, -0.52, 0.42);
+      this.pFacing = this.fpYaw;
+    } else if (this.cameraMode === 'free') {
+      // Full 360° horizontal orbit; vertical pitch clamped strictly above the ground plane (0.08..1.48 rad)
+      this.orbitYaw -= deltaX * 0.0068 * this.fpSensitivity;
+      this.orbitPitch = clamp(this.orbitPitch + deltaY * 0.0052 * this.fpSensitivity, 0.08, 1.48);
+      this.orbitManualTimer = 4.0;
+    }
   }
 
   public setFpSensitivity(sens: number): void {
@@ -722,8 +850,9 @@ export class CarondeletEngine {
   public setMenuScreen(screen: 'title' | 'episodes' | 'shop'): void {
     this.phase = screen;
     this.playerRig.root.visible = true;
-    if (screen !== 'shop' && this.previewSkinId) {
+    if (screen !== 'shop' && (this.previewSkinId || this.previewUpgradeId)) {
       this.previewSkinId = null;
+      this.previewUpgradeId = null;
       this.rebuildPlayerRig(this.selectedSkinId);
     }
     if (screen === 'shop') {
@@ -870,7 +999,7 @@ export class CarondeletEngine {
     if (this.phase !== 'playing' || this.activeDialogue || this.cutscene) return;
 
     // -1. Soccer kick / header in 2001 Atahualpa mode (and block ALL dialogues on the pitch!)
-    if (ERAS[this.eraIndex]?.missionMode === 'partido_gol_2001') {
+    if (this.getActiveEra().missionMode === 'partido_gol_2001') {
       if (this.soccerBall && !this.goalScored2001 && (this.playerHasBall || Math.hypot(this.px - this.bx, this.pz - this.bz) < 2.5)) {
         const isHeader = this.py > 0.22;
         this.playerHasBall = false;
@@ -905,7 +1034,7 @@ export class CarondeletEngine {
     if (this.phase !== 'playing' || this.activeDialogue || this.cutscene) return;
 
     // -1. Soccer kick / header in 2001 Atahualpa mode (and block ALL dialogues on the pitch!)
-    if (ERAS[this.eraIndex]?.missionMode === 'partido_gol_2001') {
+    if (this.getActiveEra().missionMode === 'partido_gol_2001') {
       if (this.soccerBall && !this.goalScored2001 && (this.playerHasBall || Math.hypot(this.px - this.bx, this.pz - this.bz) < 2.5)) {
         const isHeader = this.py > 0.22;
         this.playerHasBall = false;
@@ -976,7 +1105,7 @@ export class CarondeletEngine {
 
   public triggerUltimate(): void {
     if (this.phase !== 'playing' || this.activeDialogue || this.ultimateCharge < 100) return;
-    const era = ERAS[this.eraIndex];
+    const era = this.getActiveEra();
     if (era.isMemorial) return;
     this.ultimateCharge = 0;
     this.slowMoTimer = 0.25;
@@ -1009,7 +1138,7 @@ export class CarondeletEngine {
     this.cutscene = null;
     this.clearInputs();
     if (wasGoal) {
-      const era = ERAS[this.eraIndex];
+      const era = this.getActiveEra();
       this.objectives.forEach((o) => {
         o.collected = true;
         o.group.visible = false;
@@ -1083,7 +1212,7 @@ export class CarondeletEngine {
 
   private showCallout(text: string, color = '#F4C430', sfxLabel?: string): void {
     this.calloutId += 1;
-    const era = ERAS[this.eraIndex];
+    const era = this.getActiveEra();
     const cleanSfx = era?.isMemorial ? undefined : sfxLabel;
     this.activeCallout = { text, color, id: this.calloutId, timer: 1.55, sfxLabel: cleanSfx };
     this.emitHud(true);
@@ -1215,7 +1344,191 @@ export class CarondeletEngine {
     });
   }
 
+  private getActiveEra(): EraDefinition {
+    return this.arcadeEraOverride ?? ERAS[this.eraIndex] ?? ERAS[0];
+  }
+
+  public setPet(petId: PetId): void {
+    this.selectedPetId = petId;
+    if (this.petRig) {
+      this.scene.remove(this.petRig.root);
+      this.petRig = null;
+    }
+    const built = createPetMesh3D(petId);
+    if (built) {
+      this.petRig = built;
+      const isShop = this.phase === 'shop';
+      this.petX = isShop ? this.px - 0.88 : this.px - 1.15;
+      this.petZ = isShop ? this.pz + 0.35 : this.pz + 0.85;
+      const petY = petId === 'condor' ? (isShop ? 1.68 : 4.4) : 0;
+      this.petRig.root.position.set(this.petX, petY, this.petZ);
+      this.scene.add(this.petRig.root);
+      if (isShop) {
+        this.spawnParticleBurst(this.petX, petY + 0.45, this.petZ, 10, [0xfacc15, 0x34d399], 2.8);
+      }
+    }
+  }
+
+  public setPostcardPose(pose: PostcardPose | null): void {
+    this.postcardPose = pose;
+    if (pose) {
+      this.pFacing = this.orbitYaw;
+    }
+    this.emitHud(true);
+  }
+
+  /** 3.3 Trigger a live 3D quick emote (Saludo, Baile Bomba/Pasacalle, or Bandera Tricolor) */
+  public triggerQuickEmote(emote: QuickEmoteId): void {
+    if (this.phase !== 'playing' || this.activeDialogue || this.cutscene) return;
+    this.quickEmote = emote;
+    this.quickEmoteTimer = 2.6;
+    if (this.handFlagMesh) {
+      this.handFlagMesh.parent?.remove(this.handFlagMesh);
+      this.handFlagMesh = null;
+    }
+    if (emote === 'bandera') {
+      const flag = createHandTricolorFlagMesh();
+      flag.position.set(0.02, -0.48, 0.14);
+      this.playerRig.rightArm.add(flag);
+      this.handFlagMesh = flag;
+      this.spawnParticleBurst(this.px, 2.0, this.pz, 18, [0xfacc15, 0x1d4ed8, 0xdc2626], 4.5);
+      this.audio.playStadiumHorn();
+      this.showCallout('¡VIVA EL ECUADOR!', '#FACC15');
+    } else if (emote === 'baile') {
+      this.spawnParticleBurst(this.px, 1.5, this.pz, 14, [0xfacc15, 0xec4899, 0x22c55e], 3.6);
+      this.audio.playOnomatopoeia('aplauso');
+      this.showCallout('¡A BAILAR, VECI!', '#F472B6');
+    } else {
+      this.spawnParticleBurst(this.px, 1.8, this.pz, 10, [0x38bdf8, 0xfacc15], 3.0);
+      this.audio.playPickup();
+      this.showCallout('¡ELE, QUÉ MÁS VECI!', '#38BDF8');
+    }
+    void hapticTap('light');
+  }
+
+  public setArcadeCustomization(kartColor: string, kartNumber: number, teamName: string): void {
+    const parsed = Number.parseInt(kartColor.replace('#', ''), 16);
+    this.kartColorHex = Number.isFinite(parsed) ? parsed : 0xdc2626;
+    this.kartDorsalNumber = clamp(Math.round(kartNumber), 1, 99);
+    this.ecuavoleyTeamName = teamName.trim().slice(0, 18) || 'Los del Barrio';
+  }
+
+  public startArcadeMode(mode: 'ecuavoley' | 'coches'): void {
+    this.isEndless = false;
+    this.isFreeRoam = false;
+    this.isDailyRun = false;
+    this.arcadeEraOverride = mode === 'ecuavoley' ? ARCADE_ECUAVOLEY_ERA : ARCADE_COCHES_ERA;
+    this.stats = createInitialRunStats(this.difficulty, this.unlockedUpgrades);
+    this.outcome = 'none';
+    this.phase = 'playing';
+    this.clearInputs();
+    this.setDialogue(null);
+    this.loadEraScene(0);
+    this.callbacks.onPhaseChange('playing', 'none', { ...this.stats }, this.eraIndex);
+    this.showCallout(
+      mode === 'ecuavoley' ? '¡ECUAVÓLEY A 3 PUNTOS!' : '¡COCHES DE MADERA · 2 VUELTAS!',
+      '#FACC15',
+    );
+    this.emitHud(true);
+  }
+
+  public triggerEcuavoleyAssist(): void {
+    if (this.phase !== 'playing' || this.getActiveEra().missionMode !== 'ecuavoley_arcade') return;
+    if (!this.vBall || this.ecuavoleyTouchCd > 0) return;
+    const dist = Math.hypot(this.px - this.vbx, this.pz - this.vbz);
+    if (dist > 3.8 || this.vby > 4.6) return;
+    this.ecuavoleyTouchCd = 0.28;
+    this.ecuavoleyTouches += 1;
+    this.ecuavoleyLastTeam = 'player';
+    if (this.ecuavoleyTouches > 3) {
+      this.scoreEcuavoleyRally('cpu', '¡4 TOQUES! FALTA');
+      return;
+    }
+    // Pase alto al compañero más cercano para que remate o coloque!
+    const mate = this.ecuavoleyTeamRigs[0];
+    const tx = mate ? mate.x : -3.5;
+    const tz = mate ? mate.z : 9.2;
+    const ft = 1.05;
+    this.vvx = (tx - this.vbx) / ft;
+    this.vvz = (tz - this.vbz) / ft;
+    this.vvy = 6.8;
+    this.audio.playPickup();
+    void hapticTap('light');
+    this.spawnParticleBurst(this.vbx, this.vby, this.vbz, 8, [0x38bdf8, 0xfef08a], 3.2);
+    this.showCallout(`¡ALZADA! (${this.ecuavoleyTouches}/3)`, '#38BDF8');
+    this.emitHud(true);
+  }
+
+  public triggerEcuavoleyAttack(isSpike: boolean): void {
+    if (this.phase !== 'playing' || this.getActiveEra().missionMode !== 'ecuavoley_arcade') return;
+    if (isSpike && this.grounded) {
+      this.pvy = 7.4;
+      this.grounded = false;
+    }
+    this.hitEcuavoleyBall(isSpike);
+  }
+
+  public triggerKartAction(kind: 'turbo' | 'brake' | 'shove'): void {
+    if (this.phase !== 'playing' || this.getActiveEra().missionMode !== 'coches_madera') return;
+      if (kind === 'turbo') {
+      if (this.raceSprintCd <= 0) {
+        this.speedBoostTimer = Math.max(this.speedBoostTimer, 1.5);
+        this.raceSprintCd = 2.6;
+        this.cameraTrauma = Math.min(1, this.cameraTrauma + 0.25);
+        this.audio.playDash();
+        void hapticTap('medium');
+        this.spawnParticleBurst(this.px, 0.4, this.pz, 14, [0xfacc15, 0xf97316, 0x38bdf8], 5.2);
+        this.showCallout('¡TURBO DE BAJADA!', '#FACC15');
+      }
+    } else if (kind === 'brake') {
+      this.pvx *= 0.45;
+      this.pvz *= 0.45;
+      void hapticTap('light');
+      this.spawnParticleBurst(this.px, 0.2, this.pz, 12, [0xe2e8f0, 0x94a3b8, 0xfacc15], 3.4);
+      this.showCallout('¡DERRAPE!', '#38BDF8');
+    } else if (kind === 'shove') {
+      this.audio.playDenuncia(1);
+      void hapticTap('heavy');
+      for (const kr of this.kartRivals) {
+        const dx = kr.x - this.px;
+        const dz = kr.z - this.pz;
+        const d = Math.hypot(dx, dz);
+        if (d < 3.4 && d > 0.01) {
+          kr.vx += (dx / d) * 11.5;
+          kr.vz += (dz / d) * 11.5;
+          kr.stunTimer = Math.max(kr.stunTimer, 0.55);
+          this.slowMoTimer = 0.12;
+          this.cameraTrauma = Math.min(1, this.cameraTrauma + 0.35);
+          this.spawnParticleBurst(kr.x, 0.6, kr.z, 16, [0xf97316, 0xfacc15], 5.0);
+          this.showCallout('¡EMPUJÓN QUITEÑO!', '#F97316');
+        }
+      }
+    }
+  }
+
   private clearEraActors(): void {
+    this.vBall = null;
+    this.vLandingRing = null;
+    this.ecuavoleyCpuRigs = [];
+    this.ecuavoleyTeamRigs = [];
+    this.ecuavoleyPlayerPts = 0;
+    this.ecuavoleyCpuPts = 0;
+    this.ecuavoleyServing = 'player';
+    this.ecuavoleyTouches = 0;
+    this.ecuavoleyLastSide = 'player';
+    this.ecuavoleyLastTeam = 'player';
+    this.ecuavoleyServeTimer = 0;
+    this.ecuavoleyTouchCd = 0;
+    this.kartRivals = [];
+    this.foodStallCooldown = 0;
+    this.postcardPose = null;
+    this.quickEmote = null;
+    this.quickEmoteTimer = 0;
+    this.pigeons = [];
+    if (this.handFlagMesh) {
+      this.handFlagMesh.parent?.remove(this.handFlagMesh);
+      this.handFlagMesh = null;
+    }
     this.clearInputs();
     this.timingGame = null;
     this.stealthAlertRatio = 0;
@@ -1284,7 +1597,7 @@ export class CarondeletEngine {
 
   private loadEraScene(index: number): void {
     this.eraIndex = clamp(index, 0, ERAS.length - 1);
-    const era = ERAS[this.eraIndex];
+    const era = this.getActiveEra();
     this.clearEraActors();
 
     this.scene.background = new THREE.Color(era.skyHex);
@@ -1298,6 +1611,50 @@ export class CarondeletEngine {
     this.blackoutDark = false;
 
     this.world.updateEraVisuals(era, this.renderer.capabilities.getMaxAnisotropy());
+
+    // 1.1 Colonial church bell on historic Sierra plazas + 3.1 Plaza pigeons & Espumilla cart
+    const isOutdoorPlaza =
+      era.venue !== 'estadio_atahualpa_2001' &&
+      era.venue !== 'atlanta_1996' &&
+      era.venue !== 'giro_carapaz_2019' &&
+      era.venue !== 'bajada_coches_quito' &&
+      era.venue !== 'cancha_ecuavoley' &&
+      era.venue !== 'taller_guayasamin_1950';
+    if (isOutdoorPlaza) {
+      if (
+        this.phase === 'playing' &&
+        (era.venue === 'carondelet' ||
+          era.venue === 'basilica_quito' ||
+          era.venue === 'panecillo_quito' ||
+          era.venue === 'catedral_cuenca')
+      ) {
+        this.audio.playChurchBell();
+      }
+      const cart = createEspumillaCartMesh();
+      cart.position.set(-14.6, 0, 15.6);
+      cart.rotation.y = 0.55;
+      this.eraActorsGroup.add(cart);
+
+      for (let i = 0; i < 7; i++) {
+        const rig = createPigeonMesh();
+        const px = -7.2 + Math.cos(i * 1.1) * 2.4;
+        const pz = 12.6 + Math.sin(i * 1.3) * 2.0;
+        rig.root.position.set(px, 0, pz);
+        rig.root.rotation.y = Math.random() * Math.PI * 2;
+        this.eraActorsGroup.add(rig.root);
+        this.pigeons.push({
+          rig,
+          x: px,
+          y: 0,
+          z: pz,
+          vx: 0,
+          vy: 0,
+          vz: 0,
+          flying: false,
+          phase: Math.random() * Math.PI * 2,
+        });
+      }
+    }
 
     // Leader NPC
     const leaderRig = buildAnimatedCharacter(era.leaderLook, 'leader', this.shadowTex, 1.12);
@@ -1386,8 +1743,13 @@ export class CarondeletEngine {
       });
     }
 
-    if (era.missionMode === 'marcha_olimpica' || era.missionMode === 'ciclismo_cumbre') {
+    if (
+      era.missionMode === 'marcha_olimpica' ||
+      era.missionMode === 'ciclismo_cumbre' ||
+      era.missionMode === 'coches_madera'
+    ) {
       const isBike = era.missionMode === 'ciclismo_cumbre';
+      const isKart = era.missionMode === 'coches_madera';
       if (this.leaderRig) this.leaderRig.root.visible = false;
       if (this.leaderMarker) this.leaderMarker.visible = false;
       if (this.informantRig) this.informantRig.root.visible = false;
@@ -1438,7 +1800,81 @@ export class CarondeletEngine {
       this.raceOffTrack = false;
       this.missionTimerSec = isBike ? 38 : 30;
 
-      const accentHex = isBike ? 0xec4899 : 0xfacc15;
+      const accentHex = isKart ? 0xfacc15 : isBike ? 0xec4899 : 0xfacc15;
+      if (isKart) {
+        // CIRCUITO URBANO EN S Y L POR CALLES DE QUITO (NO CIRCULAR, SIN CONOS/CHARCOS)
+        this.raceTotalLaps = 2;
+        this.missionTimerSec = 55;
+        const streetPts: Array<[number, number]> = [
+          [6.0, 16.5],
+          [16.4, 15.8],
+          [16.4, 7.3],
+          [0.2, 7.3],
+          [0.2, -4.8],
+          [-16.2, -4.8],
+          [-16.4, 6.5],
+          [-8.0, 16.5],
+        ];
+        this.raceTotalGates = this.raceTotalLaps * streetPts.length;
+        for (let i = 0; i < streetPts.length; i++) {
+          const [gx, gz] = streetPts[i];
+          const [nx, nz] = streetPts[(i + 1) % streetPts.length];
+          const gateMesh = new THREE.Mesh(
+            new THREE.TorusGeometry(2.35, 0.18, 8, 22, Math.PI),
+            new THREE.MeshBasicMaterial({
+              color: i === streetPts.length - 1 ? 0x22c55e : accentHex,
+              transparent: true,
+              opacity: i === 0 ? 0.95 : 0.2,
+              depthWrite: false,
+            }),
+          );
+          gateMesh.position.set(gx, 0.1, gz);
+          gateMesh.rotation.y = Math.atan2(nx - gx, nz - gz) + Math.PI / 2;
+          this.eraActorsGroup.add(gateMesh);
+          this.raceWaypoints.push({ x: gx, z: gz, angle: i, mesh: gateMesh });
+        }
+
+        // 3 coches de madera rivales con física real, colisiones y errores humanos
+        const kartSpecs = [
+          { coat: 0x2563eb, accent: 0x60a5fa, kart: 0x2563eb, sx: -10.5, sz: 15.0, spd: 9.8, amp: 1.55 },
+          { coat: 0x16a34a, accent: 0x86efac, kart: 0x16a34a, sx: -12.6, sz: 17.8, spd: 9.2, amp: 1.95 },
+          { coat: 0xd97706, accent: 0xfde047, kart: 0xea580c, sx: -12.6, sz: 15.0, spd: 8.8, amp: 2.25 },
+        ];
+        for (let r = 0; r < kartSpecs.length; r++) {
+          const ks = kartSpecs[r];
+          const rig = buildAnimatedCharacter(
+            { skinColor: r === 1 ? 0x8d5524 : 0xe0ac69, coatColor: ks.coat, pantsColor: 0x111827, accentColor: ks.accent, hatStyle: 'cap', hatColor: ks.coat, outfitStyle: 'guayabera' },
+            'ally',
+            this.shadowTex,
+            1.0,
+          );
+          const kart = createCocheMaderaMesh(ks.kart);
+          rig.root.position.set(ks.sx, 0.35, ks.sz);
+          kart.position.set(ks.sx, 0, ks.sz);
+          rig.root.rotation.y = Math.PI / 2;
+          kart.rotation.y = Math.PI / 2;
+          this.eraActorsGroup.add(rig.root, kart);
+          this.kartRivals.push({
+            rig,
+            kart,
+            x: ks.sx,
+            z: ks.sz,
+            vx: 0,
+            vz: 0,
+            facing: Math.PI / 2,
+            wpIndex: 0,
+            totalGates: 0,
+            baseSpeed: ks.spd,
+            stunTimer: 0,
+            errPhase: r * 2.1,
+            errAmp: ks.amp,
+          });
+        }
+        const playerKart = createCocheMaderaMesh(this.kartColorHex, this.kartDorsalNumber);
+        this.eraActorsGroup.add(playerKart);
+        this.playerBike = playerKart;
+        setRigCaneVisible(this.playerRig, false);
+      } else {
       for (let i = 0; i < gatesPerLap; i++) {
         // Gate 0 is first gate ahead of start line so player crosses 1, 2, ... and finishes at start line
         const angle = Math.PI / 2 - ((i + 1) / gatesPerLap) * Math.PI * 2;
@@ -1552,6 +1988,75 @@ export class CarondeletEngine {
         this.playerBike = bike;
         setRigCaneVisible(this.playerRig, false);
       }
+      }
+    }
+
+    // B1.1 — ECUAVÓLEY 3D OFICIAL 3 vs 3 (Colocador, Servidor y Volador por equipo!)
+    if (era.missionMode === 'ecuavoley_arcade') {
+      setRigCaneVisible(this.playerRig, false);
+      if (this.leaderRig) this.leaderRig.root.visible = false;
+      if (this.leaderMarker) this.leaderMarker.visible = false;
+      if (this.informantRig) this.informantRig.root.visible = false;
+
+      const ballTex = createSoccerBallTexture();
+      const vBall = new THREE.Mesh(
+        new THREE.SphereGeometry(0.36, 16, 12),
+        new THREE.MeshStandardMaterial({ map: ballTex, color: 0xfef08a, roughness: 0.35 }),
+      );
+      vBall.castShadow = true;
+      this.eraActorsGroup.add(vBall);
+      this.vBall = vBall;
+
+      const ring = new THREE.Mesh(
+        new THREE.RingGeometry(0.65, 1.05, 22),
+        new THREE.MeshBasicMaterial({ color: 0x22c55e, side: THREE.DoubleSide, transparent: true, opacity: 0.85, depthWrite: false }),
+      );
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.set(0, 0.1, 10.5);
+      this.eraActorsGroup.add(ring);
+      this.vLandingRing = ring;
+
+      // 3 rivales IA en cancha norte (Colocador, Servidor, Volador)
+      const cpuSpecs: Array<[string, number, number, number]> = [
+        ['Colocador', 0.0, 1.4, 0xdc2626],
+        ['Servidor', -4.4, -1.6, 0x991b1b],
+        ['Volador', 4.4, -4.0, 0xb91c1c],
+      ];
+      for (const [role, cx, cz, col] of cpuSpecs) {
+        const rig = buildAnimatedCharacter(
+          { skinColor: 0xd9a17b, coatColor: col, pantsColor: 0x111827, accentColor: 0xfacc15, hatStyle: 'cap', hatColor: col, outfitStyle: 'guayabera' },
+          'enemy',
+          this.shadowTex,
+          1.0,
+        );
+        rig.root.position.set(cx, 0, cz);
+        this.eraActorsGroup.add(rig.root);
+        this.ecuavoleyCpuRigs.push({ rig, role, x: cx, z: cz, homeX: cx, homeZ: cz });
+      }
+
+      // 2 compañeros IA activos en cancha sur (Servidor + Volador, contigo son 3!)
+      const mateSpecs: Array<[string, number, number, number]> = [
+        ['Servidor', -4.2, 9.6, 0xfacc15],
+        ['Volador', 4.4, 12.8, 0x1d4ed8],
+      ];
+      for (const [role, mx, mz, col] of mateSpecs) {
+        const rig = buildAnimatedCharacter(
+          { skinColor: 0xdca580, coatColor: col, pantsColor: 0x1e293b, accentColor: 0xdc2626, hatStyle: 'none', hatColor: col, outfitStyle: 'guayabera' },
+          'ally',
+          this.shadowTex,
+          1.0,
+        );
+        rig.root.position.set(mx, 0, mz);
+        this.eraActorsGroup.add(rig.root);
+        this.ecuavoleyTeamRigs.push({ rig, role, x: mx, z: mz, homeX: mx, homeZ: mz });
+      }
+
+      this.resetEcuavoleyPoint(true);
+    }
+
+    // A1 — DIABLADA DE PÍLLARO: música festiva automática
+    if (era.missionMode === 'diablada_ritmo' && this.phase === 'playing') {
+      historicalAudio.playTrack('diablada_pillaro');
     }
 
     if (era.missionMode === 'partido_gol_2001') {
@@ -1584,12 +2089,12 @@ export class CarondeletEngine {
       this.pFacing = Math.PI;
     }
 
-    // Spawn 1 hidden golden relic ("Recorte de Diario") tucked in a distinct corner per era
-    if (era.missionMode !== 'partido_gol_2001' && !this.isEndless) {
+    // Spawn 1 hidden golden relic ("Recorte de Diario") tucked in a distinct corner per story era
+    if (era.index >= 0 && era.missionMode !== 'partido_gol_2001' && !this.isEndless) {
       const corners = [
         [-18.5, -3.5], [18.5, -3.5], [-18.5, 17.5], [18.5, 17.5],
       ];
-      const [rx, rz] = corners[era.index % corners.length];
+      const [rx, rz] = corners[Math.abs(era.index) % corners.length];
       const safeR = resolvePlazaPosition(rx, rz, 0.5, era.venue);
       const relic = new THREE.Mesh(
         new THREE.OctahedronGeometry(0.46, 0),
@@ -1684,7 +2189,9 @@ export class CarondeletEngine {
     if (
       era.missionMode !== 'partido_gol_2001' &&
       era.missionMode !== 'marcha_olimpica' &&
-      era.missionMode !== 'ciclismo_cumbre'
+      era.missionMode !== 'ciclismo_cumbre' &&
+      era.missionMode !== 'ecuavoley_arcade' &&
+      era.missionMode !== 'coches_madera'
     ) {
       this.spawnRoleNpcs(era);
     }
@@ -1697,7 +2204,11 @@ export class CarondeletEngine {
     }
 
     // Spawn Era-Specific Enemies (skip generic combat enemies during pure oval circuit races)
-    const isRaceMode = era.missionMode === 'marcha_olimpica' || era.missionMode === 'ciclismo_cumbre';
+    const isRaceMode =
+      era.missionMode === 'marcha_olimpica' ||
+      era.missionMode === 'ciclismo_cumbre' ||
+      era.missionMode === 'coches_madera' ||
+      era.missionMode === 'ecuavoley_arcade';
     const effectiveSpawns = isRaceMode ? [] : [...era.enemies];
     if (!isRaceMode && this.phase === 'playing' && this.stats.scandalEnforcersNextEra > 0) {
       for (let sIdx = 0; sIdx < this.stats.scandalEnforcersNextEra; sIdx++) {
@@ -1718,6 +2229,11 @@ export class CarondeletEngine {
         this.shadowTex,
         spawn.archetype === 'contraloria' ? 1.1 : 0.98,
       );
+      if (era.missionMode === 'diablada_ritmo') {
+        const mask = createDiabloPillaroMask();
+        mask.position.set(0, 1.72, 0.14);
+        rig.root.add(mask);
+      }
       rig.root.position.set(spawn.x, 0, spawn.z);
       this.eraActorsGroup.add(rig.root);
 
@@ -1790,6 +2306,16 @@ export class CarondeletEngine {
       this.px = 0;
       this.pz = 11.5;
       this.pFacing = Math.PI;
+    } else if (era.missionMode === 'ecuavoley_arcade') {
+      setRigCaneVisible(this.playerRig, false);
+      this.px = 0;
+      this.pz = 10.5;
+      this.pFacing = Math.PI;
+    } else if (era.missionMode === 'coches_madera') {
+      // Grid de salida sobre Av. Sur antes del Arco de Meta
+      this.px = -10.5;
+      this.pz = 17.8;
+      this.pFacing = Math.PI / 2;
     } else if (era.missionMode === 'marcha_olimpica' || era.missionMode === 'ciclismo_cumbre') {
       // Start right behind checkered start/finish line on the bottom straight, facing +X (counterclockwise)
       this.px = -1.2;
@@ -1806,8 +2332,11 @@ export class CarondeletEngine {
     this.pvz = 0;
     this.clearInputs();
     this.invulnTimer = 1.8;
-    this.fpYaw = Math.PI;
+    this.fpYaw = this.pFacing;
     this.fpPitch = -0.05;
+    this.orbitYaw = this.pFacing - Math.PI;
+    this.orbitPitch = 0.44;
+    this.orbitManualTimer = 0;
     this.playerRig.root.visible = this.cameraMode !== 'first' || this.phase !== 'playing';
     this.marchCooldown = 0;
     this.megaCooldown = 0;
@@ -1820,10 +2349,12 @@ export class CarondeletEngine {
   // --- Public API ---
 
   public startNewGame(startEraIndex = 0, skipIntroComic = false): void {
+    this.arcadeEraOverride = null;
     if (startEraIndex !== -1 && !this.isEndless) this.isEndless = false;
     this.stats = createInitialRunStats(this.difficulty, this.unlockedUpgrades);
     const passive = getSkinPassive(this.selectedSkinId);
-    this.stats.maxHp += passive.bonusHp;
+    const petBonus = getPetBonus(this.selectedPetId);
+    this.stats.maxHp += passive.bonusHp + petBonus.bonusHp;
     this.stats.hp = this.stats.maxHp;
     this.outcome = 'none';
     this.phase = 'playing';
@@ -1831,7 +2362,7 @@ export class CarondeletEngine {
     this.loadEraScene(startEraIndex);
     this.callbacks.onPhaseChange('playing', 'none', { ...this.stats }, this.eraIndex);
 
-    const era = ERAS[this.eraIndex];
+    const era = this.getActiveEra();
     if (this.isFreeRoam) return;
     if (
       era.missionMode === 'partido_gol_2001' ||
@@ -1872,6 +2403,7 @@ export class CarondeletEngine {
   }
 
   public returnToTitle(): void {
+    this.arcadeEraOverride = null;
     this.isEndless = false;
     this.isFreeRoam = false;
     this.isDailyRun = false;
@@ -1909,7 +2441,7 @@ export class CarondeletEngine {
     if (this.phase !== 'playing' || this.activeDialogue || this.cutscene) return;
 
     // -1. Soccer kick / header in 2001 Atahualpa mode (and block ALL dialogues on the pitch!)
-    if (ERAS[this.eraIndex]?.missionMode === 'partido_gol_2001') {
+    if (this.getActiveEra().missionMode === 'partido_gol_2001') {
       if (this.soccerBall && !this.goalScored2001 && (this.playerHasBall || Math.hypot(this.px - this.bx, this.pz - this.bz) < 2.5)) {
         const isHeader = this.py > 0.22;
         this.playerHasBall = false;
@@ -2025,7 +2557,7 @@ export class CarondeletEngine {
     }
 
     // Also hits nearby sabotage targets!
-    const era = ERAS[this.eraIndex];
+    const era = this.getActiveEra();
     if (era.missionMode === 'sabotaje_corrupcion') {
       for (const obj of this.objectives) {
         if (!obj.collected && Math.hypot(obj.spec.x - this.px, obj.spec.z - this.pz) <= 10.0) {
@@ -2090,12 +2622,12 @@ export class CarondeletEngine {
         this.callbacks.onPhaseChange('gameover', 'victory', { ...this.stats }, this.eraIndex);
       }
     } else if (prev.kind === 'era_intro') {
-      this.launchEraIntroCutscene(ERAS[this.eraIndex]);
+      this.launchEraIntroCutscene(this.getActiveEra());
     }
   }
 
   public selectPoliticalChoice(choice: PoliticalChoice): void {
-    const era = ERAS[this.eraIndex];
+    const era = this.getActiveEra();
     const prevPlatica = this.stats.platica;
     this.stats = applyPoliticalChoice(this.stats, choice, this.eraIndex, this.difficulty);
     const deltaCash = Math.max(0, this.stats.platica - prevPlatica);
@@ -2145,10 +2677,18 @@ export class CarondeletEngine {
   private completeObjective(obj: ObjectiveActor): void {
     if (obj.collected) return;
     obj.collected = true;
-    const era = ERAS[this.eraIndex];
+    const era = this.getActiveEra();
 
-    if (era.missionMode === 'encender_protesta') {
-      // Keep memorial/altar lit in bright gold instead of hiding!
+    if (era.missionMode === 'tertulia_vasija_1950') {
+      obj.group.visible = false;
+      this.spawnParticleBurst(0, 2.5, 6.5, 16, [0xf59e0b, 0xfde68a, 0xc2592b], 4.8);
+      if (obj.spec.id === 'vasija_6_danzante') {
+        this.showCallout('¡ESTRENO EN LA MADRUGADA!', '#22C55E');
+        this.audio.playOnomatopoeia('aplauso');
+      } else if (obj.spec.id !== 'vasija_1_cuadro') {
+        this.showCallout(`¡${obj.spec.shortTag} ESCRITA!`, '#FACC15');
+      }
+    } else if (era.missionMode === 'encender_protesta') {
       (obj.beaconRing.material as THREE.MeshBasicMaterial).color.setHex(0x22c55e);
       this.spawnAlly(obj.spec.x + 1.2, obj.spec.z, true, this.allies.length);
     } else if (era.missionMode === 'escolta_pueblo') {
@@ -2213,7 +2753,7 @@ export class CarondeletEngine {
     if (this.phase !== 'playing' || this.activeDialogue || this.cutscene) return;
 
     // -1. Soccer kick / header in 2001 Atahualpa mode (and block ALL dialogues on the pitch!)
-    if (ERAS[this.eraIndex]?.missionMode === 'partido_gol_2001') {
+    if (this.getActiveEra().missionMode === 'partido_gol_2001') {
       if (this.soccerBall && !this.goalScored2001 && (this.playerHasBall || Math.hypot(this.px - this.bx, this.pz - this.bz) < 2.5)) {
         const isHeader = this.py > 0.22;
         this.playerHasBall = false;
@@ -2241,10 +2781,18 @@ export class CarondeletEngine {
       return;
     }
 
-    // -0.5. Timed rhythm sprint tap in marcha_olimpica / ciclismo_cumbre!
+    // -0.8. Ecuavóley 3D hit / colocada / gancho!
+    const activeEra = this.getActiveEra();
+    if (activeEra.missionMode === 'ecuavoley_arcade') {
+      this.hitEcuavoleyBall(this.py > 0.2);
+      return;
+    }
+
+    // -0.5. Timed rhythm sprint tap in marcha_olimpica / ciclismo_cumbre / coches_madera!
     if (
-      ERAS[this.eraIndex]?.missionMode === 'marcha_olimpica' ||
-      ERAS[this.eraIndex]?.missionMode === 'ciclismo_cumbre'
+      activeEra.missionMode === 'marcha_olimpica' ||
+      activeEra.missionMode === 'ciclismo_cumbre' ||
+      activeEra.missionMode === 'coches_madera'
     ) {
       if (this.raceSprintCd <= 0 && this.raceSlowTimer <= 0) {
         this.speedBoostTimer = Math.max(this.speedBoostTimer, 0.58);
@@ -2259,19 +2807,51 @@ export class CarondeletEngine {
       return;
     }
 
-    const era = ERAS[this.eraIndex];
+    const era = this.getActiveEra();
 
-    // 0b. Check nearby transmision_ritmo precision point
-    if (era.missionMode === 'transmision_ritmo') {
+    // 0b. Check nearby transmision_ritmo OR tertulia_vasija_1950 interactive station
+    if (era.missionMode === 'tertulia_vasija_1950') {
+      const nextStep = this.objectives.find((o) => !o.collected);
+      if (nextStep && Math.hypot(this.px - nextStep.spec.x, this.pz - nextStep.spec.z) < 3.6) {
+        if (nextStep.spec.id === 'vasija_1_cuadro') {
+          this.spawnParticleBurst(0, 2.6, -5.8, 18, [0xf59e0b, 0xfde68a, 0xc2592b], 4.2);
+          this.showCallout('«EL ORIGEN» · ¡A LA BIBLIOTECA!', '#F59E0B');
+          this.audio.playOnomatopoeia('aplauso');
+          void hapticTap('medium');
+          this.completeObjective(nextStep);
+          return;
+        }
+        const isDanzante = nextStep.spec.id === 'vasija_6_danzante';
+        if (isDanzante) {
+          historicalAudio.playTrack('danzante_barro');
+          this.showCallout('¡MARCA EL RITMO DEL DANZANTE!', '#22C55E');
+        }
+        this.timingGame = {
+          target: nextStep,
+          cursor: 0.08,
+          dir: 1,
+          speed: isDanzante ? 0.88 : 0.78,
+          zoneStart: isDanzante ? 0.34 : 0.32,
+          zoneEnd: isDanzante ? 0.66 : 0.68,
+          hits: 0,
+          needed: isDanzante ? 4 : 2,
+        };
+        void hapticTap('light');
+        this.emitHud(true);
+        return;
+      }
+    }
+
+    if (era.missionMode === 'transmision_ritmo' || era.missionMode === 'diablada_ritmo') {
       for (const obj of this.objectives) {
-        if (!obj.collected && Math.hypot(this.px - obj.spec.x, this.pz - obj.spec.z) < 3.2) {
+        if (!obj.collected && Math.hypot(this.px - obj.spec.x, this.pz - obj.spec.z) < 3.4) {
           this.timingGame = {
             target: obj,
             cursor: 0.08,
             dir: 1,
-            speed: 0.92,
-            zoneStart: 0.36,
-            zoneEnd: 0.64,
+            speed: era.missionMode === 'diablada_ritmo' ? 0.96 : 0.92,
+            zoneStart: 0.35,
+            zoneEnd: 0.65,
             hits: 0,
             needed: 3,
           };
@@ -2280,6 +2860,28 @@ export class CarondeletEngine {
           return;
         }
       }
+    }
+
+    // B3. Interactive Ecuadorian Food Stall (15.6, 16.4) -> heals +1 HP with local phrase!
+    if (
+      this.foodStallCooldown <= 0 &&
+      Math.hypot(this.px - 15.6, this.pz - 16.4) < 3.5 &&
+      era.venue !== 'estadio_atahualpa_2001' &&
+      era.venue !== 'atlanta_1996' &&
+      era.venue !== 'giro_carapaz_2019' &&
+      era.venue !== 'bajada_coches_quito' &&
+      era.venue !== 'cancha_ecuavoley' &&
+      era.venue !== 'taller_guayasamin_1950'
+    ) {
+      this.foodStallCooldown = 18;
+      this.stats.hp = Math.min(this.stats.maxHp, this.stats.hp + 1);
+      this.audio.playOnomatopoeia('aplauso');
+      void hapticTap('medium');
+      this.spawnParticleBurst(15.6, 1.6, 16.4, 14, [0xfacc15, 0xf97316, 0xffffff], 3.8);
+      const phrases = ['¡CON YAPA, VECI! +1 VIDA', '¡QUÉ RICO, CALIENTITO! +1 VIDA', '¡DE UNA, VECI! +1 VIDA'];
+      this.showCallout(phrases[Math.floor(Math.random() * phrases.length)], '#22C55E');
+      this.emitHud(true);
+      return;
     }
 
     // 1. Check nearby Vigilia / Protest activation point (encender_protesta: hold [E] channels; tap starts channel!)
@@ -2380,7 +2982,7 @@ export class CarondeletEngine {
     if (this.phase !== 'playing' || this.activeDialogue || this.cutscene) return;
 
     // -1. Soccer kick / header in 2001 Atahualpa mode (and block ALL dialogues on the pitch!)
-    if (ERAS[this.eraIndex]?.missionMode === 'partido_gol_2001') {
+    if (this.getActiveEra().missionMode === 'partido_gol_2001') {
       if (this.soccerBall && !this.goalScored2001 && (this.playerHasBall || Math.hypot(this.px - this.bx, this.pz - this.bz) < 2.5)) {
         const isHeader = this.py > 0.22;
         this.playerHasBall = false;
@@ -2407,7 +3009,7 @@ export class CarondeletEngine {
       }
       return;
     }
-    this.openEraIntroComic(ERAS[this.eraIndex]);
+    this.openEraIntroComic(this.getActiveEra());
   }
 
   private openEraIntroComic(era: EraDefinition): void {
@@ -2471,7 +3073,7 @@ export class CarondeletEngine {
 
     // Smash nearby sabotage targets if in sabotaje_corrupcion mode!
     let smashedObj = false;
-    const era = ERAS[this.eraIndex];
+    const era = this.getActiveEra();
     if (era.missionMode === 'sabotaje_corrupcion') {
       for (const obj of this.objectives) {
         if (!obj.collected && Math.hypot(obj.spec.x - this.px, obj.spec.z - this.pz) <= radius) {
@@ -2752,12 +3354,79 @@ export class CarondeletEngine {
       this.updateAmbientWorld(dt);
     }
     if (this.phase === 'shop') {
-      this.pFacing += dt * 0.65;
-      this.playerRig.root.rotation.y = this.pFacing;
-      animateCharacterRig(this.playerRig, dt, this.elapsed, 0, 0, { baseScale: 1.05 });
+      if (this.previewUpgradeId === 'zapatos_marcha') {
+        // Active running showcase + emerald speed sparks behind boots
+        this.pFacing = 0.55 + Math.sin(this.elapsed * 0.9) * 0.35;
+        this.playerRig.root.rotation.y = this.pFacing;
+        animateCharacterRig(this.playerRig, dt, this.elapsed, 1.45, 0, { baseScale: 1.05 });
+        if (Math.random() < 0.35) {
+          this.spawnParticleBurst(
+            this.px - Math.sin(this.pFacing) * 0.35,
+            0.18,
+            this.pz - Math.cos(this.pFacing) * 0.35,
+            1,
+            [0x4ade80, 0xfacc15],
+            1.8,
+          );
+        }
+      } else if (this.previewUpgradeId === 'megafono') {
+        // Raising megaphone to shout + blue soundwave particles
+        this.pFacing = -0.22 + Math.sin(this.elapsed * 0.8) * 0.25;
+        this.playerRig.root.rotation.y = this.pFacing;
+        animateCharacterRig(this.playerRig, dt, this.elapsed, 0, 0, { baseScale: 1.05 });
+        this.playerRig.rightArm.rotation.x = -1.42 + Math.sin(this.elapsed * 9) * 0.08;
+        this.playerRig.rightArm.rotation.z = -0.14;
+        this.playerRig.headGroup.rotation.x = -0.08 + Math.sin(this.elapsed * 9) * 0.05;
+        if (Math.random() < 0.22) {
+          this.spawnParticleBurst(
+            this.px + Math.sin(this.pFacing) * 0.45 + 0.15,
+            1.52,
+            this.pz + Math.cos(this.pFacing) * 0.45,
+            1,
+            [0x38bdf8, 0x93c5fd],
+            2.4,
+          );
+        }
+      } else if (this.previewUpgradeId === 'escudo_pueblo') {
+        // Heroic Tricolor shield guard stance + golden aura sparkles
+        this.pFacing = 0.38 + Math.sin(this.elapsed * 0.7) * 0.25;
+        this.playerRig.root.rotation.y = this.pFacing;
+        animateCharacterRig(this.playerRig, dt, this.elapsed, 0, 0, { baseScale: 1.05 });
+        this.playerRig.leftArm.rotation.x = -1.05 + Math.sin(this.elapsed * 3.5) * 0.06;
+        this.playerRig.leftArm.rotation.z = 0.24;
+        if (Math.random() < 0.2) {
+          const a = Math.random() * Math.PI * 2;
+          this.spawnParticleBurst(
+            this.px + Math.cos(a) * 0.55,
+            0.35 + Math.random() * 1.1,
+            this.pz + Math.sin(a) * 0.55,
+            1,
+            [0xfacc15, 0xef4444],
+            1.4,
+          );
+        }
+      } else if (this.previewUpgradeId === 'caja_cacerolas') {
+        // Rhythmic cacerolazo pot-banging animation + golden musical sparks
+        this.pFacing = 0.22 + Math.sin(this.elapsed * 0.7) * 0.22;
+        this.playerRig.root.rotation.y = this.pFacing;
+        animateCharacterRig(this.playerRig, dt, this.elapsed, 0, 0, { baseScale: 1.05 });
+        this.playerRig.leftArm.rotation.x = -1.12;
+        this.playerRig.leftArm.rotation.z = -0.18;
+        this.playerRig.rightArm.rotation.x = -1.25 + Math.sin(this.elapsed * 15) * 0.34;
+        this.playerRig.rightArm.rotation.z = 0.22;
+        if (Math.random() < 0.25) {
+          this.spawnParticleBurst(this.px, 1.35, this.pz + 0.32, 1, [0xfacc15, 0xf97316], 2.1);
+        }
+      } else {
+        this.pFacing += dt * 0.65;
+        this.playerRig.root.rotation.y = this.pFacing;
+        animateCharacterRig(this.playerRig, dt, this.elapsed, 0, 0, { baseScale: 1.05 });
+      }
     }
+    this.updatePet(dt);
 
     if (simDt > 0) {
+      if (this.foodStallCooldown > 0) this.foodStallCooldown = Math.max(0, this.foodStallCooldown - simDt);
       this.stats.elapsedSeconds += simDt;
       if (this.speedBoostTimer > 0) {
         this.speedBoostTimer = Math.max(0, this.speedBoostTimer - simDt);
@@ -2797,6 +3466,7 @@ export class CarondeletEngine {
       this.updatePlayer(simDt);
       this.updateObjectives(simDt);
       this.updateSpecialModes(simDt);
+      this.updateEcuavoley(simDt);
       this.updateSoccerAndRelic(simDt);
       this.updateRoleNpcsAndEvents(simDt);
       this.updateAllies(simDt);
@@ -2811,7 +3481,7 @@ export class CarondeletEngine {
       }
       if (this.informantRig) {
         animateCharacterRig(this.informantRig, dt, this.elapsed, 0, 0, {
-          talking: this.activeDialogue.title === ERAS[this.eraIndex].informantName,
+          talking: this.activeDialogue.title === this.getActiveEra().informantName,
           baseScale: 1.0,
         });
       }
@@ -2866,7 +3536,7 @@ export class CarondeletEngine {
   }
 
   private updateAmbientWorld(dt: number): void {
-    const era = ERAS[this.eraIndex];
+    const era = this.getActiveEra();
     if (era.isBlackoutEra && this.phase === 'playing' && !this.activeDialogue) {
       this.blackoutCycle += dt;
       const cyclePos = this.blackoutCycle % 12;
@@ -2904,6 +3574,44 @@ export class CarondeletEngine {
       mat.color.setHex(allDone ? 0x22c55e : 0xf4c430);
       mat.emissive.setHex(allDone ? 0x22c55e : 0xf4c430);
     }
+
+    // 3.1 Update Plaza Pigeons (peck peacefully, burst into flight when player runs near!)
+    for (const p of this.pigeons) {
+      p.phase += dt * (p.flying ? 18 : 5);
+      const dist = Math.hypot(this.px - p.x, this.pz - p.z);
+      if (!p.flying && dist < 3.6) {
+        p.flying = true;
+        const away = Math.atan2(p.x - this.px, p.z - this.pz) + (Math.random() - 0.5) * 0.9;
+        p.vx = Math.sin(away) * (4.2 + Math.random() * 2.0);
+        p.vz = Math.cos(away) * (4.2 + Math.random() * 2.0);
+        p.vy = 2.8 + Math.random() * 1.4;
+      }
+      if (p.flying) {
+        p.x += p.vx * dt;
+        p.z += p.vz * dt;
+        p.y += p.vy * dt;
+        p.vy -= 2.4 * dt;
+        const flap = Math.sin(p.phase) * 0.85;
+        p.rig.wingL.rotation.z = flap;
+        p.rig.wingR.rotation.z = -flap;
+        p.rig.root.rotation.y = Math.atan2(p.vx, p.vz);
+        if (p.y <= 0 && p.vy < 0) {
+          p.y = 0;
+          p.vy = 0;
+          p.vx = 0;
+          p.vz = 0;
+          p.flying = false;
+          p.x = clamp(p.x, -16, 16);
+          p.z = clamp(p.z, 3, 17);
+        }
+      } else {
+        p.rig.wingL.rotation.z = 0;
+        p.rig.wingR.rotation.z = 0;
+        // Cute pecking bob
+        p.rig.root.rotation.x = Math.max(0, Math.sin(p.phase) - 0.65) * 0.7;
+      }
+      p.rig.root.position.set(p.x, p.y, p.z);
+    }
   }
 
   private updatePlayer(dt: number): void {
@@ -2935,8 +3643,9 @@ export class CarondeletEngine {
       iz = forward * cosY + right * sinY;
     } else if (
       this.phase === 'playing' &&
-      (ERAS[this.eraIndex]?.missionMode === 'marcha_olimpica' ||
-        ERAS[this.eraIndex]?.missionMode === 'ciclismo_cumbre')
+      (this.cameraMode === 'free' ||
+        this.getActiveEra().missionMode === 'marcha_olimpica' ||
+        this.getActiveEra().missionMode === 'ciclismo_cumbre')
     ) {
       // Transform joystick input relative to the live chase camera's forward/right axes
       const camYaw = Math.atan2(this.camLook.x - this.camPos.x, this.camLook.z - this.camPos.z);
@@ -3030,7 +3739,7 @@ export class CarondeletEngine {
       }
     }
 
-    const venue = ERAS[this.eraIndex].venue;
+    const venue = this.getActiveEra().venue;
     const resolved = resolvePlazaPosition(
       this.px + this.pvx * dt,
       this.pz + this.pvz * dt,
@@ -3062,11 +3771,20 @@ export class CarondeletEngine {
       const targetLean = clamp((-dYaw / Math.max(0.016, dt)) * 0.11, -0.34, 0.34);
       this.bikeLean += (targetLean - this.bikeLean) * (1 - Math.exp(-10 * dt));
       const hSpd = Math.hypot(this.pvx, this.pvz);
-      const { wFront, wBack } = this.playerBike.userData as { wFront?: THREE.Object3D; wBack?: THREE.Object3D };
-      if (wFront && wBack && hSpd > 0.2) {
+      const { wFront, wBack, wheels } = this.playerBike.userData as {
+        wFront?: THREE.Object3D;
+        wBack?: THREE.Object3D;
+        wheels?: THREE.Object3D[];
+      };
+      if (hSpd > 0.2) {
         const spin = (hSpd * dt) / 0.36;
-        wFront.rotation.x += spin;
-        wBack.rotation.x += spin;
+        if (wFront && wBack) {
+          wFront.rotation.x += spin;
+          wBack.rotation.x += spin;
+        }
+        if (wheels && wheels.length > 0) {
+          for (const w of wheels) w.rotation.x += spin * 1.4;
+        }
       }
       this.playerBike.position.set(this.px, this.py, this.pz);
       this.playerBike.rotation.y = this.pFacing;
@@ -3080,15 +3798,35 @@ export class CarondeletEngine {
     this.playerRig.shadowMesh.position.y = 0.018 - this.py;
     this.playerRig.shadowMesh.scale.setScalar(clamp(1 - this.py * 0.14, 0.45, 1.05));
 
+    if (this.quickEmoteTimer > 0) {
+      this.quickEmoteTimer -= dt;
+      if (this.quickEmoteTimer <= 0) {
+        this.quickEmote = null;
+        if (this.handFlagMesh) {
+          this.handFlagMesh.parent?.remove(this.handFlagMesh);
+          this.handFlagMesh = null;
+        }
+      }
+    }
+
+    const pose = this.isFreeRoam ? this.postcardPose : null;
+    const emote = this.quickEmoteTimer > 0 ? this.quickEmote : null;
     animateCharacterRig(this.playerRig, dt, this.elapsed, hSpeed, this.walkPhase, {
       inAir: !this.grounded,
       dashing: this.dashTimer > 0,
+      cheering: pose === 'saludo' || pose === 'guitarra' || emote === 'saludo' || emote === 'bandera',
+      celebratingGoal: pose === 'gol',
+      dancing: pose === 'baile' || emote === 'baile',
       baseScale: 1.05,
     });
+    if (emote === 'bandera' && this.handFlagMesh) {
+      this.playerRig.rightArm.rotation.x = -2.45 + Math.sin(this.elapsed * 9) * 0.14;
+      this.handFlagMesh.rotation.y = Math.sin(this.elapsed * 12) * 0.28;
+    }
   }
 
   private updateObjectives(dt: number): void {
-    const era = ERAS[this.eraIndex];
+    const era = this.getActiveEra();
 
     // Mode: Defense Zone (hold perimeter 0% -> 100%)
     if (era.missionMode === 'defender_zona' && era.defenseZone) {
@@ -3164,6 +3902,14 @@ export class CarondeletEngine {
       this.channelProgress = 0;
     }
 
+    // Sequential visibility for tertulia_vasija_1950 so only the active creative station glows inside the house
+    if (era.missionMode === 'tertulia_vasija_1950') {
+      const nextStep = this.objectives.find((o) => !o.collected) ?? null;
+      for (const o of this.objectives) {
+        o.group.visible = !o.collected && o === nextStep;
+      }
+    }
+
     for (const obj of this.objectives) {
       if (obj.collected) continue;
       const pulse = 1 + Math.sin(this.elapsed * 4.5 + obj.spec.x) * 0.1;
@@ -3198,7 +3944,7 @@ export class CarondeletEngine {
   }
 
   private updateAllies(dt: number): void {
-    const venue = ERAS[this.eraIndex].venue;
+    const venue = this.getActiveEra().venue;
     for (let i = this.allies.length - 1; i >= 0; i--) {
       const a = this.allies[i];
       if (a.life > 0) {
@@ -3261,7 +4007,7 @@ export class CarondeletEngine {
   }
 
   private updateEnemies(dt: number): void {
-    const era = ERAS[this.eraIndex];
+    const era = this.getActiveEra();
     const dCfg = getDifficultyConfig(this.difficulty);
     const speedMult =
       era.difficulty.enemySpeedMult * dCfg.enemySpeedMult * this.stats.enemySpeedModifier;
@@ -3518,7 +4264,7 @@ export class CarondeletEngine {
   }
 
   private damagePlayer(damage: number, platicaLoss: number, fromX: number, fromZ: number): void {
-    const mode = ERAS[this.eraIndex]?.missionMode;
+    const mode = this.getActiveEra().missionMode;
     if (mode === 'partido_gol_2001') return;
     if (mode === 'marcha_olimpica' || mode === 'ciclismo_cumbre') {
       // Gentle bump instead of HP loss in sports races
@@ -3621,9 +4367,9 @@ export class CarondeletEngine {
       this.camPos.lerp(_v1, damp);
       this.camLook.lerp(_v2, damp);
     } else if (this.phase === 'shop') {
-      // Close-up showcase framing the player on the LEFT side (since the floating shop panel is on the RIGHT!)
-      _v1.set(this.px + 1.15, 1.55, this.pz + 4.0);
-      _v2.set(this.px + 1.15, 1.15, this.pz);
+      // Close-up showcase framing the player + pet on the LEFT side (since the floating shop panel is on the RIGHT!)
+      _v1.set(this.px + 0.85, 1.55, this.pz + 4.55);
+      _v2.set(this.px + 0.85, 1.12, this.pz);
       this.camPos.lerp(_v1, 1 - Math.exp(-9 * dt));
       this.camLook.lerp(_v2, 1 - Math.exp(-9 * dt));
     } else if (this.cutscene) {
@@ -3664,10 +4410,41 @@ export class CarondeletEngine {
         eyeY + Math.sin(this.fpPitch) * lookDist,
         this.pz + Math.cos(this.fpYaw) * cosP * lookDist,
       );
+    } else if (this.cameraMode === 'free') {
+      // 360° horizontal orbit + upper-hemisphere vertical pitch (never clips below the floor!)
+      const isRace =
+        this.phase === 'playing' &&
+        (this.getActiveEra().missionMode === 'marcha_olimpica' ||
+          this.getActiveEra().missionMode === 'ciclismo_cumbre' ||
+          this.getActiveEra().missionMode === 'coches_madera');
+      if (this.orbitManualTimer > 0) {
+        this.orbitManualTimer = Math.max(0, this.orbitManualTimer - dt);
+      } else if (isRace) {
+        // Gently align behind the oval track tangent when not manually orbiting
+        const theta = Math.atan2((this.pz - 7.0) / 10.5, this.px / 16.5);
+        const rawFx = Math.sin(theta) * 16.5;
+        const rawFz = -Math.cos(theta) * 10.5;
+        const desiredYaw = Math.atan2(-rawFx, -rawFz);
+        let diff = desiredYaw - this.orbitYaw;
+        while (diff > Math.PI) diff -= Math.PI * 2;
+        while (diff < -Math.PI) diff += Math.PI * 2;
+        this.orbitYaw += diff * (1 - Math.exp(-3.2 * dt));
+      }
+      const radius = isRace ? 9.8 : 11.0;
+      const targetY = this.py + 1.55;
+      const horiz = Math.cos(this.orbitPitch) * radius;
+      const targetCamX = this.px + Math.sin(this.orbitYaw) * horiz;
+      const targetCamY = Math.max(0.65, targetY + Math.sin(this.orbitPitch) * radius);
+      const targetCamZ = this.pz + Math.cos(this.orbitYaw) * horiz;
+      _v1.set(targetCamX, targetCamY, targetCamZ);
+      _v2.set(this.px, targetY, this.pz);
+      const freeDamp = 1 - Math.exp(-12 * dt);
+      this.camPos.lerp(_v1, freeDamp);
+      this.camLook.lerp(_v2, freeDamp);
     } else if (
       this.phase === 'playing' &&
-      (ERAS[this.eraIndex]?.missionMode === 'marcha_olimpica' ||
-        ERAS[this.eraIndex]?.missionMode === 'ciclismo_cumbre')
+      (this.getActiveEra().missionMode === 'marcha_olimpica' ||
+        this.getActiveEra().missionMode === 'ciclismo_cumbre')
     ) {
       // Rock-steady chase camera following the oval track tangent counterclockwise (no twitch/spin on steer!)
       const chaseDist = 9.4;
@@ -3715,8 +4492,8 @@ export class CarondeletEngine {
       this.phase === 'playing' &&
       !this.cutscene &&
       this.cameraMode !== 'first' &&
-      (ERAS[this.eraIndex]?.missionMode === 'marcha_olimpica' ||
-        ERAS[this.eraIndex]?.missionMode === 'ciclismo_cumbre');
+      (this.getActiveEra().missionMode === 'marcha_olimpica' ||
+        this.getActiveEra().missionMode === 'ciclismo_cumbre');
     const baseFov = this.phase === 'shop' ? 38 : this.cameraMode === 'first' ? 66 : isRaceCam ? 54 : 46;
     const targetFov = this.dashTimer > 0 || this.speedBoostTimer > 0 ? baseFov + (isRaceCam ? 9 : 7) : baseFov;
     if (Math.abs(this.camera.fov - targetFov) > 0.05) {
@@ -3792,7 +4569,7 @@ export class CarondeletEngine {
   }
 
   private interactWithRoleNpc(npc: RoleNpcActor): void {
-    const era = ERAS[this.eraIndex];
+    const era = this.getActiveEra();
     npc.cooldown = 18;
     void hapticTap('medium');
     this.audio.playPickup();
@@ -3829,7 +4606,7 @@ export class CarondeletEngine {
   }
 
   private spawnDynamicEnemy(scale = 1.0, label = 'Patrulla Extra'): void {
-    const era = ERAS[this.eraIndex];
+    const era = this.getActiveEra();
     const angle = Math.random() * Math.PI * 2;
     const rawX = Math.cos(angle) * 16;
     const rawZ = 7 + Math.sin(angle) * 10;
@@ -3872,7 +4649,7 @@ export class CarondeletEngine {
   }
 
   private updateRoleNpcsAndEvents(dt: number): void {
-    const era = ERAS[this.eraIndex];
+    const era = this.getActiveEra();
     for (const npc of this.roleNpcs) {
       if (npc.cooldown > 0) npc.cooldown = Math.max(0, npc.cooldown - dt);
       npc.halo.visible = npc.cooldown <= 0;
@@ -3959,7 +4736,7 @@ export class CarondeletEngine {
 
   private completeAllMissionObjectives(calloutText: string): void {
     if (this.isFreeRoam) return;
-    const era = ERAS[this.eraIndex];
+    const era = this.getActiveEra();
     if (this.objectives.every((o) => o.collected)) return;
     this.objectives.forEach((o) => {
       o.collected = true;
@@ -3978,7 +4755,7 @@ export class CarondeletEngine {
   }
 
   private registerWaveStuns(count: number): void {
-    const era = ERAS[this.eraIndex];
+    const era = this.getActiveEra();
     if (era.missionMode !== 'oleada_resistencia' || this.objectives.every((o) => o.collected)) return;
     this.waveDefeated += count;
     if (this.waveDefeated >= this.waveNeeded) {
@@ -4010,16 +4787,33 @@ export class CarondeletEngine {
 
   private updateSpecialModes(dt: number): void {
     if (this.isFreeRoam) return;
-    const era = ERAS[this.eraIndex];
-    if (this.objectives.every((o) => o.collected)) return;
+    const era = this.getActiveEra();
+    if (
+      era.missionMode !== 'coches_madera' &&
+      this.objectives.length > 0 &&
+      this.objectives.every((o) => o.collected)
+    ) return;
 
     if (this.missionTimerSec !== null) {
       this.missionTimerSec = Math.max(0, this.missionTimerSec - dt);
       if (this.missionTimerSec <= 0) {
-        if (era.missionMode === 'marcha_olimpica' || era.missionMode === 'ciclismo_cumbre') {
+        if (
+          era.missionMode === 'marcha_olimpica' ||
+          era.missionMode === 'ciclismo_cumbre' ||
+          era.missionMode === 'coches_madera'
+        ) {
           this.raceFinished = true;
           this.missionTimerSec = 0;
           this.showCallout('¡TIEMPO AGOTADO!', '#EF4444');
+          if (era.missionMode === 'coches_madera') {
+            this.callbacks.onArcadeComplete?.('coches', false, 4);
+            window.setTimeout(() => {
+              if (this.arcadeEraOverride?.missionMode === 'coches_madera') {
+                this.returnToTitle();
+              }
+            }, 2000);
+            return;
+          }
           this.phase = 'gameover';
           this.outcome = 'defeat';
           this.callbacks.onPhaseChange('gameover', 'defeat', { ...this.stats }, this.eraIndex);
@@ -4031,13 +4825,135 @@ export class CarondeletEngine {
       }
     }
 
-    if (era.missionMode === 'marcha_olimpica' || era.missionMode === 'ciclismo_cumbre') {
+    if (
+      era.missionMode === 'marcha_olimpica' ||
+      era.missionMode === 'ciclismo_cumbre' ||
+      era.missionMode === 'coches_madera'
+    ) {
       const gatesPerLap = this.raceWaypoints.length || 8;
-      const isBike = era.missionMode === 'ciclismo_cumbre';
+      const isBike = era.missionMode === 'ciclismo_cumbre' || era.missionMode === 'coches_madera';
 
       if (this.raceSlowTimer > 0) this.raceSlowTimer = Math.max(0, this.raceSlowTimer - dt);
       if (this.raceSprintCd > 0) this.raceSprintCd = Math.max(0, this.raceSprintCd - dt);
 
+      // B1.2 — FÍSICA REAL DE COCHES DE MADERA EN CIRCUITO URBANO (COLISIONES CON CASAS Y COCHES + ERRORES IA)
+      if (era.missionMode === 'coches_madera') {
+        this.raceOffTrack = false;
+        let aheadCount = 0;
+
+        // 1. Mover los 3 coches de madera rivales con física real y errores de manejo en curvas
+        for (const kr of this.kartRivals) {
+          if (kr.stunTimer > 0) {
+            kr.stunTimer = Math.max(0, kr.stunTimer - dt);
+          }
+          const wp = this.raceWaypoints[kr.wpIndex % gatesPerLap];
+          if (wp && !this.raceFinished && kr.totalGates < this.raceTotalGates) {
+            // Desvío humano realista en curvas para que puedan rozar o chocar casas y otros coches
+            const wobbleX = Math.sin(this.elapsed * 1.65 + kr.errPhase) * kr.errAmp;
+            const wobbleZ = Math.cos(this.elapsed * 1.4 + kr.errPhase) * kr.errAmp;
+            const tx = wp.x + wobbleX;
+            const tz = wp.z + wobbleZ;
+            const dx = tx - kr.x;
+            const dz = tz - kr.z;
+            const dist = Math.hypot(dx, dz) || 1;
+            const desiredSpd = kr.stunTimer > 0 ? kr.baseSpeed * 0.35 : kr.baseSpeed;
+            const ax = (dx / dist) * desiredSpd;
+            const az = (dz / dist) * desiredSpd;
+            const steerDamp = 1 - Math.exp(-3.6 * dt);
+            kr.vx += (ax - kr.vx) * steerDamp;
+            kr.vz += (az - kr.vz) * steerDamp;
+
+            if (Math.hypot(wp.x - kr.x, wp.z - kr.z) < 3.4) {
+              kr.wpIndex = (kr.wpIndex + 1) % gatesPerLap;
+              kr.totalGates += 1;
+            }
+          } else {
+            kr.vx *= Math.exp(-3 * dt);
+            kr.vz *= Math.exp(-3 * dt);
+          }
+
+          // Resolver colisión real del coche rival contra las casas coloniales de Quito
+          const nextX = kr.x + kr.vx * dt;
+          const nextZ = kr.z + kr.vz * dt;
+          const resolved = resolvePlazaPosition(nextX, nextZ, 0.95, 'bajada_coches_quito');
+          const wallImpact = Math.hypot(resolved.x - nextX, resolved.z - nextZ);
+          if (wallImpact > 0.08 && kr.stunTimer <= 0) {
+            // ¡El rival chocó contra una casa colonial! Rebote real + chispas + pérdida de impulso
+            kr.vx = (resolved.x - nextX) * 14;
+            kr.vz = (resolved.z - nextZ) * 14;
+            kr.stunTimer = 0.72;
+            this.spawnParticleBurst(resolved.x, 0.55, resolved.z, 8, [0xa16207, 0xfacc15], 3.8);
+          }
+          kr.x = resolved.x;
+          kr.z = resolved.z;
+
+          const spd = Math.hypot(kr.vx, kr.vz);
+          if (spd > 0.4) {
+            kr.facing = Math.atan2(kr.vx, kr.vz);
+          }
+          kr.rig.root.position.set(kr.x, 0.35, kr.z);
+          kr.rig.root.rotation.y = kr.facing;
+          kr.kart.position.set(kr.x, 0, kr.z);
+          kr.kart.rotation.y = kr.facing;
+          const { wheels } = kr.kart.userData as { wheels?: THREE.Object3D[] };
+          if (wheels && spd > 0.2) {
+            const spin = (spd * dt) / 0.24;
+            for (const w of wheels) w.rotation.x += spin;
+          }
+          animateCharacterRig(kr.rig, dt, this.elapsed, spd * 0.5, this.elapsed * 8, { baseScale: 1.0 });
+
+          // Colisión coche jugador vs coche rival (rebote físico mutuo!)
+          const pdx = this.px - kr.x;
+          const pdz = this.pz - kr.z;
+          const pDist = Math.hypot(pdx, pdz);
+          if (pDist < 1.65 && pDist > 0.01) {
+            const nx = pdx / pDist;
+            const nz = pdz / pDist;
+            const push = (1.65 - pDist) * 0.55;
+            this.px += nx * push;
+            this.pz += nz * push;
+            kr.x -= nx * push;
+            kr.z -= nz * push;
+            this.pvx += nx * 4.5;
+            this.pvz += nz * 4.5;
+            kr.vx -= nx * 5.2;
+            kr.vz -= nz * 5.2;
+            kr.stunTimer = Math.max(kr.stunTimer, 0.35);
+            this.audio.playOnomatopoeia('zas');
+            void hapticTap('medium');
+            this.spawnParticleBurst((this.px + kr.x) * 0.5, 0.6, (this.pz + kr.z) * 0.5, 10, [0xfacc15, 0xf97316], 4.2);
+          }
+
+          if (kr.totalGates > this.raceGateIndex) aheadCount++;
+        }
+
+        // 2. Colisiones coche rival vs coche rival (chocan entre sí en las esquinas!)
+        for (let i = 0; i < this.kartRivals.length; i++) {
+          for (let j = i + 1; j < this.kartRivals.length; j++) {
+            const a = this.kartRivals[i];
+            const b = this.kartRivals[j];
+            const dx = a.x - b.x;
+            const dz = a.z - b.z;
+            const d = Math.hypot(dx, dz);
+            if (d < 1.6 && d > 0.01) {
+              const nx = dx / d;
+              const nz = dz / d;
+              a.x += nx * 0.45;
+              a.z += nz * 0.45;
+              b.x -= nx * 0.45;
+              b.z -= nz * 0.45;
+              a.vx += nx * 4.2;
+              a.vz += nz * 4.2;
+              b.vx -= nx * 4.2;
+              b.vz -= nz * 4.2;
+              a.stunTimer = Math.max(a.stunTimer, 0.3);
+              b.stunTimer = Math.max(b.stunTimer, 0.3);
+              this.spawnParticleBurst((a.x + b.x) * 0.5, 0.55, (a.z + b.z) * 0.5, 6, [0xfacc15, 0xffffff], 3.2);
+            }
+          }
+        }
+        this.racePlace = 1 + aheadCount;
+      } else {
       // Off-track grass drag (prevents cutting across the oval infield)
       const normR = Math.hypot(this.px / 16.5, (this.pz - 7.0) / 10.5);
       this.raceOffTrack = normR < 0.76 || normR > 1.24;
@@ -4073,7 +4989,6 @@ export class CarondeletEngine {
       let aheadCount = 0;
       for (const r of this.raceRivals) {
         if (!this.raceFinished && r.progress < this.raceTotalGates) {
-          // Competitive rubber-banding + final-lap sprint surge
           const gap = playerContinuous - r.progress;
           const rubber = clamp(1 + gap * 0.11, 0.94, 1.34);
           const onFinalLap = r.progress >= (this.raceTotalLaps - 1) * gatesPerLap;
@@ -4094,14 +5009,20 @@ export class CarondeletEngine {
           r.bike.rotation.y = facing;
           r.bike.rotation.z = 0.2;
           r.rig.root.rotation.z = 0.18;
-          const { wFront, wBack } = r.bike.userData as { wFront?: THREE.Object3D; wBack?: THREE.Object3D };
+          const { wFront, wBack, wheels } = r.bike.userData as {
+            wFront?: THREE.Object3D;
+            wBack?: THREE.Object3D;
+            wheels?: THREE.Object3D[];
+          };
+          const spin = 24 * dt;
           if (wFront && wBack) {
-            const spin = 24 * dt;
             wFront.rotation.x += spin;
             wBack.rotation.x += spin;
           }
+          if (wheels && wheels.length > 0) {
+            for (const w of wheels) w.rotation.x += spin;
+          }
         }
-        // Soft lateral bump (no HP damage)
         const dist = Math.hypot(this.px - rx, this.pz - rz);
         if (dist < 1.15 && dist > 0.01) {
           this.px += ((this.px - rx) / dist) * 0.14;
@@ -4110,6 +5031,19 @@ export class CarondeletEngine {
         if (r.progress > playerContinuous + 0.15) aheadCount++;
       }
       this.racePlace = 1 + aheadCount;
+      }
+
+      // 1.3 Visual trail: rear-wheel turbo sparks & colonial street dust behind the wooden kart
+      if (era.missionMode === 'coches_madera' && !this.raceFinished) {
+        const pSpeed = Math.hypot(this.pvx, this.pvz);
+        const backX = this.px - Math.sin(this.pFacing) * 0.85;
+        const backZ = this.pz - Math.cos(this.pFacing) * 0.85;
+        if (this.speedBoostTimer > 0 && Math.random() < 0.65) {
+          this.spawnParticleBurst(backX, 0.25, backZ, 2, [0xfacc15, 0xf97316, 0xef4444], 2.8);
+        } else if (pSpeed > 5.2 && Math.random() < 0.25) {
+          this.spawnParticleBurst(backX, 0.16, backZ, 1, [0xd6d3d1, 0xa8a29e], 1.5);
+        }
+      }
 
       // 3. Pulse active checkpoint gate & check player crossing
       if (!this.raceFinished && this.raceWaypoints.length > 0) {
@@ -4150,6 +5084,20 @@ export class CarondeletEngine {
             const placeTag = this.racePlace === 1 ? '¡1.º LUGAR · ORO!' : this.racePlace === 2 ? '¡2.º LUGAR · PLATA!' : '¡3.º LUGAR · BRONCE!';
             this.showCallout(placeTag, '#FACC15');
             const stars = this.racePlace === 1 ? 3 : this.racePlace === 2 ? 2 : 1;
+            if (era.missionMode === 'coches_madera') {
+              const reward = this.racePlace === 1 ? 140 : this.racePlace === 2 ? 95 : 65;
+              this.walletPlatica += reward;
+              this.callbacks.onWalletChange(reward);
+              this.callbacks.onArcadeComplete?.('coches', true, this.racePlace);
+              this.showCallout(`${placeTag} +${reward} PLATICA`, '#22C55E');
+              window.setTimeout(() => {
+                if (this.arcadeEraOverride?.missionMode === 'coches_madera') {
+                  this.returnToTitle();
+                }
+              }, 2400);
+              this.emitHud(true);
+              return;
+            }
             this.objectives.forEach((o) => { o.collected = true; });
             this.missionTimerSec = null;
             this.callbacks.onProgressUnlock(this.eraIndex, this.stats.score + (400 - (this.racePlace - 1) * 75), stars);
@@ -4262,7 +5210,7 @@ export class CarondeletEngine {
   }
 
   private updateSoccerAndRelic(dt: number): void {
-    const era = ERAS[this.eraIndex];
+    const era = this.getActiveEra();
 
     // 1. Update 3D Flashlight in blackout eras
     if (era.isBlackoutEra && this.blackoutDark && this.phase === 'playing') {
@@ -4369,6 +5317,7 @@ export class CarondeletEngine {
         this.clearInputs();
         this.world.setStadiumGoalScored(true, this.renderer.capabilities.getMaxAnisotropy());
         this.audio.playStadiumGoalRoar();
+        this.audio.playStadiumHorn();
         this.callbacks.onAchievement?.('gol_2001');
         void hapticTap('heavy');
 
@@ -4536,23 +5485,42 @@ export class CarondeletEngine {
 
   private getNearbyPrompt(): string | null {
     if (this.phase !== 'playing' || this.activeDialogue || this.cutscene || this.isFreeRoam) return null;
-    const era = ERAS[this.eraIndex];
+    const era = this.getActiveEra();
     if (
       era.missionMode === 'partido_gol_2001' ||
       era.missionMode === 'marcha_olimpica' ||
-      era.missionMode === 'ciclismo_cumbre'
+      era.missionMode === 'ciclismo_cumbre' ||
+      era.missionMode === 'coches_madera' ||
+      era.missionMode === 'ecuavoley_arcade'
     ) return null;
 
-    if (era.missionMode === 'encender_protesta') {
+    if (
+      this.foodStallCooldown <= 0 &&
+      Math.hypot(this.px - 15.6, this.pz - 16.4) < 3.5 &&
+      era.venue !== 'taller_guayasamin_1950'
+    ) {
+      return 'Probar Comida Típica · +1 Vida';
+    }
+
+    if (era.missionMode === 'tertulia_vasija_1950') {
+      const nextStep = this.objectives.find((o) => !o.collected);
+      if (nextStep && Math.hypot(this.px - nextStep.spec.x, this.pz - nextStep.spec.z) < 3.6) {
+        if (nextStep.spec.id === 'vasija_1_cuadro') return 'Contemplar · Cuadro «El Origen»';
+        if (nextStep.spec.id === 'vasija_6_danzante') return 'Tocar · Danzante con Guitarra';
+        return `Escribir · ${nextStep.spec.label}`;
+      }
+    } else if (era.missionMode === 'encender_protesta') {
       for (const obj of this.objectives) {
         if (!obj.collected && Math.hypot(this.px - obj.spec.x, this.pz - obj.spec.z) < 3.0) {
           return `Mantén · ${obj.spec.label}`;
         }
       }
-    } else if (era.missionMode === 'transmision_ritmo') {
+    } else if (era.missionMode === 'transmision_ritmo' || era.missionMode === 'diablada_ritmo') {
       for (const obj of this.objectives) {
-        if (!obj.collected && Math.hypot(this.px - obj.spec.x, this.pz - obj.spec.z) < 3.2) {
-          return `Calibrar · ${obj.spec.label}`;
+        if (!obj.collected && Math.hypot(this.px - obj.spec.x, this.pz - obj.spec.z) < 3.4) {
+          return era.missionMode === 'diablada_ritmo'
+            ? `Ritmo · ${obj.spec.label}`
+            : `Calibrar · ${obj.spec.label}`;
         }
       }
     } else if (era.missionMode === 'sabotaje_corrupcion') {
@@ -4580,9 +5548,321 @@ export class CarondeletEngine {
     return null;
   }
 
+  private resetEcuavoleyPoint(playerServes: boolean): void {
+    this.vbx = 0;
+    this.vby = 3.2;
+    this.vbz = playerServes ? 9.8 : -0.5;
+    this.vvx = (Math.random() - 0.5) * 2.0;
+    this.vvy = 5.4;
+    this.vvz = playerServes ? 0.3 : 5.4;
+    this.ecuavoleyTouches = 0;
+    this.ecuavoleyLastSide = playerServes ? 'player' : 'cpu';
+    this.ecuavoleyLastTeam = playerServes ? 'player' : 'cpu';
+    this.ecuavoleyServeTimer = 0.45;
+    this.ecuavoleyTouchCd = 0.2;
+  }
+
+  private scoreEcuavoleyRally(rallyWinner: 'player' | 'cpu', reasonLabel?: string): void {
+    // REGLA OFICIAL DE ECUAVÓLEY: solo el equipo que saca anota PUNTO; si gana el receptor es ¡CAMBIO!
+    if (rallyWinner === this.ecuavoleyServing) {
+      if (rallyWinner === 'player') {
+        this.ecuavoleyPlayerPts += 1;
+        this.showCallout(
+          reasonLabel ? `${reasonLabel} · ¡PUNTO! (${this.ecuavoleyPlayerPts}-${this.ecuavoleyCpuPts})` : `¡PUNTO ECUADOR! (${this.ecuavoleyPlayerPts}-${this.ecuavoleyCpuPts})`,
+          '#22C55E',
+        );
+        this.audio.playRefereeWhistle();
+        this.audio.playStadiumGoalRoar();
+      } else {
+        this.ecuavoleyCpuPts += 1;
+        this.showCallout(
+          reasonLabel ? `${reasonLabel} · PUNTO RIVAL (${this.ecuavoleyPlayerPts}-${this.ecuavoleyCpuPts})` : `PUNTO RIVAL (${this.ecuavoleyPlayerPts}-${this.ecuavoleyCpuPts})`,
+          '#EF4444',
+        );
+        this.audio.playRefereeWhistle();
+        this.audio.playOnomatopoeia('chuta');
+      }
+    } else {
+      this.ecuavoleyServing = rallyWinner;
+      this.showCallout(
+        rallyWinner === 'player' ? '¡CAMBIO · SACA TU EQUIPO!' : '¡CAMBIO · SACA EL RIVAL!',
+        rallyWinner === 'player' ? '#FACC15' : '#F97316',
+      );
+      this.audio.playRefereeWhistle();
+    }
+    this.emitHud(true);
+
+    // Set oficial a 12 puntos (con diferencia de 2 si empatan 11-11)
+    const pWin = this.ecuavoleyPlayerPts >= 12 && this.ecuavoleyPlayerPts - this.ecuavoleyCpuPts >= 2;
+    const cWin = this.ecuavoleyCpuPts >= 12 && this.ecuavoleyCpuPts - this.ecuavoleyPlayerPts >= 2;
+    if (pWin || cWin) {
+      if (pWin) {
+        this.walletPlatica += 150;
+        this.callbacks.onWalletChange(150);
+        this.spawnParticleBurst(this.px, 2.2, this.pz, 40, [0xfacc15, 0x1d4ed8, 0xdc2626], 6.8);
+        this.showCallout('¡CAMPEÓN DE ECUAVÓLEY! +150 PLATICA', '#FACC15');
+      } else {
+        this.showCallout('¡SET PARA EL RIVAL! INTENTA LA REVANCHA', '#F97316');
+      }
+      this.callbacks.onArcadeComplete?.('ecuavoley', pWin);
+      window.setTimeout(() => {
+        if (this.arcadeEraOverride?.missionMode === 'ecuavoley_arcade') {
+          this.returnToTitle();
+        }
+      }, 2400);
+      this.vBall = null;
+      return;
+    }
+    this.resetEcuavoleyPoint(this.ecuavoleyServing === 'player');
+  }
+
+  private hitEcuavoleyBall(isSpike: boolean): void {
+    if (!this.vBall || this.ecuavoleyTouchCd > 0) return;
+    const dist = Math.hypot(this.px - this.vbx, this.pz - this.vbz);
+    if (dist > 3.8 || this.vby > 4.6) return;
+    this.ecuavoleyTouchCd = 0.28;
+    this.ecuavoleyTouches += 1;
+    this.ecuavoleyLastTeam = 'player';
+    if (this.ecuavoleyTouches > 3) {
+      this.scoreEcuavoleyRally('cpu', '¡4 TOQUES!');
+      return;
+    }
+    const targetX = clamp(this.px * 0.45 + (Math.random() - 0.5) * 7.0, -7.8, 7.8);
+    const targetZ = isSpike ? -3.4 : -1.0;
+    const flightTime = isSpike ? 0.98 : 1.38;
+    this.vvx = (targetX - this.vbx) / flightTime;
+    this.vvz = (targetZ - this.vbz) / flightTime;
+    this.vvy = clamp((4.8 - this.vby + 0.5 * 9.8 * flightTime * flightTime) / flightTime, 6.4, 10.4);
+    if (isSpike) {
+      // 1.1 Game Juice (hitstop + camera punch) + 1.3 Visual comet trail!
+      this.slowMoTimer = 0.14;
+      this.cameraTrauma = Math.min(1, this.cameraTrauma + 0.34);
+      this.ecuavoleySpikeTrailTimer = 0.9;
+    }
+    this.audio.playDenuncia(1);
+    void hapticTap(isSpike ? 'heavy' : 'medium');
+    this.spawnParticleBurst(this.vbx, this.vby, this.vbz, 10, [0xfacc15, 0x38bdf8], 4.2);
+    this.showCallout(isSpike ? '¡GANCHO!' : '¡COLOCADA!', '#FACC15');
+    this.emitHud(true);
+  }
+
+  private updateEcuavoley(dt: number): void {
+    const era = this.getActiveEra();
+    if (era.missionMode !== 'ecuavoley_arcade' || !this.vBall) return;
+    if (this.ecuavoleyServeTimer > 0) this.ecuavoleyServeTimer = Math.max(0, this.ecuavoleyServeTimer - dt);
+    if (this.ecuavoleyTouchCd > 0) this.ecuavoleyTouchCd = Math.max(0, this.ecuavoleyTouchCd - dt);
+
+    this.vvy -= 9.8 * dt;
+    this.vbx += this.vvx * dt;
+    this.vby += this.vvy * dt;
+    this.vbz += this.vvz * dt;
+
+    // Reset touch counter when ball crosses net (z = 4.5)
+    const curSide: 'player' | 'cpu' = this.vbz >= 4.5 ? 'player' : 'cpu';
+    if (curSide !== this.ecuavoleyLastSide) {
+      this.ecuavoleyLastSide = curSide;
+      this.ecuavoleyTouches = 0;
+    }
+
+    if (Math.abs(this.vbz - 4.5) < 0.32 && this.vby < 2.85 && this.vby > 0.6) {
+      this.vvz *= -0.45;
+      this.vbz = this.vbz < 4.5 ? 4.1 : 4.9;
+    }
+
+    this.vBall.position.set(this.vbx, Math.max(0.36, this.vby), this.vbz);
+    this.vBall.rotation.x += dt * 4.5;
+    this.vBall.rotation.z += dt * 3.0;
+    if (this.ecuavoleySpikeTrailTimer > 0) {
+      this.ecuavoleySpikeTrailTimer = Math.max(0, this.ecuavoleySpikeTrailTimer - dt);
+      if (Math.random() < 0.75) {
+        this.spawnParticleBurst(this.vbx, this.vby, this.vbz, 2, [0xfacc15, 0x38bdf8, 0xffffff], 1.6);
+      }
+    }
+
+    if (this.vLandingRing) {
+      this.vLandingRing.position.set(clamp(this.vbx, -9.0, 9.0), 0.1, clamp(this.vbz, -6.2, 15.2));
+      const inReach = Math.hypot(this.px - this.vbx, this.pz - this.vbz) < 3.6 && this.vbz > 4.5;
+      (this.vLandingRing.material as THREE.MeshBasicMaterial).color.setHex(inReach ? 0x22c55e : 0xfacc15);
+    }
+
+    // 1. 3 RIVALES IA EN CANCHA NORTE (pasan entre ellos 1->2->3 y colocan/rematan!)
+    let closestCpu = this.ecuavoleyCpuRigs[0];
+    let bestCpuDist = Infinity;
+    for (const c of this.ecuavoleyCpuRigs) {
+      const d = Math.hypot(c.x - this.vbx, c.z - this.vbz);
+      if (d < bestCpuDist) { bestCpuDist = d; closestCpu = c; }
+    }
+    for (const cpu of this.ecuavoleyCpuRigs) {
+      const chase = this.vbz < 4.5 && cpu === closestCpu;
+      const tx = chase ? clamp(this.vbx, -8.2, 8.2) : cpu.homeX;
+      const tz = chase ? clamp(this.vbz, -5.6, 3.4) : cpu.homeZ;
+      const dx = tx - cpu.x;
+      const dz = tz - cpu.z;
+      const d = Math.hypot(dx, dz);
+      if (d > 0.2) {
+        const spd = Math.min(7.5, d * 4.8);
+        cpu.x += (dx / d) * spd * dt;
+        cpu.z += (dz / d) * spd * dt;
+        cpu.rig.root.position.set(cpu.x, 0, cpu.z);
+        cpu.rig.root.rotation.y = Math.atan2(dx, dz);
+        animateCharacterRig(cpu.rig, dt, this.elapsed, spd, this.elapsed * 8, { baseScale: 1.0 });
+      }
+      if (
+        this.ecuavoleyTouchCd <= 0 &&
+        this.vbz < 4.3 &&
+        this.vby < 2.6 &&
+        this.vvy < 0 &&
+        Math.hypot(cpu.x - this.vbx, cpu.z - this.vbz) < 2.2
+      ) {
+        this.ecuavoleyTouchCd = 0.34;
+        this.ecuavoleyTouches += 1;
+        this.ecuavoleyLastTeam = 'cpu';
+        if (this.ecuavoleyTouches < 2 && this.ecuavoleyCpuRigs.length >= 2) {
+          // Pase interno entre compañeros rivales (Servidor -> Colocador)
+          const setter = this.ecuavoleyCpuRigs[0] === cpu ? this.ecuavoleyCpuRigs[1] : this.ecuavoleyCpuRigs[0];
+          const ft = 0.95;
+          this.vvx = (setter.homeX - this.vbx) / ft;
+          this.vvz = (setter.homeZ - this.vbz) / ft;
+          this.vvy = 6.2;
+          this.audio.playPickup();
+        } else {
+          // Ataque rival sobre la red hacia cancha sur!
+          const retX = clamp((Math.random() - 0.5) * 14.0, -7.8, 7.8);
+          const retZ = 7.4 + Math.random() * 6.4;
+          const ft = 1.42;
+          this.vvx = (retX - this.vbx) / ft;
+          this.vvz = (retZ - this.vbz) / ft;
+          this.vvy = 8.6;
+          this.audio.playPickup();
+          this.spawnParticleBurst(this.vbx, this.vby, this.vbz, 6, [0xef4444, 0xffffff], 3.0);
+        }
+      }
+    }
+
+    // 2. 2 COMPAÑEROS IA ACTIVOS EN TU EQUIPO (Servidor y Volador — reciben, te alzan y rematan si les pasas!)
+    let closestMate = this.ecuavoleyTeamRigs[0];
+    let bestMateDist = Infinity;
+    for (const m of this.ecuavoleyTeamRigs) {
+      const d = Math.hypot(m.x - this.vbx, m.z - this.vbz);
+      if (d < bestMateDist) { bestMateDist = d; closestMate = m; }
+    }
+    const playerDistToBall = Math.hypot(this.px - this.vbx, this.pz - this.vbz);
+    for (const mate of this.ecuavoleyTeamRigs) {
+      // El compañero persigue la bola si está más cerca que el jugador (o si el jugador le dio una asistencia!)
+      const chase = this.vbz > 4.5 && mate === closestMate && (bestMateDist < playerDistToBall - 0.8 || this.ecuavoleyTouches >= 1);
+      const tx = chase ? clamp(this.vbx, -8.2, 8.2) : mate.homeX;
+      const tz = chase ? clamp(this.vbz, 6.0, 14.2) : mate.homeZ;
+      const dx = tx - mate.x;
+      const dz = tz - mate.z;
+      const d = Math.hypot(dx, dz);
+      if (d > 0.2) {
+        const spd = Math.min(7.4, d * 4.6);
+        mate.x += (dx / d) * spd * dt;
+        mate.z += (dz / d) * spd * dt;
+        mate.rig.root.position.set(mate.x, 0, mate.z);
+        mate.rig.root.rotation.y = Math.atan2(dx, dz);
+        animateCharacterRig(mate.rig, dt, this.elapsed, spd, this.elapsed * 8, { baseScale: 1.0 });
+      }
+      if (
+        this.ecuavoleyTouchCd <= 0 &&
+        this.vbz > 4.7 &&
+        this.vby < 2.35 &&
+        this.vvy < 0 &&
+        playerDistToBall > 2.4 &&
+        Math.hypot(mate.x - this.vbx, mate.z - this.vbz) < 2.2
+      ) {
+        this.ecuavoleyTouchCd = 0.34;
+        this.ecuavoleyTouches += 1;
+        this.ecuavoleyLastTeam = 'player';
+        if (this.ecuavoleyTouches < 3 && this.ecuavoleyTouches === 1) {
+          // ¡Tu compañero recibe y te la alza alta para que coloques o hagas gancho!
+          const ft = 1.08;
+          this.vvx = (this.px - this.vbx) / ft;
+          this.vvz = (clamp(this.pz - 0.6, 6.2, 13.5) - this.vbz) / ft;
+          this.vvy = 7.0;
+          this.audio.playPickup();
+          this.showCallout(`${mate.role.toUpperCase()} TE LA ALZA (1/3)`, '#38BDF8');
+        } else {
+          // ¡Tu compañero remata / coloca al otro lado (tras tu asistencia o en el 3.er toque)!
+          const targetX = clamp((Math.random() - 0.5) * 12.0, -7.2, 7.2);
+          const targetZ = -2.2;
+          const ft = 1.2;
+          this.vvx = (targetX - this.vbx) / ft;
+          this.vvz = (targetZ - this.vbz) / ft;
+          this.vvy = 8.4;
+          this.audio.playDenuncia(1);
+          this.spawnParticleBurst(this.vbx, this.vby, this.vbz, 8, [0x22c55e, 0xfacc15], 3.8);
+          this.showCallout(`¡${mate.role.toUpperCase()} COLOCA!`, '#22C55E');
+        }
+        this.emitHud(true);
+      }
+    }
+
+    // Ground hit -> evaluar fuera de cancha y regla oficial de Cambio / Punto!
+    if (this.vby <= 0.38) {
+      const outOfBounds = Math.abs(this.vbx) > 9.15 || this.vbz < -6.4 || this.vbz > 15.4;
+      if (outOfBounds) {
+        const winner: 'player' | 'cpu' = this.ecuavoleyLastTeam === 'player' ? 'cpu' : 'player';
+        this.scoreEcuavoleyRally(winner, '¡BOLA FUERA!');
+      } else {
+        const onCpuSide = this.vbz < 4.5;
+        this.scoreEcuavoleyRally(onCpuSide ? 'player' : 'cpu');
+      }
+    }
+  }
+
+  private updatePet(dt: number): void {
+    if (!this.petRig) return;
+    const pet = this.petRig;
+    if (this.phase === 'shop') {
+      // Position pet on the LEFT side right next to the owner so the right-side Bazar panel never covers it
+      const shopPetY = pet.petId === 'condor' ? 1.68 + Math.sin(this.elapsed * 3.0) * 0.1 : 0;
+      pet.root.position.set(this.px - 0.88, shopPetY, this.pz + 0.35);
+      pet.root.rotation.y = this.pFacing;
+      if (pet.wingL && pet.wingR) {
+        const flap = Math.sin(this.elapsed * 5.2) * 0.25;
+        pet.wingL.rotation.z = flap;
+        pet.wingR.rotation.z = -flap;
+      }
+      return;
+    }
+
+    if (pet.petId === 'condor') {
+      this.petAngle += dt * 1.15;
+      const r = 3.2;
+      const cx = this.px + Math.cos(this.petAngle) * r;
+      const cz = this.pz + Math.sin(this.petAngle) * r;
+      pet.root.position.set(cx, 4.4 + Math.sin(this.elapsed * 2.4) * 0.35, cz);
+      pet.root.rotation.y = -this.petAngle;
+      if (pet.wingL && pet.wingR) {
+        const flap = Math.sin(this.elapsed * 6.5) * 0.28;
+        pet.wingL.rotation.z = flap;
+        pet.wingR.rotation.z = -flap;
+      }
+      return;
+    }
+
+    const tx = this.px - Math.sin(this.pFacing) * 1.55 + Math.cos(this.pFacing) * 0.9;
+    const tz = this.pz - Math.cos(this.pFacing) * 1.55 - Math.sin(this.pFacing) * 0.9;
+    const dx = tx - this.petX;
+    const dz = tz - this.petZ;
+    const dist = Math.hypot(dx, dz);
+    if (dist > 0.35) {
+      const spd = pet.petId === 'tortuga' ? 4.2 : 7.8;
+      this.petX += (dx / dist) * Math.min(dist, spd * dt);
+      this.petZ += (dz / dist) * Math.min(dist, spd * dt);
+      pet.root.rotation.y = Math.atan2(dx, dz);
+    }
+    const hop = dist > 0.45 ? Math.abs(Math.sin(this.elapsed * (pet.petId === 'cuy' ? 14 : 10))) * (pet.petId === 'tortuga' ? 0.04 : 0.16) : 0;
+    pet.root.position.set(this.petX, hop, this.petZ);
+    if (pet.tail) {
+      pet.tail.rotation.z = Math.sin(this.elapsed * 12) * 0.45;
+    }
+  }
+
   private emitHud(force: boolean): void {
     if (!force && this.phase !== 'playing') return;
-    const era = ERAS[this.eraIndex];
+    const era = this.getActiveEra();
     const mods = getPlayerUpgradeModifiers(this.unlockedUpgrades);
     const collected = this.objectives.filter((o) => o.collected).length;
     const dz = era.defenseZone;
@@ -4648,13 +5928,39 @@ export class CarondeletEngine {
             : 'ECU 0 - 1 URU'
           : null,
       raceProgress:
-        era.missionMode === 'marcha_olimpica' || era.missionMode === 'ciclismo_cumbre'
+        era.missionMode === 'marcha_olimpica' ||
+        era.missionMode === 'ciclismo_cumbre' ||
+        era.missionMode === 'coches_madera'
           ? clamp(this.raceGateIndex / Math.max(1, this.raceTotalGates), 0, 1)
           : null,
       raceLabel:
-        era.missionMode === 'marcha_olimpica' || era.missionMode === 'ciclismo_cumbre'
+        era.missionMode === 'marcha_olimpica' ||
+        era.missionMode === 'ciclismo_cumbre' ||
+        era.missionMode === 'coches_madera'
           ? `V${Math.min(this.raceTotalLaps, Math.floor(this.raceGateIndex / Math.max(1, this.raceWaypoints.length)) + 1)}/${this.raceTotalLaps} · ${this.racePlace}.º/4`
           : null,
+      arcadeScoreText:
+        era.missionMode === 'ecuavoley_arcade'
+          ? `${this.ecuavoleyTeamName.toUpperCase()} ${this.ecuavoleyPlayerPts} - ${this.ecuavoleyCpuPts} RIVAL · SAQUE: ${this.ecuavoleyServing === 'player' ? this.ecuavoleyTeamName.toUpperCase() : 'RIVAL'} · TOQUES ${this.ecuavoleyTouches}/3`
+          : null,
+      ecuavoleyMeta:
+        era.missionMode === 'ecuavoley_arcade'
+          ? {
+              playerPts: this.ecuavoleyPlayerPts,
+              cpuPts: this.ecuavoleyCpuPts,
+              serving: this.ecuavoleyServing,
+              touches: this.ecuavoleyTouches,
+              targetPts: 12,
+            }
+          : null,
+      weatherLabel: (() => {
+        const c = getRegionalClimate(era.venue);
+        if (c === 'galapagos') return 'Galápagos · Sol Encantado';
+        if (c === 'amazonia') return 'Amazonía · Luciérnagas';
+        if (c === 'costa') return 'Costa · Brisa y Gaviotas';
+        return this.isRaining ? 'Sierra · Llovizna Andina' : 'Sierra · Aire Andino';
+      })(),
+      postcardPose: this.postcardPose,
       minimap:
         this.phase === 'playing' && !this.activeDialogue && !this.cutscene
           ? {

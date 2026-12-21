@@ -1839,3 +1839,29 @@ button.stall-item:active { transform: translate(2px, 2px); box-shadow: 0 0 0 var
   .hud-card { min-width: 136px; }
   .hud-chapter-year, .hud-chapter-goals { padding: 0 7px; font-size: 14px; }
 }
+
+/* Fila de música dentro de la ficha de pausa */
+.pause-music {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 4px 4px 10px;
+  color: #fff;
+  background: var(--ink);
+  border: 2px solid var(--ink);
+  border-radius: 8px;
+}
+.pause-music-btn {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 36px;
+  flex-shrink: 0;
+  color: var(--ink);
+  background: var(--ec-yellow);
+  border-radius: 6px;
+  transition: transform 90ms ease;
+}
+.pause-music-btn:active { transform: scale(0.92); }
+.pause-music-btn:focus-visible { outline: 3px solid #fff; outline-offset: 1px; }
+.hud-emote { width: 44px; color: #fff; background: #c2185b; }

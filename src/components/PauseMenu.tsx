@@ -6,10 +6,14 @@ import {
   Home,
   Map as MapIcon,
   MapPin,
+  Orbit,
+  Music,
   Play,
   RotateCcw,
   Settings,
   ShoppingBag,
+  SkipForward,
+  Square,
   Video,
   Volume2,
   VolumeX,
@@ -19,7 +23,8 @@ import { ERAS } from '../game/eras';
 import { PORTRAIT_ASSETS } from '../game/portraits';
 import { DIFFICULTY_CONFIGS } from '../game/skinsAndShop';
 import type { CameraMode, DifficultyId, RunStats } from '../game/types';
-import { useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { historicalAudio, type AudioPlaybackState } from '../game/historicalAudio';
 import { uiTick, useOverlay } from './ui';
 
 interface PauseMenuProps {
@@ -40,6 +45,12 @@ interface PauseMenuProps {
   onToggleCamera: () => void;
   onPhotoMode: () => void;
 }
+
+const CAMERA_LABELS: Record<CameraMode, { icon: LucideIcon; label: string; spoken: string }> = {
+  third: { icon: Video, label: '3ª persona', spoken: 'tercera persona' },
+  first: { icon: Eye, label: '1ª persona', spoken: 'primera persona' },
+  free: { icon: Orbit, label: 'Libre 360°', spoken: 'libre 360 grados' },
+};
 
 interface ToolProps {
   icon: LucideIcon;
@@ -92,6 +103,8 @@ export function PauseMenu({
 }: PauseMenuProps) {
   const rootRef = useRef<HTMLDivElement>(null);
   useOverlay(true, onResume, rootRef);
+  const [audio, setAudio] = useState<AudioPlaybackState>(() => historicalAudio.getState());
+  useEffect(() => historicalAudio.subscribe(setAudio), []);
   const era = ERAS[eraIndex] || ERAS[0];
   const portrait = PORTRAIT_ASSETS[era.leaderPortrait];
   const diff = DIFFICULTY_CONFIGS[difficulty];
@@ -175,6 +188,38 @@ export function PauseMenu({
                 Cambiar
               </span>
             </button>
+
+            {/* Música ecuatoriana: qué suena, reproducir/detener y siguiente */}
+            <div className="pause-music mt-2" role="group" aria-label="Música">
+              <Music className="w-4 h-4 shrink-0 text-[var(--ec-yellow)]" aria-hidden="true" />
+              <span className="min-w-0 flex-1 truncate text-[13px] font-bold">{audio.currentTrackTitle}</span>
+              <button
+                type="button"
+                onClick={() => {
+                  uiTick();
+                  historicalAudio.toggleAnthem();
+                }}
+                className="pause-music-btn"
+                aria-label={audio.anthemPlaying ? 'Detener música' : 'Reproducir música'}
+              >
+                {audio.anthemPlaying ? (
+                  <Square className="w-4 h-4 fill-current" aria-hidden="true" />
+                ) : (
+                  <Play className="w-4 h-4 fill-current" aria-hidden="true" />
+                )}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  uiTick();
+                  historicalAudio.nextTrack();
+                }}
+                className="pause-music-btn"
+                aria-label="Siguiente canción ecuatoriana"
+              >
+                <SkipForward className="w-4 h-4 fill-current" aria-hidden="true" />
+              </button>
+            </div>
           </div>
         </section>
 
@@ -195,11 +240,11 @@ export function PauseMenu({
             <Tool icon={HelpCircle} label="Cómo jugar" onClick={onOpenHelp} />
             <Tool icon={Settings} label="Ajustes" onClick={onOpenSettings} />
             <Tool
-              icon={cameraMode === 'first' ? Eye : Video}
-              label={cameraMode === 'first' ? '1ª persona' : '3ª persona'}
-              ariaLabel={`Cámara en ${cameraMode === 'first' ? 'primera' : 'tercera'} persona. Cambiar`}
+              icon={CAMERA_LABELS[cameraMode].icon}
+              label={CAMERA_LABELS[cameraMode].label}
+              ariaLabel={`Cámara: ${CAMERA_LABELS[cameraMode].spoken}. Cambiar`}
               onClick={onToggleCamera}
-              active={cameraMode === 'first'}
+              active={cameraMode !== 'third'}
             />
             <Tool icon={Camera} label="Foto" ariaLabel="Modo foto" onClick={onPhotoMode} />
             <Tool

@@ -18,9 +18,13 @@ export type MissionMode =
   | 'partido_gol_2001'
   | 'infinito_plaza'
   | 'marcha_olimpica'
-  | 'ciclismo_cumbre';
+  | 'ciclismo_cumbre'
+  | 'tertulia_vasija_1950'
+  | 'diablada_ritmo'
+  | 'ecuavoley_arcade'
+  | 'coches_madera';
 
-export type CameraMode = 'third' | 'first';
+export type CameraMode = 'third' | 'free' | 'first';
 
 export type EnemyArchetype = 'pipon' | 'troll' | 'contraloria';
 
@@ -78,7 +82,26 @@ export type VenueTheme =
   | 'catedral_cuenca'
   | 'laguna_quilotoa'
   | 'las_penas_guayaquil'
-  | 'casa_del_arbol_banos';
+  | 'casa_del_arbol_banos'
+  | 'taller_guayasamin_1950'
+  | 'pillaro_diablada'
+  | 'cancha_ecuavoley'
+  | 'bajada_coches_quito';
+
+export type PetId = 'none' | 'firulais' | 'tortuga' | 'condor' | 'cuy';
+export type PostcardPose = 'saludo' | 'guitarra' | 'gol' | 'baile';
+export type StampRarity = 'bronce' | 'plata' | 'oro';
+export type RegionalClimate = 'sierra' | 'costa' | 'amazonia' | 'galapagos';
+
+export interface PetSpec {
+  id: Exclude<PetId, 'none'>;
+  name: string;
+  region: string;
+  description: string;
+  bonusLabel: string;
+  price: number;
+  accentHex: string;
+}
 
 export type EraGroupId =
   | 'republica_1830_1922'
@@ -363,8 +386,18 @@ export interface HudSnapshot {
   isFreeRoam: boolean;
   nearBall: boolean;
   soccerScoreText: string | null;
-  raceProgress: number | null; // 0..1 for marcha_olimpica / ciclismo_cumbre
+  raceProgress: number | null; // 0..1 for marcha_olimpica / ciclismo_cumbre / coches_madera
   raceLabel?: string | null; // e.g. "V2/3 · 1.º/4"
+  arcadeScoreText?: string | null; // e.g. "ECUAVÓLEY · 2 - 1"
+  ecuavoleyMeta?: {
+    playerPts: number;
+    cpuPts: number;
+    serving: 'player' | 'cpu';
+    touches: number;
+    targetPts: number;
+  } | null;
+  weatherLabel?: string | null;
+  postcardPose?: PostcardPose | null;
   minimap: {
     px: number;
     pz: number;
@@ -452,4 +485,15 @@ export interface SaveProgress {
   reduceFlashes: boolean;
   showMinimap: boolean;
   tutorialSeen: boolean;
+  selectedPetId: PetId;
+  unlockedPets: PetId[];
+  ecuavoleyWins: number;
+  cochesBestPlace: number | null;
+  kartColor: string;
+  kartNumber: number;
+  ecuavoleyTeamName: string;
+  loginStreak: number;
+  lastStreakClaimDate: string | null;
 }
+
+export type QuickEmoteId = 'saludo' | 'baile' | 'bandera';

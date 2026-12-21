@@ -792,10 +792,158 @@ export const ERAS: EraDefinition[] = [
   },
 
   // =========================================================================
-  // 4. 1972 — BOOM PETROLERO EN LAGO AGRIO (AMAZONÍA)
+  // 4. 1950 — LA NOCHE DE LA VASIJA DE BARRO (CASA FRENTE A LA BASÍLICA, QUITO)
+  // =========================================================================
+  {
+    index: 4,
+    id: 'era_1950_vasija_barro',
+    sortYear: 1950,
+    groupId: 'republica_1830_1922',
+    yearLabel: '1950',
+    locationLabel: 'Casa frente a la Basílica · Quito',
+    venue: 'taller_guayasamin_1950',
+    missionMode: 'tertulia_vasija_1950',
+    missionModeLabel: 'Tertulia Creativa · 4 Estrofas + Danzante',
+    currencyUnit: 'Sucres',
+    title: 'La Noche de la Vasija de Barro',
+    subtitle: '7 de noviembre de 1950 · Pintura, poesía y danzante en Quito',
+    skyHex: 0x0b1120,
+    fogHex: 0x1e1b2e,
+    sunHex: 0xffd28a,
+    sunIntensity: 1.05,
+    hemiSkyHex: 0xf5c98a,
+    hemiGroundHex: 0x3b2618,
+    historicalFact:
+      'El 7 de noviembre de 1950, frente a la Basílica en Quito, el cuadro «El Origen» de Oswaldo Guayasamín inspiró a cuatro poetas a escribir en un libro de Proust y al Dúo Benítez-Valencia a estrenar el danzante esa misma madrugada.',
+    detailedSummary: ERA_DETAILED_SUMMARIES.era_1950_vasija_barro,
+    missionSummary:
+      'Recorre el salón colonial paso a paso: contempla «El Origen», inspira las 4 estrofas con los poetas y marca el ritmo del danzante con la guitarra.',
+    introBeats: [
+      {
+        side: 'left',
+        speaker: 'OSWALDO GUAYASAMÍN',
+        role: 'Pintor · Tertulia del 7 nov 1950',
+        portraitId: 'musico',
+        quote:
+          'Bienvenidos a casa, frente a la Basílica. Aún está fresca la pintura de «El Origen»: en la cosmovisión andina, volver al barro es volver a la Madre Tierra.',
+        accentHex: '#F59E0B',
+      },
+      {
+        side: 'right',
+        speaker: 'JORGE CARRERA ANDRADE',
+        role: 'Poeta invitado',
+        portraitId: 'montalvo',
+        quote:
+          'Este cuadro merece un poema esta misma noche. Tomaré un libro de Proust de la biblioteca y escribiremos juntos en la contratapa.',
+        accentHex: '#FACC15',
+      },
+    ],
+    leaderName: 'Oswaldo Guayasamín',
+    leaderRole: 'Anfitrión · Taller frente a la Basílica',
+    leaderPortrait: 'musico',
+    leaderLook: {
+      skinColor: 0xc98f68,
+      coatColor: 0x292524,
+      pantsColor: 0x1c1917,
+      shirtColor: 0xe7e5e4,
+      accentColor: 0xf59e0b,
+      hatStyle: 'none',
+      hatColor: 0x1c1917,
+      hairStyle: 'short',
+      hairColor: 0x18181b,
+      hasScarf: true,
+      scarfColor: 0xb91c1c,
+    },
+    leaderPreMissionBeats: [
+      {
+        side: 'left',
+        speaker: 'OSWALDO GUAYASAMÍN',
+        role: 'Salón de Quito · 1950',
+        portraitId: 'musico',
+        quote:
+          'Sigue el haz dorado dentro de la casa: primero contempla el cuadro en el caballete, luego recoge el sentir de los 4 poetas y finalmente marca el compás del danzante con Benítez y Valencia.',
+        accentHex: '#F59E0B',
+      },
+    ],
+    leaderResolutionPrompt:
+      'La madrugada del 8 de noviembre nace una obra inmortal. ¿Cómo preservar este legado cultural?',
+    choices: [
+      {
+        id: 'honest',
+        label: 'Difundirlo como patrimonio vivo del pueblo y reconocer a todos sus creadores',
+        subtitle: '+20 Integridad · +35 Pueblo · +110 Sucres',
+        consequenceTitle: 'Segundo Himno del Ecuador',
+        consequenceEffect: 'La poesía y el danzante unen a generaciones enteras con memoria compartida.',
+        deltaIntegridad: 20,
+        deltaPlatica: 110,
+        deltaPopularidad: 35,
+        responseSpeaker: 'GONZALO BENÍTEZ',
+        responsePortraitId: 'musico',
+        responseQuote:
+          '¡Que suene la guitarra! Esta melodía en aire de danzante pertenece ya al corazón de todo el Ecuador.',
+        comicStamp: '¡ARTE ETERNO!',
+        sfxLabel: '¡BRAVO!',
+        sfxType: 'aplauso',
+      },
+      {
+        id: 'corrupt',
+        label: 'Guardar el manuscrito bajo llave en una colección privada',
+        subtitle: '-15 Integridad · +145 Sucres · -12 Pueblo',
+        consequenceTitle: 'Memoria Encerrada',
+        consequenceEffect: 'El manuscrito se vendió caro, pero el pueblo tardó años en conocer su historia.',
+        deltaIntegridad: -15,
+        deltaPlatica: 145,
+        deltaPopularidad: -12,
+        responseSpeaker: 'JORGE ENRIQUE ADOUM',
+        responsePortraitId: 'montalvo',
+        responseQuote: 'Un poema nacido entre amigos solo vive cuando canta en la voz de la gente.',
+        comicStamp: '¡SILENCIO!',
+        sfxLabel: '¡UF!',
+        sfxType: 'chuta',
+      },
+    ],
+    informantName: 'Gonzalo Benítez',
+    informantRole: 'Dúo Benítez-Valencia · Guitarra',
+    informantPortrait: 'musico',
+    informantLook: {
+      skinColor: 0xd4a373,
+      coatColor: 0x3b2f2f,
+      pantsColor: 0x1e293b,
+      shirtColor: 0xfef3c7,
+      accentColor: 0xfacc15,
+      hatStyle: 'none',
+      hatColor: 0x1e293b,
+      propType: 'guitar',
+    },
+    informantBeats: [
+      [
+        {
+          side: 'right',
+          speaker: 'GONZALO BENÍTEZ',
+          role: 'Músico · Tertulia 1950',
+          portraitId: 'musico',
+          quote:
+            'Probé primero en pasacalle y en pasodoble, pero la profundidad de estos versos pedía un danzante andino solemne. ¡Toca el ritmo con nosotros!',
+          accentHex: '#F59E0B',
+        },
+      ],
+    ],
+    objectives: [
+      { id: 'vasija_1_cuadro', label: 'Caballete «El Origen» (Guayasamín)', shortTag: '1. EL ORIGEN', x: 0, z: -4.2, color: 0xf59e0b, shape: 'scroll' },
+      { id: 'vasija_2_carrera', label: 'Estrofa 1 · Biblioteca (J. Carrera Andrade)', shortTag: '2. ESTROFA I', x: -13.5, z: 1.5, color: 0xfacc15, shape: 'scroll' },
+      { id: 'vasija_3_aleman', label: 'Estrofa 2 · Mesa Bohemia (Hugo Alemán)', shortTag: '3. ESTROFA II', x: -10.5, z: 11.5, color: 0xfb923c, shape: 'scroll' },
+      { id: 'vasija_4_valencia', label: 'Estrofa 3 · Rincón del Barro (Jaime Valencia)', shortTag: '4. ESTROFA III', x: 11.5, z: 11.5, color: 0xf43f5e, shape: 'scroll' },
+      { id: 'vasija_5_adoum', label: 'Estrofa 4 · Ventanal (Jorge Enrique Adoum)', shortTag: '5. ESTROFA IV', x: 13.5, z: 1.5, color: 0x38bdf8, shape: 'scroll' },
+      { id: 'vasija_6_danzante', label: 'Estreno del Danzante (Benítez y Valencia)', shortTag: '6. DANZANTE', x: 0, z: 10.5, color: 0x22c55e, shape: 'mic' },
+    ],
+    enemies: [],
+    difficulty: { enemySpeedMult: 0.8, attackCooldownMult: 1.8, maxConcurrentAttackers: 0 },
+  },
+  // =========================================================================
+  // 5. 1959 — PARQUE NACIONAL GALÁPAGOS
   // =========================================================================
     {
-    index: 4,
+    index: 5,
     id: 'era_1959_galapagos',
     sortYear: 1959,
     groupId: 'republica_1830_1922',
@@ -841,7 +989,7 @@ export const ERAS: EraDefinition[] = [
     difficulty: { enemySpeedMult: 0.85, attackCooldownMult: 1.5, maxConcurrentAttackers: 1 },
   },
   {
-    index: 5,
+    index: 6,
     id: 'era_1972_petroleo',
     sortYear: 1972,
     groupId: 'petroleo_crisis_1972_2000',
@@ -1028,7 +1176,7 @@ export const ERAS: EraDefinition[] = [
   // 5. 1984–1988 — LA LAGUNA DE LA MEMORIA (MEMORIA CÍVICA)
   // =========================================================================
     {
-    index: 6,
+    index: 7,
     id: 'era_1975_panecillo',
     sortYear: 1975,
     groupId: 'petroleo_crisis_1972_2000',
@@ -1074,7 +1222,7 @@ export const ERAS: EraDefinition[] = [
     difficulty: { enemySpeedMult: 0.85, attackCooldownMult: 1.5, maxConcurrentAttackers: 1 },
   },
   {
-    index: 7,
+    index: 8,
     id: 'era_1978_basilica',
     sortYear: 1978,
     groupId: 'petroleo_crisis_1972_2000',
@@ -1120,7 +1268,7 @@ export const ERAS: EraDefinition[] = [
     difficulty: { enemySpeedMult: 0.85, attackCooldownMult: 1.5, maxConcurrentAttackers: 1 },
   },
     {
-    index: 8, id: 'era_1982_mitad_mundo', sortYear: 1982, groupId: 'petroleo_crisis_1972_2000', yearLabel: '1982',
+    index: 9, id: 'era_1982_mitad_mundo', sortYear: 1982, groupId: 'petroleo_crisis_1972_2000', yearLabel: '1982',
     locationLabel: 'Mitad del Mundo (Quito)', venue: 'mitad_del_mundo', missionMode: 'transmision_ritmo', missionModeLabel: 'Precisión · Huevo en el Clavo',
     currencyUnit: 'USD', title: 'La Mitad del Mundo', subtitle: 'Latitud 0° · Quito',
     skyHex: 0x0284c7, fogHex: 0xbae6fd, sunHex: 0xfffbeb, sunIntensity: 1.5, hemiSkyHex: 0xe0f2fe, hemiGroundHex: 0x475569,
@@ -1146,7 +1294,7 @@ export const ERAS: EraDefinition[] = [
     difficulty: { enemySpeedMult: 0.78, attackCooldownMult: 1.6, maxConcurrentAttackers: 1 },
   },
   {
-    index: 9,
+    index: 10,
     id: 'era_1988_yambo_restrepo',
     sortYear: 1984,
     groupId: 'petroleo_crisis_1972_2000',
@@ -1335,7 +1483,7 @@ export const ERAS: EraDefinition[] = [
   // 6. 1996–1997 / 2017 — PRESIDENCIA Y REGRESO DE ABDALÓN BÚCARO
   // =========================================================================
     {
-    index: 10,
+    index: 11,
     id: 'era_1996_jefferson',
     sortYear: 1996.07,
     groupId: 'petroleo_crisis_1972_2000',
@@ -1381,7 +1529,7 @@ export const ERAS: EraDefinition[] = [
     difficulty: { enemySpeedMult: 0.85, attackCooldownMult: 1.5, maxConcurrentAttackers: 1 },
   },
   {
-    index: 11,
+    index: 12,
     id: 'era_1996_abdala',
     sortYear: 1996.08,
     groupId: 'petroleo_crisis_1972_2000',
@@ -1571,7 +1719,7 @@ export const ERAS: EraDefinition[] = [
   // 7. 1999–2000 — FERIADO BANCARIO Y DOLARIZACIÓN
   // =========================================================================
   {
-    index: 12,
+    index: 13,
     id: 'era_1999_feriado',
     sortYear: 1999.03,
     groupId: 'petroleo_crisis_1972_2000',
@@ -1758,7 +1906,7 @@ export const ERAS: EraDefinition[] = [
   // 8. 2010 — EL 30-S (HOSPITAL DE LA POLICÍA NACIONAL, QUITO) — DEFENSA DE ZONA!
   // =========================================================================
       {
-    index: 13, id: 'era_1999_cuenca', sortYear: 1999.12, groupId: 'petroleo_crisis_1972_2000', yearLabel: '1999',
+    index: 14, id: 'era_1999_cuenca', sortYear: 1999.12, groupId: 'petroleo_crisis_1972_2000', yearLabel: '1999',
     locationLabel: 'Parque Calderón (Cuenca)', venue: 'catedral_cuenca', missionMode: 'marcha_recoleccion', missionModeLabel: 'Patrimonio · Cúpulas',
     currencyUnit: 'USD', title: 'Cuenca Patrimonio', subtitle: 'Catedral Nueva y sus 3 Cúpulas · 1999',
     skyHex: 0x38bdf8, fogHex: 0xe0f2fe, sunHex: 0xfffbeb, sunIntensity: 1.5, hemiSkyHex: 0xe0f2fe, hemiGroundHex: 0x475569,
@@ -1784,7 +1932,7 @@ export const ERAS: EraDefinition[] = [
     difficulty: { enemySpeedMult: 0.78, attackCooldownMult: 1.6, maxConcurrentAttackers: 1 },
   },
   {
-    index: 14,
+    index: 15,
     id: 'era_2001_clasificacion',
     sortYear: 2001,
     groupId: 'petroleo_crisis_1972_2000',
@@ -1929,7 +2077,7 @@ export const ERAS: EraDefinition[] = [
     difficulty: { enemySpeedMult: 0.72, attackCooldownMult: 1.8, maxConcurrentAttackers: 1 },
   },
     {
-    index: 15, id: 'era_2002_las_penas', sortYear: 2002, groupId: 'petroleo_crisis_1972_2000', yearLabel: '2002',
+    index: 16, id: 'era_2002_las_penas', sortYear: 2002, groupId: 'petroleo_crisis_1972_2000', yearLabel: '2002',
     locationLabel: 'Las Peñas (Guayaquil)', venue: 'las_penas_guayaquil', missionMode: 'relevo_mensajero', missionModeLabel: 'Contrarreloj · 444 Escalones',
     currencyUnit: 'USD', title: 'Las Peñas y el Faro', subtitle: 'Cerro Santa Ana · Guayaquil · 2002',
     skyHex: 0x0ea5e9, fogHex: 0xfef3c7, sunHex: 0xfffbeb, sunIntensity: 1.5, hemiSkyHex: 0xe0f2fe, hemiGroundHex: 0x475569,
@@ -1955,7 +2103,137 @@ export const ERAS: EraDefinition[] = [
     difficulty: { enemySpeedMult: 0.78, attackCooldownMult: 1.6, maxConcurrentAttackers: 1 },
   },
   {
-    index: 16,
+    index: 17,
+    id: 'era_2008_diablada_pillaro',
+    sortYear: 2008,
+    groupId: 'petroleo_crisis_1972_2000',
+    yearLabel: '2008',
+    locationLabel: 'Plaza Central de Píllaro · Tungurahua',
+    venue: 'pillaro_diablada',
+    missionMode: 'diablada_ritmo',
+    missionModeLabel: 'Folclore y Ritmo · 4 Comparsas',
+    currencyUnit: 'USD',
+    title: 'La Diablada de Píllaro',
+    subtitle: 'Patrimonio Cultural Inmaterial · Antorchas y Banda de Pueblo',
+    skyHex: 0x0f0a1a,
+    fogHex: 0x241326,
+    sunHex: 0xffb74d,
+    sunIntensity: 1.05,
+    hemiSkyHex: 0xf59e0b,
+    hemiGroundHex: 0x2b1616,
+    historicalFact:
+      'En 2008 la Diablada de Píllaro fue declarada Patrimonio Cultural Inmaterial del Ecuador: cada enero cientos de diablos con caretas artesanales bailan al son de bandas de pueblo.',
+    detailedSummary: ERA_DETAILED_SUMMARIES.era_2008_diablada_pillaro,
+    missionSummary:
+      'Esquiva a los diablos danzantes y marca el compás de la banda en los 4 altares de antorchas.',
+    introBeats: [
+      {
+        side: 'left',
+        speaker: 'MAESTRO CARETERO',
+        role: 'Artesano de Píllaro',
+        portraitId: 'musico',
+        quote:
+          '¡Suena la banda de pueblo! Enciende las 4 comparsas marcando el ritmo del zapateo y esquiva a los diablos danzantes.',
+        accentHex: '#EF4444',
+      },
+    ],
+    leaderName: 'Maestro Caretero',
+    leaderRole: 'Patrimonio de Píllaro',
+    leaderPortrait: 'musico',
+    leaderLook: {
+      skinColor: 0xd49a72,
+      coatColor: 0xb91c1c,
+      pantsColor: 0x18181b,
+      accentColor: 0xfacc15,
+      hatStyle: 'andino',
+      hatColor: 0x18181b,
+      hasScarf: true,
+      scarfColor: 0xfacc15,
+    },
+    leaderPreMissionBeats: [
+      {
+        side: 'left',
+        speaker: 'MAESTRO CARETERO',
+        role: 'Plaza de Píllaro · 2008',
+        portraitId: 'musico',
+        quote:
+          'Ve a cada altar de antorchas, toca USAR y acierta el ritmo festivo de la Diablada mientras esquivas las comparsas.',
+        accentHex: '#EF4444',
+      },
+    ],
+    leaderResolutionPrompt: '¿Cómo impulsas el futuro de la Diablada de Píllaro?',
+    choices: [
+      {
+        id: 'honest',
+        label: 'Escuelas de careteros jóvenes y apoyo a bandas de pueblo',
+        subtitle: '+18 Integridad · +32 Pueblo · +105 USD',
+        consequenceTitle: 'Patrimonio Vivo',
+        consequenceEffect: 'Las nuevas generaciones preservan las máscaras artesanales y la música andina.',
+        deltaIntegridad: 18,
+        deltaPlatica: 105,
+        deltaPopularidad: 32,
+        responseSpeaker: 'MAESTRO CARETERO',
+        responsePortraitId: 'musico',
+        responseQuote: '¡Que nunca se apague el tambor ni la alegría de Píllaro!',
+        comicStamp: '¡PATRIMONIO!',
+        sfxLabel: '¡BRAVO!',
+        sfxType: 'aplauso',
+      },
+      {
+        id: 'corrupt',
+        label: 'Reemplazar las caretas hechas a mano por copias plásticas importadas',
+        subtitle: '-14 Integridad · +135 USD · -12 Pueblo',
+        consequenceTitle: 'Artesanía Desplazada',
+        consequenceEffect: 'Los talleres locales perdieron ingresos frente a imitaciones sin historia.',
+        deltaIntegridad: -14,
+        deltaPlatica: 135,
+        deltaPopularidad: -12,
+        responseSpeaker: 'PERIODISTA',
+        responsePortraitId: 'periodista',
+        responseQuote: 'Sin nuestros artesanos la fiesta pierde su alma.',
+        comicStamp: '¡OJO!',
+        sfxLabel: '¡UF!',
+        sfxType: 'chuta',
+      },
+    ],
+    informantName: 'Banda de Pueblo',
+    informantRole: 'Plaza de Píllaro',
+    informantPortrait: 'periodista',
+    informantLook: {
+      skinColor: 0xdca580,
+      coatColor: 0x1d4ed8,
+      pantsColor: 0x1e293b,
+      accentColor: 0xfacc15,
+      hatStyle: 'andino',
+      hatColor: 0x1e293b,
+    },
+    informantBeats: [
+      [
+        {
+          side: 'right',
+          speaker: 'BANDA DE PUEBLO',
+          role: 'Píllaro · Tungurahua',
+          portraitId: 'periodista',
+          quote:
+            'Cada máscara toma semanas de moldeado en papel, capas de pintura brillante y cuernos tallados. ¡A bailar al compás!',
+          accentHex: '#FACC15',
+        },
+      ],
+    ],
+    objectives: [
+      { id: 'pillaro_1', label: 'Comparsa Norte (Tambores)', shortTag: 'RITMO 1', x: -11.5, z: 2.0, color: 0xef4444, shape: 'candle' },
+      { id: 'pillaro_2', label: 'Comparsa Este (Trompetas)', shortTag: 'RITMO 2', x: 11.5, z: 2.0, color: 0xfacc15, shape: 'candle' },
+      { id: 'pillaro_3', label: 'Comparsa Sur-Oeste (Zapateo)', shortTag: 'RITMO 3', x: -10.5, z: 13.0, color: 0xf97316, shape: 'candle' },
+      { id: 'pillaro_4', label: 'Comparsa Sur-Este (Gran Cierre)', shortTag: 'RITMO 4', x: 10.5, z: 13.0, color: 0x22c55e, shape: 'candle' },
+    ],
+    enemies: [
+      { archetype: 'pipon', name: 'Diablo Danzante Rojo', x: -6, z: 7, patrolRadius: 5.5, look: { skinColor: 0xb91c1c, coatColor: 0x991b1b, pantsColor: 0x18181b, accentColor: 0xfacc15, hatStyle: 'feather_band', hatColor: 0xfacc15 } },
+      { archetype: 'troll', name: 'Diablo Danzante Dorado', x: 6, z: 8, patrolRadius: 5.5, look: { skinColor: 0xb91c1c, coatColor: 0x18181b, pantsColor: 0x991b1b, accentColor: 0xfacc15, hatStyle: 'feather_band', hatColor: 0xef4444 } },
+    ],
+    difficulty: { enemySpeedMult: 0.92, attackCooldownMult: 1.45, maxConcurrentAttackers: 2 },
+  },
+  {
+    index: 18,
     id: 'era_2010_30s',
     sortYear: 2010.09,
     groupId: 'memoria_lucha_2010_2022',
@@ -2146,7 +2424,7 @@ export const ERAS: EraDefinition[] = [
   // 9. 2018 — VOCES DE LA FRONTERA (MEMORIA CÍVICA)
   // =========================================================================
     {
-    index: 17, id: 'era_2012_quilotoa', sortYear: 2012, groupId: 'memoria_lucha_2010_2022', yearLabel: '2012',
+    index: 19, id: 'era_2012_quilotoa', sortYear: 2012, groupId: 'memoria_lucha_2010_2022', yearLabel: '2012',
     locationLabel: 'Laguna del Quilotoa', venue: 'laguna_quilotoa', missionMode: 'marcha_recoleccion', missionModeLabel: 'Mirador · Cráter',
     currencyUnit: 'USD', title: 'Laguna del Quilotoa', subtitle: 'Agua Esmeralda en los Andes',
     skyHex: 0x2563eb, fogHex: 0x99f6e4, sunHex: 0xfffbeb, sunIntensity: 1.5, hemiSkyHex: 0xe0f2fe, hemiGroundHex: 0x475569,
@@ -2172,7 +2450,7 @@ export const ERAS: EraDefinition[] = [
     difficulty: { enemySpeedMult: 0.78, attackCooldownMult: 1.6, maxConcurrentAttackers: 1 },
   },
   {
-    index: 18, id: 'era_2015_banos', sortYear: 2015, groupId: 'memoria_lucha_2010_2022', yearLabel: '2015',
+    index: 20, id: 'era_2015_banos', sortYear: 2015, groupId: 'memoria_lucha_2010_2022', yearLabel: '2015',
     locationLabel: 'Casa del Árbol (Baños)', venue: 'casa_del_arbol_banos', missionMode: 'transmision_ritmo', missionModeLabel: 'Precisión · Columpio',
     currencyUnit: 'USD', title: 'La Casa del Árbol', subtitle: 'Baños de Agua Santa · Tungurahua',
     skyHex: 0x3b82f6, fogHex: 0xdcfce7, sunHex: 0xfffbeb, sunIntensity: 1.5, hemiSkyHex: 0xe0f2fe, hemiGroundHex: 0x475569,
@@ -2198,7 +2476,7 @@ export const ERAS: EraDefinition[] = [
     difficulty: { enemySpeedMult: 0.78, attackCooldownMult: 1.6, maxConcurrentAttackers: 1 },
   },
   {
-    index: 19,
+    index: 21,
     id: 'era_2018_nos_faltan_3',
     sortYear: 2018.04,
     groupId: 'memoria_lucha_2010_2022',
@@ -2386,7 +2664,7 @@ export const ERAS: EraDefinition[] = [
   // 10. 2019 / 2022 — PARO NACIONAL DEL PUEBLO (EL ARBOLITO) — DEFENSA DE ZONA!
   // =========================================================================
     {
-    index: 20,
+    index: 22,
     id: 'era_2019_carapaz',
     sortYear: 2019.06,
     groupId: 'memoria_lucha_2010_2022',
@@ -2432,7 +2710,7 @@ export const ERAS: EraDefinition[] = [
     difficulty: { enemySpeedMult: 0.85, attackCooldownMult: 1.5, maxConcurrentAttackers: 1 },
   },
   {
-    index: 21,
+    index: 23,
     id: 'era_2019_paro_arbolito',
     sortYear: 2019.1,
     groupId: 'memoria_lucha_2010_2022',
@@ -2625,7 +2903,7 @@ export const ERAS: EraDefinition[] = [
   // 11. 2022 — VIGILIA POR LA VERDAD (MEMORIA CÍVICA)
   // =========================================================================
   {
-    index: 22,
+    index: 24,
     id: 'era_2022_pusuqui',
     sortYear: 2022.09,
     groupId: 'memoria_lucha_2010_2022',
@@ -2814,7 +3092,7 @@ export const ERAS: EraDefinition[] = [
   // 12. ENERO 2024 — CONFLICTO ARMADO INTERNO: ASALTO A CANAL X EN VIVO — DEFENSA DE ZONA!
   // =========================================================================
   {
-    index: 23,
+    index: 25,
     id: 'era_2024_tc_tv',
     sortYear: 2024.01,
     groupId: 'ecuador_actual_2024_2025',
@@ -3003,7 +3281,7 @@ export const ERAS: EraDefinition[] = [
   // 13. NOVIEMBRE 2024 — QUITOROCK: CENSURA A LOLABUMBUM Y APAGONES
   // =========================================================================
   {
-    index: 24,
+    index: 26,
     id: 'era_2024_quitofest_lolabum',
     sortYear: 2024.11,
     groupId: 'ecuador_actual_2024_2025',
@@ -3192,7 +3470,7 @@ export const ERAS: EraDefinition[] = [
   // 14. DIC 2024–2025 — LOS 4 NIÑOS DE PUERTO SUR (GUAYAQUIL)
   // =========================================================================
   {
-    index: 25,
+    index: 27,
     id: 'era_2024_malvinas',
     sortYear: 2024.12,
     groupId: 'ecuador_actual_2024_2025',

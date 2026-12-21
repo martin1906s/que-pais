@@ -6,6 +6,7 @@ import {
   Footprints,
   Lock,
   Megaphone,
+  PawPrint,
   Shield,
   Shirt,
   Sparkles,
@@ -13,19 +14,22 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
-import { ECUADOR_SKINS, SHOP_UPGRADES, getSkinPassive } from '../game/skinsAndShop';
-import type { SaveProgress, ShopUpgradeId, SkinSpec } from '../game/types';
+import { ECUADOR_PETS, ECUADOR_SKINS, SHOP_UPGRADES, getSkinPassive } from '../game/skinsAndShop';
+import type { PetId, SaveProgress, ShopUpgradeId, SkinSpec } from '../game/types';
 import { Button, SegmentedControl, uiConfirm, uiTick, useCountUp } from './ui';
 
 interface ShopWardrobeScreenProps {
   save: SaveProgress;
   onSelectOrBuySkin: (skinId: string) => void;
   onPreviewSkin: (skinId: string | null) => void;
+  onSelectOrBuyPet: (petId: PetId) => void;
+  onPreviewPet: (petId: PetId) => void;
   onBuyUpgrade: (upgradeId: ShopUpgradeId) => void;
+  onPreviewUpgrade: (upgradeId: ShopUpgradeId | null) => void;
   onBack: () => void;
 }
 
-type Tab = 'skins' | 'upgrades';
+type Tab = 'skins' | 'pets' | 'upgrades';
 
 const UPGRADE_ICONS: Record<ShopUpgradeId, LucideIcon> = {
   megafono: Megaphone,
@@ -57,11 +61,15 @@ export function ShopWardrobeScreen({
   save,
   onSelectOrBuySkin,
   onPreviewSkin,
+  onSelectOrBuyPet,
+  onPreviewPet,
   onBuyUpgrade,
+  onPreviewUpgrade,
   onBack,
 }: ShopWardrobeScreenProps) {
   const [tab, setTab] = useState<Tab>('skins');
   const [previewId, setPreviewId] = useState<string>(save.selectedSkinId);
+  const [previewUpgradeId, setPreviewUpgradeId] = useState<ShopUpgradeId | null>(null);
   const [soldId, setSoldId] = useState<string | null>(null);
   const soldTimer = useRef<number | undefined>(undefined);
   const wallet = useCountUp(save.walletPlatica);
@@ -102,6 +110,8 @@ export function ShopWardrobeScreen({
           icon={ArrowLeft}
           onClick={() => {
             onPreviewSkin(null);
+            onPreviewPet(save.selectedPetId);
+            onPreviewUpgrade(null);
             onBack();
           }}
         >
@@ -134,13 +144,22 @@ export function ShopWardrobeScreen({
             className="flex-1 min-w-0"
             options={[
               { value: 'skins', label: 'Trajes' },
+              { value: 'pets', label: 'Mascotas' },
               { value: 'upgrades', label: 'Mejoras' },
             ]}
             value={tab}
             onChange={(t) => {
               uiTick();
               setTab(t);
-              if (t === 'upgrades') onPreviewSkin(null);
+              if (t !== 'skins') onPreviewSkin(null);
+              if (t !== 'upgrades') {
+                setPreviewUpgradeId(null);
+                onPreviewUpgrade(null);
+              } else {
+                const firstUp = SHOP_UPGRADES[0].id;
+                setPreviewUpgradeId(firstUp);
+                onPreviewUpgrade(firstUp);
+              }
             }}
           />
           <span className="wallet-chip" aria-label={`Platica: ${save.walletPlatica} dólares`}>
@@ -164,15 +183,95 @@ export function ShopWardrobeScreen({
                 </li>
               ))}
             </ul>
+          ) : tab === 'pets' ? (
+            <ul key="pets" className="stagger-in grid grid-cols-1 gap-2">
+              {ECUADOR_PETS.map((pet, i) => {
+                const owned = save.unlockedPets.includes(pet.id);
+                const equipped = save.selectedPetId === pet.id;
+                const short = pet.price - save.walletPlatica;
+                return (
+                  <li key={pet.id} style={{ '--i': i } as CSSProperties}>
+                    <div
+                      onClick={() => {
+                        uiTick();
+                        onPreviewPet(pet.id);
+                      }}
+                      className={`stall-item flex items-center gap-3 p-2.5 cursor-pointer ${equipped ? 'is-owned' : ''}`}
+                    >
+                      <span
+                        className="w-12 h-12 shrink-0 rounded-lg border-2 border-black flex items-center justify-center text-slate-950"
+                        style={{ backgroundColor: pet.accentHex }}
+                      >
+                        <PawPrint className="w-6 h-6" aria-hidden="true" />
+                      </span>
+                      <div className="flex-1 min-w-0">
+                        <p className="font-headline uppercase text-[17px] leading-tight truncate">{pet.name}</p>
+                        <p className="text-[12px] text-stone-600 leading-snug line-clamp-2">{pet.description}</p>
+                        <span className="perk-chip mt-1">{pet.bonusLabel}</span>
+                      </div>
+                      {equipped ? (
+                        <Button
+                          variant="dark"
+                          size="sm"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            uiTick();
+                            onSelectOrBuyPet('none');
+                          }}
+                        >
+                          Quitar
+                        </Button>
+                      ) : owned ? (
+                        <Button
+                          variant="primary"
+                          size="sm"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            uiTick();
+                            onSelectOrBuyPet(pet.id);
+                          }}
+                        >
+                          Equipar
+                        </Button>
+                      ) : (
+                        <Button
+                          variant={short > 0 ? 'dark' : 'primary'}
+                          disabled={short > 0}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            stampSold(pet.id);
+                            onSelectOrBuyPet(pet.id);
+                          }}
+                          className="shrink-0 min-w-[86px] flex-col! gap-0! leading-none"
+                        >
+                          <span>${pet.price}</span>
+                          {short > 0 && <span className="font-sans normal-case tracking-normal text-[10px] mt-0.5">Faltan ${short}</span>}
+                        </Button>
+                      )}
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
           ) : (
             <ul key="upgrades" className="stagger-in grid grid-cols-1 gap-2">
               {SHOP_UPGRADES.map((up, i) => {
                 const owned = save.unlockedUpgrades.includes(up.id);
                 const short = up.price - save.walletPlatica;
                 const Icon = UPGRADE_ICONS[up.id] ?? Sparkles;
+                const isPreviewing = previewUpgradeId === up.id;
                 return (
                   <li key={up.id} style={{ '--i': i } as CSSProperties}>
-                    <div className={`stall-item flex items-center gap-3 p-2.5 ${owned ? 'is-owned' : ''}`}>
+                    <div
+                      onClick={() => {
+                        uiTick();
+                        setPreviewUpgradeId(up.id);
+                        onPreviewUpgrade(up.id);
+                      }}
+                      className={`stall-item flex items-center gap-3 p-2.5 cursor-pointer ${
+                        isPreviewing ? 'is-previewing' : owned ? 'is-owned' : ''
+                      }`}
+                    >
                       <span
                         className="w-12 h-12 shrink-0 rounded-lg border-2 border-black flex items-center justify-center text-white"
                         style={{ backgroundColor: up.accentHex }}
@@ -192,8 +291,11 @@ export function ShopWardrobeScreen({
                         <Button
                           variant={short > 0 ? 'dark' : 'primary'}
                           disabled={short > 0}
-                          onClick={() => {
+                          onClick={(e) => {
+                            e.stopPropagation();
                             stampSold(up.id);
+                            setPreviewUpgradeId(up.id);
+                            onPreviewUpgrade(up.id);
                             onBuyUpgrade(up.id);
                           }}
                           className="shrink-0 min-w-[86px] flex-col! gap-0! leading-none"

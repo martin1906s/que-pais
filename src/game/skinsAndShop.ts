@@ -1,6 +1,8 @@
 import type {
   DifficultyConfig,
   DifficultyId,
+  PetId,
+  PetSpec,
   SaveProgress,
   ShopUpgradeId,
   ShopUpgradeSpec,
@@ -475,6 +477,84 @@ export function purchaseSkin(save: SaveProgress, skinId: string): SaveProgress {
     walletPlatica: save.walletPlatica - skin.price,
     unlockedSkins: [...save.unlockedSkins, skinId],
     selectedSkinId: skinId,
+  };
+}
+
+export const ECUADOR_PETS: PetSpec[] = [
+  {
+    id: 'firulais',
+    name: 'Firulais Quiteño',
+    region: 'Sierra · Quito',
+    description: 'Perrito fiel con pañuelo tricolor que te sigue por cada plaza.',
+    bonusLabel: '+15% Platica en objetivos',
+    price: 80,
+    accentHex: '#FACC15',
+  },
+  {
+    id: 'cuy',
+    name: 'Cuy Tricolor',
+    region: 'Sierra · Andes',
+    description: 'Cuy veloz con bufanda ecuatoriana que corre dando saltitos.',
+    bonusLabel: '+10% velocidad y pique ágil',
+    price: 120,
+    accentHex: '#FB923C',
+  },
+  {
+    id: 'tortuga',
+    name: 'Tortuga de Galápagos',
+    region: 'Insular · Galápagos',
+    description: 'Tortuga bebé gigante que te brinda resistencia ancestral.',
+    bonusLabel: '+1 Aguante máximo',
+    price: 160,
+    accentHex: '#22C55E',
+  },
+  {
+    id: 'condor',
+    name: 'Cóndor Andino',
+    region: 'Cordillera de los Andes',
+    description: 'Sobrevuela en círculos sobre ti y potencia tu grito de protesta.',
+    bonusLabel: '+22% alcance de VOZ',
+    price: 220,
+    accentHex: '#38BDF8',
+  },
+];
+
+export function getPetBonus(petId: PetId): {
+  platicaMult: number;
+  speedMult: number;
+  dashCdMult: number;
+  bonusHp: number;
+  voiceRadiusMult: number;
+} {
+  switch (petId) {
+    case 'firulais':
+      return { platicaMult: 1.15, speedMult: 1.0, dashCdMult: 1.0, bonusHp: 0, voiceRadiusMult: 1.0 };
+    case 'cuy':
+      return { platicaMult: 1.0, speedMult: 1.1, dashCdMult: 0.85, bonusHp: 0, voiceRadiusMult: 1.0 };
+    case 'tortuga':
+      return { platicaMult: 1.0, speedMult: 1.0, dashCdMult: 1.0, bonusHp: 1, voiceRadiusMult: 1.0 };
+    case 'condor':
+      return { platicaMult: 1.0, speedMult: 1.0, dashCdMult: 1.0, bonusHp: 0, voiceRadiusMult: 1.22 };
+    default:
+      return { platicaMult: 1.0, speedMult: 1.0, dashCdMult: 1.0, bonusHp: 0, voiceRadiusMult: 1.0 };
+  }
+}
+
+export function purchasePet(save: SaveProgress, petId: PetId): SaveProgress {
+  if (petId === 'none') {
+    return { ...save, selectedPetId: 'none' };
+  }
+  const pet = ECUADOR_PETS.find((p) => p.id === petId);
+  if (!pet) return save;
+  if (save.unlockedPets.includes(petId)) {
+    return { ...save, selectedPetId: petId };
+  }
+  if (save.walletPlatica < pet.price) return save;
+  return {
+    ...save,
+    walletPlatica: save.walletPlatica - pet.price,
+    unlockedPets: [...save.unlockedPets, petId],
+    selectedPetId: petId,
   };
 }
 

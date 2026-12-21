@@ -1,7 +1,8 @@
-import { Calendar, Flame, HelpCircle, Layers, Music, Play, Settings, ShieldCheck, ShoppingBag, Sliders, Trophy } from 'lucide-react';
+import { BookMarked, Calendar, Flame, Gamepad2, Gift, HelpCircle, IdCard, Layers, Music, Play, Settings, ShieldCheck, ShoppingBag, SkipForward, Sliders, Trophy } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { ERAS } from '../game/eras';
 import { historicalAudio, type AudioPlaybackState } from '../game/historicalAudio';
+import { getDailyStreakStatus } from '../game/rules';
 import { FUN_FACTS, pickTagline } from '../game/titleCopy';
 import type { SaveProgress } from '../game/types';
 import { Button, IconButton } from './ui';
@@ -13,6 +14,10 @@ interface TitleScreenProps {
   onStartDaily: () => void;
   onOpenEpisodes: () => void;
   onOpenShop: () => void;
+  onOpenArcade: () => void;
+  onOpenAlbum: () => void;
+  onOpenPassport: () => void;
+  onOpenStreak: () => void;
   onOpenAchievements: () => void;
   onOpenSettings: () => void;
   onOpenHelp: () => void;
@@ -27,12 +32,17 @@ export function TitleScreen({
   onStartDaily,
   onOpenEpisodes,
   onOpenShop,
+  onOpenArcade,
+  onOpenAlbum,
+  onOpenPassport,
+  onOpenStreak,
   onOpenAchievements,
   onOpenSettings,
   onOpenHelp,
   onCycleGraphics,
   onOpenLegal,
 }: TitleScreenProps) {
+  const streakStatus = getDailyStreakStatus(save);
   const [audioState, setAudioState] = useState<AudioPlaybackState>(() =>
     historicalAudio.getState(),
   );
@@ -77,9 +87,40 @@ export function TitleScreen({
         </Button>
         <IconButton
           icon={Music}
-          label="Música"
+          label={audioState.anthemPlaying ? `Detener: ${audioState.currentTrackTitle}` : `Reproducir: ${audioState.currentTrackTitle}`}
           active={audioState.anthemPlaying}
           onClick={() => historicalAudio.toggleAnthem()}
+        />
+        {audioState.anthemPlaying && (
+          <Button
+            variant="dark"
+            size="sm"
+            icon={SkipForward}
+            iconClassName="text-[var(--ec-yellow)]"
+            onClick={() => historicalAudio.nextTrack()}
+            aria-label="Siguiente canción ecuatoriana"
+          >
+            <span className="max-w-[110px] truncate">{audioState.currentTrackTitle}</span>
+          </Button>
+        )}
+        <IconButton
+          icon={Gift}
+          label={streakStatus.canClaim ? 'Cobrar La Yapa del Día' : 'Racha Diaria'}
+          active={streakStatus.canClaim}
+          iconClassName={streakStatus.canClaim ? 'text-slate-950 animate-bounce' : 'text-[var(--ec-yellow)]'}
+          onClick={onOpenStreak}
+        />
+        <IconButton
+          icon={IdCard}
+          label="Pasaporte Ecuatoriano"
+          iconClassName="text-sky-300"
+          onClick={onOpenPassport}
+        />
+        <IconButton
+          icon={BookMarked}
+          label="Álbum de Estampas"
+          iconClassName="text-[var(--ec-yellow)]"
+          onClick={onOpenAlbum}
         />
         <IconButton
           icon={Trophy}
@@ -152,12 +193,15 @@ export function TitleScreen({
             </Button>
           </div>
 
-          <div className="grid grid-cols-2 gap-2">
-            <Button variant="danger" icon={Flame} onClick={onStartEndless}>
+          <div className="grid grid-cols-3 gap-1.5">
+            <Button variant="primary" size="sm" icon={Gamepad2} onClick={onOpenArcade}>
+              Arcade
+            </Button>
+            <Button variant="danger" size="sm" icon={Flame} onClick={onStartEndless}>
               Infinito{save.endlessBestWave > 1 ? ` · ${save.endlessBestWave}` : ''}
             </Button>
-            <Button variant="secondary" icon={Calendar} onClick={onStartDaily}>
-              Reto diario
+            <Button variant="secondary" size="sm" icon={Calendar} onClick={onStartDaily}>
+              Diario
             </Button>
           </div>
         </div>

@@ -45,6 +45,13 @@ const VENUE_LANDMARKS: Partial<Record<VenueTheme, LandmarkSpec>> = {
     z: -13.2,
     hideBackdropZ: -6.2,
   },
+  taller_guayasamin_1950: {
+    pack: 'sierra',
+    nodeName: 'LM_Basilica',
+    targetHeight: 28,
+    x: 0,
+    z: -24.5,
+  },
   basilica_quito: {
     pack: 'sierra',
     nodeName: 'LM_Basilica',

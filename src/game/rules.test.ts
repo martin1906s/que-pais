@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { ERA_GROUPS, ERAS } from './eras';
-import { HIMNO_NACIONAL_CLIP, historicalAudio } from './historicalAudio';
+import { ECUADOR_TRACKS, HIMNO_NACIONAL_CLIP, historicalAudio } from './historicalAudio';
 import { PORTRAIT_ASSETS } from './portraits';
 import {
   applyObjectiveReward,
@@ -12,6 +12,7 @@ import {
   createDefaultSave,
   createInitialRunStats,
   getNextEraIndex,
+  getStampRarity,
   getVenueColliders,
   INFORMANT_POS,
   isInsideCollider,
@@ -21,8 +22,11 @@ import {
 } from './rules';
 import {
   DIFFICULTY_CONFIGS,
+  ECUADOR_PETS,
   ECUADOR_SKINS,
   FREE_SKIN_IDS,
+  getPetBonus,
+  purchasePet,
   purchaseSkin,
   purchaseUpgrade,
   SHOP_UPGRADES,
@@ -39,14 +43,14 @@ const FORBIDDEN_ALIAS_SUBSTRINGS = [
 ];
 
 test('historical timeline covers 15 standalone Ecuadorian eras, 15 unique 3D venues, and all 5 dynamic mission modes', () => {
-  assert.equal(ERAS.length, 26);
+  assert.equal(ERAS.length, 28);
   assert.equal(ERA_GROUPS.length, 4);
 
   const venues = new Set(ERAS.map((e) => e.venue));
-  assert.equal(venues.size, 26, 'Every single episode must have its own distinct 3D venue');
+  assert.equal(venues.size, 28, 'Every single episode must have its own distinct 3D venue');
 
   const modes = new Set(ERAS.map((e) => e.missionMode));
-  assert.equal(modes.size, 13, 'Campaign must use all 13 dynamic mission modes');
+  assert.equal(modes.size, 15, 'Campaign must use all 15 dynamic mission modes');
   assert.ok(modes.has('marcha_recoleccion'));
   assert.ok(modes.has('sabotaje_corrupcion'));
   assert.ok(modes.has('encender_protesta'));
@@ -105,6 +109,12 @@ test('all 15 episodes use real historical names, detailed educational summaries,
 test('offline synthesized audio controller and speech narration initialize cleanly', () => {
   assert.ok(HIMNO_NACIONAL_CLIP.id.length > 0);
   assert.ok(HIMNO_NACIONAL_CLIP.title.length > 0);
+  assert.equal(ECUADOR_TRACKS.length, 6);
+  const ids = ECUADOR_TRACKS.map((t) => t.id);
+  assert.deepEqual(ids, ['himno_nacional', 'alma_en_los_labios', 'la_bocina', 'carpuela_bomba', 'danzante_barro', 'diablada_pillaro']);
+  historicalAudio.selectTrack('alma_en_los_labios');
+  assert.equal(historicalAudio.getState().currentTrackId, 'alma_en_los_labios');
+  historicalAudio.selectTrack('himno_nacional');
   const state = historicalAudio.getState();
   assert.equal(state.anthemPlaying, false);
   assert.equal(state.narrating, false);
@@ -182,6 +192,17 @@ test('Ecuadorian base skins, shop outfit purchases, and upgrade purchases work p
   save = purchaseSkin(save, 'poncho_soberano');
   assert.equal(save.walletPlatica, before);
   assert.ok(!save.unlockedSkins.includes('poncho_soberano'));
+
+  // C2 Pets & C1 Stamp Rarity
+  assert.equal(ECUADOR_PETS.length, 4);
+  let petSave = createDefaultSave();
+  petSave = purchasePet(petSave, 'firulais');
+  assert.equal(petSave.selectedPetId, 'firulais');
+  assert.equal(petSave.walletPlatica, 60);
+  assert.ok(getPetBonus('firulais').platicaMult > 1);
+  assert.equal(getStampRarity(3), 'oro');
+  assert.equal(getStampRarity(2), 'plata');
+  assert.equal(getStampRarity(1), 'bronce');
 });
 
 test('honest AND corrupt political choices create real mechanical consequences and final reflections', () => {
@@ -242,7 +263,7 @@ test('difficulty levels, defeat at 0 HP, and strict chronological ordering (1830
   assert.equal(defeated, true);
 
   assert.equal(getNextEraIndex(0), 1);
-  assert.equal(getNextEraIndex(25), null);
+  assert.equal(getNextEraIndex(27), null);
 
   assert.equal(ERAS[0].sortYear, 1830);
   assert.ok(ERAS[ERAS.length - 1].sortYear >= 2024.12);
