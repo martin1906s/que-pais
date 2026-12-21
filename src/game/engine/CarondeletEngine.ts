@@ -6598,12 +6598,29 @@ export class CarondeletEngine {
       this.scoreEcuavoleyRally('cpu', '¡4 TOQUES!');
       return;
     }
-    const targetX = clamp(this.px * 0.45 + (Math.random() - 0.5) * 7.0, -7.8, 7.8);
-    const targetZ = isSpike ? -3.4 : -1.0;
-    const flightTime = isSpike ? 0.98 : 1.38;
+    // Dynamic aim based on player position & joystick (always lands cleanly INSIDE opponent court!)
+    const targetX = clamp(
+      this.px * 0.55 + this.joyX * 4.8 + (Math.random() - 0.5) * 2.2,
+      -7.2,
+      7.2,
+    );
+    const targetZ = isSpike
+      ? clamp(-2.2 + this.joyY * 2.4 + (Math.random() - 0.5) * 1.2, -4.6, 1.8)
+      : clamp(-1.2 + this.joyY * 2.2 + (Math.random() - 0.5) * 1.4, -3.8, 2.2);
+
+    // Exact ballistic parabola: clears the 2.85m net at z = 4.5 AND lands right on (targetX, targetZ)!
+    const g = 9.8;
+    const fNet = clamp((4.5 - this.vbz) / Math.min(-0.2, targetZ - this.vbz), 0.14, 0.86);
+    const minNetHeight = isSpike ? 3.18 : 3.75;
+    const linearYAtNet = this.vby + fNet * (0.36 - this.vby);
+    const neededArc = Math.max(0.18, minNetHeight - linearYAtNet);
+    const tClearNet = Math.sqrt(neededArc / Math.max(0.08, 0.5 * g * fNet * (1 - fNet)));
+    const baseFlight = isSpike ? 0.78 : 1.28;
+    const flightTime = clamp(Math.max(baseFlight, tClearNet), 0.65, 1.65);
+
     this.vvx = (targetX - this.vbx) / flightTime;
     this.vvz = (targetZ - this.vbz) / flightTime;
-    this.vvy = clamp((4.8 - this.vby + 0.5 * 9.8 * flightTime * flightTime) / flightTime, 6.4, 10.4);
+    this.vvy = (0.36 - this.vby + 0.5 * g * flightTime * flightTime) / flightTime;
     if (isSpike) {
       // 1.1 Game Juice (hitstop + camera punch) + 1.3 Visual comet trail!
       this.slowMoTimer = 0.14;
