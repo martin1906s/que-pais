@@ -1,4 +1,4 @@
-import { BookOpen, Camera, Clock, Eye, FastForward, Heart, HelpCircle, MessageCircle, Music, Pause, Share2, Swords, Target, Video, Volume2, VolumeX, Zap } from 'lucide-react';
+import { Clock, Coins, Eye, FastForward, Flag, Flame, Heart, MessageCircle, Music, Pause, Share2, Shield, Star, Swords, Target, Users, Zap } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { isTouchDevice } from '../game/native';
 import { computeAdjustedActionCost } from '../game/rules';
@@ -30,12 +30,13 @@ interface GameHudProps {
 
 function HeartIcon({ filled }: { filled: boolean }) {
   return (
-    <svg viewBox="0 0 24 24" className="w-4 h-4 sm:w-5 sm:h-5 drop-shadow" aria-hidden="true">
+    <svg viewBox="0 0 24 24" className={`hud-heart ${filled ? 'is-full' : ''}`} aria-hidden="true">
       <path
         d="M12 21 4.2 13.8C2.1 11.7 2.1 8.2 4.3 6.1c2-2 5.3-1.8 7.2.4l.5.6.5-.6c1.9-2.2 5.2-2.4 7.2-.4 2.2 2.1 2.2 5.6.1 7.7L12 21z"
-        fill={filled ? '#ef4444' : 'rgba(15,23,42,0.55)'}
-        stroke="#0f172a"
-        strokeWidth="2"
+        fill={filled ? 'var(--ec-red)' : 'rgba(255,255,255,0.14)'}
+        stroke={filled ? '#111' : 'rgba(255,255,255,0.55)'}
+        strokeWidth="2.2"
+        strokeLinejoin="round"
       />
     </svg>
   );
@@ -289,76 +290,100 @@ export function GameHud({
 
       {/* TOP FLOATING STRIP (zero bulky cards!) */}
       <div className="relative z-10 flex items-start justify-between gap-2">
-        {/* Top-Left: Hearts + thin integrity hairline + wallet/score */}
-        <div className="flex flex-col gap-1 hud-shadow">
-          <div className="flex items-center gap-0.5">
-            {Array.from({ length: hud.maxHp }).map((_, i) => (
-              <HeartIcon key={i} filled={i < hud.hp} />
-            ))}
-          </div>
-          <div className="w-28 sm:w-36 h-1.5 bg-slate-950/70 rounded-full overflow-hidden">
-            <div
-              className="h-full transition-transform duration-150 origin-left"
-              style={{
-                backgroundColor: integrityColor,
-                transform: `scaleX(${Math.max(0.03, hud.integridad / 100)})`,
-              }}
-            />
-          </div>
-          {!hud.isMemorial && (
-            <>
-              <div className="w-28 sm:w-36 h-1 bg-slate-950/70 rounded-full overflow-hidden">
-                <div
-                  className="h-full bg-amber-400 origin-left"
-                  style={{ transform: `scaleX(${Math.max(0.02, hud.ultimateRatio)})` }}
-                />
-              </div>
-              <div className="flex items-center gap-2 text-[11px] sm:text-xs font-mono-num font-bold text-slate-100">
-              <span className="text-emerald-300" data-testid="hud-wallet">
-                ${hud.walletPlatica}
-              </span>
-              <span className="text-amber-300">{hud.score}</span>
-              {hud.alliesCount > 0 && (
-                <span className="text-sky-300">+{hud.alliesCount}</span>
-              )}
+        {/* Top-Left: tarjeta de estado (vidas, integridad, furia, plata) + brújula */}
+        <div className="flex flex-col items-start gap-1.5">
+          <div
+            className="hud-card"
+            role="group"
+            aria-label={`Vidas ${hud.hp} de ${hud.maxHp}. Integridad ${Math.round(hud.integridad)}%`}
+          >
+            <div className="flex items-center gap-[3px]">
+              {Array.from({ length: hud.maxHp }).map((_, i) => (
+                <HeartIcon key={i} filled={i < hud.hp} />
+              ))}
             </div>
-            </>
-          )}
-          {/* Compact Circular Floating Minimap */}
+            <div className="hud-meter-row">
+              <Shield className="w-3.5 h-3.5 shrink-0" style={{ color: integrityColor }} aria-hidden="true" />
+              <span className="hud-meter" aria-hidden="true">
+                <span
+                  style={{
+                    backgroundColor: integrityColor,
+                    transform: `scaleX(${Math.max(0.03, hud.integridad / 100)})`,
+                  }}
+                />
+              </span>
+              <span className="hud-meter-value">{Math.round(hud.integridad)}%</span>
+            </div>
+            {!hud.isMemorial && (
+              <>
+                <div className={`hud-meter-row ${hud.ultimateRatio >= 0.99 ? 'is-ready' : ''}`}>
+                  <Flame className="w-3.5 h-3.5 shrink-0 text-[var(--ec-yellow)]" aria-hidden="true" />
+                  <span className="hud-meter hud-meter-fury" aria-hidden="true">
+                    <span style={{ transform: `scaleX(${Math.max(0.02, hud.ultimateRatio)})` }} />
+                  </span>
+                  <span className="hud-meter-value">
+                    {hud.ultimateRatio >= 0.99 ? '¡YA!' : `${Math.round(hud.ultimateRatio * 100)}%`}
+                  </span>
+                </div>
+                <div className="hud-stats font-mono-num">
+                  <span className="text-[#7ee2a8]" data-testid="hud-wallet" aria-label={`Plata ${hud.walletPlatica} dólares`}>
+                    <Coins className="w-3.5 h-3.5" aria-hidden="true" />${hud.walletPlatica}
+                  </span>
+                  <span className="text-[var(--ec-yellow)]" aria-label={`Puntos ${hud.score}`}>
+                    <Star className="w-3.5 h-3.5" aria-hidden="true" />{hud.score}
+                  </span>
+                  {hud.alliesCount > 0 && (
+                    <span className="text-[#8cc8ff]" aria-label={`Aliados ${hud.alliesCount}`}>
+                      <Users className="w-3.5 h-3.5" aria-hidden="true" />{hud.alliesCount}
+                    </span>
+                  )}
+                </div>
+              </>
+            )}
+          </div>
+
+          {/* Brújula: tú eres la flecha, ★ el objetivo, puntos rojos los represores */}
           {showMinimap && hud.minimap && (
-            <div className="relative w-14 h-14 sm:w-16 sm:h-16 rounded-full bg-slate-950/75 border border-white/25 overflow-hidden mt-1">
+            <div className="hud-map" aria-hidden="true">
+              <span className="hud-map-north">N</span>
               {hud.minimap.enemies.map((en, i) => {
                 const dx = ((en.x - hud.minimap!.px) / 24) * 28;
                 const dz = ((en.z - hud.minimap!.pz) / 24) * 28;
                 return (
                   <span
                     key={i}
-                    className="absolute w-1.5 h-1.5 rounded-full bg-red-500 -translate-x-1/2 -translate-y-1/2"
-                    style={{ left: `${50 + Math.max(-44, Math.min(44, dx))}%`, top: `${50 + Math.max(-44, Math.min(44, dz))}%` }}
+                    className="hud-map-enemy"
+                    style={{ left: `${50 + Math.max(-40, Math.min(40, dx))}%`, top: `${50 + Math.max(-40, Math.min(40, dz))}%` }}
                   />
                 );
               })}
               {hud.minimap.target && (
-                <span
-                  className="absolute w-2 h-2 rounded-full bg-amber-400 -translate-x-1/2 -translate-y-1/2 shadow"
+                <Star
+                  className="hud-map-target"
                   style={{
-                    left: `${50 + Math.max(-42, Math.min(42, ((hud.minimap.target.x - hud.minimap.px) / 24) * 28))}%`,
-                    top: `${50 + Math.max(-42, Math.min(42, ((hud.minimap.target.z - hud.minimap.pz) / 24) * 28))}%`,
+                    left: `${50 + Math.max(-38, Math.min(38, ((hud.minimap.target.x - hud.minimap.px) / 24) * 28))}%`,
+                    top: `${50 + Math.max(-38, Math.min(38, ((hud.minimap.target.z - hud.minimap.pz) / 24) * 28))}%`,
                   }}
                 />
               )}
-              <span className="absolute left-1/2 top-1/2 w-2 h-2 rounded-full bg-emerald-400 border border-white -translate-x-1/2 -translate-y-1/2" />
+              <svg
+                viewBox="0 0 20 20"
+                className="hud-map-player"
+                style={{ transform: `translate(-50%, -50%) rotate(${Math.PI - hud.minimap.facing}rad)` }}
+              >
+                <path d="M10 2 17 17 10 13 3 17Z" fill="var(--ec-yellow)" stroke="#111" strokeWidth="2" strokeLinejoin="round" />
+              </svg>
             </div>
           )}
         </div>
 
         {/* Top-Center: Dynamic Floating Objective / Timer / Wave / Event / Combo / Minigame */}
         <div className="flex flex-col items-center gap-1.5 max-w-[54vw]">
-          <div className="floating-glass px-3 py-1 rounded-full flex items-center gap-1.5 border-amber-400/45 shadow-md max-w-full">
-            <Target className="w-3.5 h-3.5 text-amber-300 shrink-0" />
-            <span className="text-[11px] sm:text-xs font-extrabold text-white truncate">
-              {liveHint}
+          <div className="hud-objective max-w-full">
+            <span className="hud-objective-icon" aria-hidden="true">
+              <Target className="w-3.5 h-3.5" />
             </span>
+            <span className="truncate">{liveHint}</span>
           </div>
 
           {introToastEra === hud.eraIndex && hud.missionSummary && (
@@ -409,9 +434,9 @@ export function GameHud({
             )}
             {hud.missionTimerSec !== null && (
               <div
-                className={`floating-glass px-3 py-0.5 rounded-full flex items-center gap-1.5 font-mono-num text-xs sm:text-sm font-black ${
-                  hud.missionTimerSec <= 8 ? 'text-red-400 border-red-400/60' : 'text-amber-300'
-                }`}
+                className={`hud-timer font-mono-num ${hud.missionTimerSec <= 8 ? 'is-urgent' : ''}`}
+                role="timer"
+                aria-label={`Quedan ${hud.missionTimerSec} segundos`}
               >
                 <Clock className="w-3.5 h-3.5" />
                 <span>{hud.missionTimerSec}s</span>
@@ -564,25 +589,23 @@ export function GameHud({
           )}
         </div>
 
-        {/* Top-Right: Compact Chapter Pill + Icon-Only Floating Buttons */}
-        <div className="flex items-center gap-1.5">
-          <div className="floating-glass px-3 py-1.5 rounded-full text-[11px] sm:text-xs font-bold flex items-center gap-2 hud-shadow">
-            <span className="text-amber-300 font-mono-num">{hud.yearLabel}</span>
-            <span className="text-emerald-300 font-mono-num" data-testid="hud-objectives">
+        {/* Top-Right: sello del capítulo + pausa */}
+        <div className="flex items-start gap-2">
+          <div className="hud-chapter" aria-label={`Año ${hud.yearLabel}. Objetivos ${hud.objectivesCollected} de ${hud.objectivesTotal}`}>
+            <span className="hud-chapter-year font-mono-num">{hud.yearLabel}</span>
+            <span className="hud-chapter-goals font-mono-num" data-testid="hud-objectives">
+              <Flag className="w-3.5 h-3.5" aria-hidden="true" />
               {hud.objectivesCollected}/{hud.objectivesTotal}
             </span>
           </div>
-
-          <div className="pointer-events-auto flex items-center gap-1">
-            <button
-              type="button"
-              onClick={onPause}
-              className="game-btn game-btn-gold w-8 h-8 sm:w-9 sm:h-9 p-0"
-              aria-label="Pausa"
-            >
-              <Pause className="w-4 h-4 fill-current" />
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={onPause}
+            className="hud-pause pointer-events-auto"
+            aria-label="Pausa"
+          >
+            <Pause className="w-5 h-5 fill-current" aria-hidden="true" />
+          </button>
         </div>
       </div>
 

@@ -59,8 +59,9 @@ body,
 
 /* Lightweight floating surface (no heavy GPU backdrop-blur over WebGL2 = 0ms input lag!) */
 .floating-glass {
-  background: rgba(9, 14, 26, 0.78);
-  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(17, 17, 17, 0.86);
+  border: 2px solid rgba(255, 255, 255, 0.8);
+  box-shadow: 2px 2px 0 rgba(0, 0, 0, 0.85);
 }
 
 .game-panel {
@@ -1263,4 +1264,228 @@ button.stall-item:active { transform: translate(2px, 2px); box-shadow: 0 0 0 var
 @media (prefers-reduced-motion: reduce) {
   .pause-backdrop, .pause-board > *, .pause-resume { animation: none; }
   .pause-card { transform: none; }
+}
+
+/* ───────── HUD en partida: estética de cartel ───────── */
+.hud-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px 9px 7px;
+  min-width: 168px;
+  color: #fff;
+  background: rgba(17, 17, 17, 0.84);
+  border: 2px solid rgba(255, 255, 255, 0.85);
+  border-radius: 10px;
+  box-shadow: 3px 3px 0 rgba(0, 0, 0, 0.85);
+}
+.hud-heart { width: 18px; height: 18px; }
+.hud-heart.is-full { filter: drop-shadow(1px 1px 0 #111); }
+.hud-meter-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.hud-meter {
+  position: relative;
+  flex: 1;
+  height: 8px;
+  border-radius: 4px;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.14);
+  box-shadow: inset 0 0 0 1.5px rgba(0, 0, 0, 0.6);
+}
+.hud-meter > span {
+  position: absolute;
+  inset: 0;
+  transform-origin: left;
+  border-radius: inherit;
+  transition: transform 160ms ease-out;
+}
+.hud-meter-fury > span { background: var(--ec-yellow); }
+.hud-meter-row.is-ready .hud-meter-fury > span {
+  background: repeating-linear-gradient(-45deg, var(--ec-yellow) 0 6px, #ffb000 6px 12px);
+  animation: furyReady 0.8s linear infinite;
+}
+.hud-meter-row.is-ready .hud-meter-value { color: var(--ec-yellow); }
+@keyframes furyReady {
+  from { background-position: 0 0; }
+  to { background-position: 17px 0; }
+}
+.hud-meter-value {
+  min-width: 34px;
+  text-align: right;
+  font-family: var(--font-headline);
+  font-size: 13px;
+  letter-spacing: 0.03em;
+  line-height: 1;
+}
+.hud-stats {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-top: 4px;
+  border-top: 1.5px dashed rgba(255, 255, 255, 0.25);
+  font-size: 13px;
+  font-weight: 800;
+}
+.hud-stats > span { display: inline-flex; align-items: center; gap: 3px; }
+
+/* Brújula */
+.hud-map {
+  position: relative;
+  width: 72px;
+  height: 72px;
+  border-radius: 50%;
+  overflow: hidden;
+  background:
+    radial-gradient(circle, transparent 0 32%, rgba(255, 255, 255, 0.1) 33% 34%, transparent 35% 64%, rgba(255, 255, 255, 0.1) 65% 66%, transparent 67%),
+    linear-gradient(rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0.08)) center / 1.5px 100% no-repeat,
+    linear-gradient(rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0.08)) center / 100% 1.5px no-repeat,
+    rgba(3, 40, 84, 0.86);
+  border: 2px solid rgba(255, 255, 255, 0.85);
+  box-shadow: 3px 3px 0 rgba(0, 0, 0, 0.85);
+}
+.hud-map-north {
+  position: absolute;
+  top: 2px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-family: var(--font-headline);
+  font-size: 10px;
+  line-height: 1;
+  color: var(--ec-yellow);
+}
+.hud-map-enemy {
+  position: absolute;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--ec-red);
+  border: 1.5px solid #fff;
+  transform: translate(-50%, -50%);
+}
+.hud-map-target {
+  position: absolute;
+  width: 15px;
+  height: 15px;
+  color: #111;
+  fill: var(--ec-yellow);
+  stroke-width: 2.4;
+  transform: translate(-50%, -50%);
+  animation: mapTarget 1.4s ease-in-out infinite;
+}
+@keyframes mapTarget {
+  0%, 100% { scale: 1; }
+  50% { scale: 1.25; }
+}
+.hud-map-player {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 18px;
+  height: 18px;
+}
+
+/* Objetivo y reloj */
+.hud-objective {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 3px 12px 3px 3px;
+  color: var(--ink);
+  background: var(--paper);
+  border: 2px solid var(--ink);
+  border-radius: 999px;
+  box-shadow: 2px 2px 0 rgba(0, 0, 0, 0.85);
+  font-size: 12.5px;
+  font-weight: 800;
+  line-height: 1.2;
+}
+.hud-objective-icon {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  flex-shrink: 0;
+  color: #fff;
+  background: var(--ec-red);
+  border-radius: 50%;
+}
+.hud-timer {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 10px;
+  color: var(--ink);
+  background: var(--ec-yellow);
+  border: 2px solid var(--ink);
+  border-radius: 8px;
+  box-shadow: 2px 2px 0 rgba(0, 0, 0, 0.85);
+  font-size: 15px;
+  font-weight: 900;
+}
+.hud-timer.is-urgent {
+  color: #fff;
+  background: var(--ec-red);
+  animation: timerUrgent 1s ease-in-out infinite;
+}
+@keyframes timerUrgent {
+  0%, 100% { transform: none; }
+  50% { transform: scale(1.08); }
+}
+
+/* Sello del capítulo + pausa */
+.hud-chapter {
+  display: flex;
+  align-items: stretch;
+  height: 44px;
+  border: 2px solid var(--ink);
+  border-radius: 10px;
+  overflow: hidden;
+  box-shadow: 3px 3px 0 rgba(0, 0, 0, 0.85);
+}
+.hud-chapter-year {
+  display: grid;
+  place-items: center;
+  padding: 0 9px;
+  font-size: 15px;
+  font-weight: 900;
+  color: var(--ink);
+  background: var(--ec-yellow);
+}
+.hud-chapter-goals {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 9px;
+  font-size: 15px;
+  font-weight: 900;
+  color: #fff;
+  background: var(--ec-blue);
+  border-left: 2px solid var(--ink);
+}
+.hud-pause {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 44px;
+  color: var(--ink);
+  background: var(--paper);
+  border: 2px solid var(--ink);
+  border-radius: 10px;
+  box-shadow: 3px 3px 0 rgba(0, 0, 0, 0.85);
+  transition: transform 90ms ease, box-shadow 90ms ease;
+}
+.hud-pause:active { transform: translate(2px, 2px); box-shadow: 1px 1px 0 rgba(0, 0, 0, 0.85); }
+.hud-pause:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+
+@media (max-height: 380px) {
+  .hud-card { min-width: 150px; padding: 5px 8px 6px; gap: 3px; }
+  .hud-heart { width: 16px; height: 16px; }
+  .hud-map { width: 62px; height: 62px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hud-meter > span { transition: none; }
+  .hud-meter-row.is-ready .hud-meter-fury > span, .hud-map-target, .hud-timer.is-urgent { animation: none; }
 }

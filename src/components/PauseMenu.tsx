@@ -207,20 +207,20 @@ export function PauseMenu({
             />
           </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-            <button type="button" onClick={onOpenEpisodes} className="poster-btn poster-btn-dark min-h-11 text-[15px]">
+          <div className="grid grid-cols-2 gap-2">
+            <button type="button" onClick={onOpenEpisodes} className="poster-btn poster-btn-dark min-h-11 text-[16px]">
               <MapIcon className="w-4 h-4" aria-hidden="true" />
               Capítulos
             </button>
-            <button type="button" onClick={onOpenShop} className="poster-btn poster-btn-dark min-h-11 text-[15px]">
+            <button type="button" onClick={onOpenShop} className="poster-btn poster-btn-dark min-h-11 text-[16px]">
               <ShoppingBag className="w-4 h-4" aria-hidden="true" />
               Bazar
             </button>
-            <button type="button" onClick={onRestart} className="poster-btn poster-btn-dark min-h-11 text-[15px]">
+            <button type="button" onClick={onRestart} className="poster-btn poster-btn-dark min-h-11 text-[16px]">
               <RotateCcw className="w-4 h-4" aria-hidden="true" />
               Reiniciar
             </button>
-            <button type="button" onClick={onReturnTitle} className="poster-btn poster-btn-red min-h-11 text-[15px]">
+            <button type="button" onClick={onReturnTitle} className="poster-btn poster-btn-red min-h-11 text-[16px]">
               <Home className="w-4 h-4" aria-hidden="true" />
               Salir
             </button>
