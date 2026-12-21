@@ -4,6 +4,7 @@ import type { EraDefinition, VenueTheme } from '../types';
 import { createDiabloPillaroMask, createFoodStallMesh } from './glbExpansion';
 import { attachVenueLandmarkGlb } from './glbLandmarks';
 import { applyFloorVariation, getColonialPlazaKit, getPlazaPaths } from './colonialPlaza';
+import { getCobblePhotoTextures, getRoofPhotoTextures, withRepeat } from './photoTextures';
 import { createSurroundings } from './surroundings';
 import {
   createAsphaltTextures,
@@ -50,15 +51,21 @@ export function buildPlazaWorld(
   const waterBump = createWaterBumpTexture(maxAnisotropy);
   const flagTex = createEcuadorFlagTexture(maxAnisotropy);
 
+  // Photo-scanned Poly Haven sets for the cobbles and roof tiles (procedural ones stay
+  // as the fallback used by other surfaces). Floor plane is 52 × 42 m.
+  void cobble;
+  const cobblePhoto = withRepeat(getCobblePhotoTextures(maxAnisotropy), 52 / 2.4, 42 / 2.4);
+  const roofPhotoBase = getRoofPhotoTextures(maxAnisotropy);
+  const roofPhoto = withRepeat(roofPhotoBase, 14, 2);
+
   const mats = {
     cobble: new THREE.MeshStandardMaterial({
       color: 0xffffff,
-      map: cobble.map,
-      bumpMap: cobble.bumpMap,
-      bumpScale: 0.13,
-      roughness: 0.72,
-      metalness: 0.08,
-      envMapIntensity: 0.85,
+      map: cobblePhoto.map,
+      normalMap: cobblePhoto.normalMap,
+      normalScale: new THREE.Vector2(1.1, 1.1),
+      roughness: 0.86,
+      metalness: 0.0,
     }),
     asphalt: new THREE.MeshStandardMaterial({
       color: 0xffffff,
@@ -112,10 +119,9 @@ export function buildPlazaWorld(
     }),
     terracotta: new THREE.MeshStandardMaterial({
       color: 0xffffff,
-      map: terracottaTex.map,
-      bumpMap: terracottaTex.bumpMap,
-      bumpScale: 0.11,
-      roughness: 0.78,
+      map: roofPhoto.map,
+      normalMap: roofPhoto.normalMap,
+      roughness: 0.8,
     }),
     wood: new THREE.MeshStandardMaterial({
       color: 0xffffff,
@@ -182,6 +188,9 @@ export function buildPlazaWorld(
       emissiveIntensity: 1.35,
     }),
   };
+
+  // The cobble scan is a dark, muddy grey-brown: lift it toward sunlit andesite.
+  mats.cobble.color.setRGB(1.2, 1.18, 1.16);
 
   // Atmospheric Procedural Sky Dome (replaces flat single-color sky)
   const skyDomeMat = new THREE.MeshBasicMaterial({
@@ -683,7 +692,7 @@ export function buildPlazaWorld(
       // Plaza Grande dressing: painted colonial house rows, stone walkways, bunting,
       // benches, planters, flowerbeds and vendor stalls (built once, reused).
       venueGroup.add(
-        getColonialPlazaKit({ wood: mats.wood, iron: mats.iron, stone: mats.stone, terracotta: terracottaTex }, aniso),
+        getColonialPlazaKit({ wood: mats.wood, iron: mats.iron, stone: mats.stone, terracotta: roofPhotoBase }, aniso),
         getPlazaPaths(aniso),
       );
 

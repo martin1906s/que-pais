@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { withRepeat, type PhotoTexturePair } from './photoTextures';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import {
   createColonialFacadeTexture,
@@ -22,7 +23,8 @@ export interface ColonialKitMaterials {
   wood: THREE.Material;
   iron: THREE.Material;
   stone: THREE.Material;
-  terracotta: MaterialTexturePair;
+  /** Roof tile set; it is re-mapped here in world units. */
+  terracotta: PhotoTexturePair;
 }
 
 const FACADE_STYLES: ColonialFacadeStyle[] = [
@@ -137,7 +139,7 @@ function buildHouseRows(mats: ColonialKitMaterials, aniso: number): THREE.Group 
   const flowerSpots: Array<[number, number, number]> = [];
 
   const roofSlope = 7.4;
-  const roofTile = { u: 6.4, v: 4.8 };
+  const roofTile = { u: mats.terracotta.tileMetres, v: mats.terracotta.tileMetres };
 
   [-1, 1].forEach((side) => {
     let z = -13;
@@ -215,13 +217,8 @@ function buildHouseRows(mats: ColonialKitMaterials, aniso: number): THREE.Group 
     group.add(shadowed(new THREE.Mesh(mergeGeometries(facadeParts[i])!, mat), false));
   });
 
-  const roofMap = mats.terracotta.map.clone();
-  roofMap.repeat.set(1, 1);
-  roofMap.needsUpdate = true;
-  const roofBump = mats.terracotta.bumpMap.clone();
-  roofBump.repeat.set(1, 1);
-  roofBump.needsUpdate = true;
-  const roofMat = new THREE.MeshStandardMaterial({ map: roofMap, bumpMap: roofBump, bumpScale: 0.08, roughness: 0.8 });
+  const roofTex = withRepeat(mats.terracotta, 1, 1);
+  const roofMat = new THREE.MeshStandardMaterial({ map: roofTex.map, normalMap: roofTex.normalMap, roughness: 0.8 });
   group.add(shadowed(new THREE.Mesh(mergeGeometries(roofParts)!, roofMat)));
 
   const balconyWood = new THREE.MeshStandardMaterial({ color: 0x5a3720, roughness: 0.75 });

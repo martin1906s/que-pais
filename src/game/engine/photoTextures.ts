@@ -1,0 +1,65 @@
+import * as THREE from 'three';
+import cobbleDiffUrl from '../../assets/textures/cobblestone_floor_03_diff.jpg';
+import cobbleNorUrl from '../../assets/textures/cobblestone_floor_03_nor.jpg';
+import roofDiffUrl from '../../assets/textures/clay_roof_tiles_02_diff.jpg';
+import roofNorUrl from '../../assets/textures/clay_roof_tiles_02_nor.jpg';
+
+/**
+ * Photo-scanned PBR textures from Poly Haven (CC0, https://polyhaven.com):
+ * - "Cobblestone Floor 03" by Rob Tuytel (2.4 m tile)
+ * - "Clay Roof Tiles 02" by Amal Kumar (2.5 m tile)
+ * Downscaled to 1K / 512 px JPG to stay light on mobile.
+ *
+ * TextureLoader returns the texture at once and fills it in when the image arrives,
+ * so materials can use these immediately.
+ */
+export interface PhotoTexturePair {
+  map: THREE.Texture;
+  normalMap: THREE.Texture;
+  /** Real-world size of one repeat, in metres. */
+  tileMetres: number;
+}
+
+const loader = new THREE.TextureLoader();
+
+/** Clones made before their image arrived; they need their own needsUpdate to upload. */
+const pendingClones = new WeakMap<THREE.Texture, THREE.Texture[]>();
+
+function load(url: string, srgb: boolean, aniso: number): THREE.Texture {
+  const tex = loader.load(url, (t) => {
+    for (const c of pendingClones.get(t) ?? []) c.needsUpdate = true;
+    pendingClones.delete(t);
+  });
+  tex.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.anisotropy = aniso;
+  return tex;
+}
+
+let cobble: PhotoTexturePair | null = null;
+let roof: PhotoTexturePair | null = null;
+
+export function getCobblePhotoTextures(aniso: number): PhotoTexturePair {
+  cobble ??= { map: load(cobbleDiffUrl, true, aniso), normalMap: load(cobbleNorUrl, false, aniso), tileMetres: 2.4 };
+  return cobble;
+}
+
+export function getRoofPhotoTextures(aniso: number): PhotoTexturePair {
+  roof ??= { map: load(roofDiffUrl, true, aniso), normalMap: load(roofNorUrl, false, aniso), tileMetres: 2.5 };
+  return roof;
+}
+
+/** A copy of the pair sharing the same images but with its own repeat. */
+export function withRepeat(pair: PhotoTexturePair, u: number, v: number): PhotoTexturePair {
+  const cloneOf = (t: THREE.Texture) => {
+    const c = t.clone();
+    if (t.image) c.needsUpdate = true;
+    else pendingClones.set(t, [...(pendingClones.get(t) ?? []), c]);
+    return c;
+  };
+  const map = cloneOf(pair.map);
+  const normalMap = cloneOf(pair.normalMap);
+  map.repeat.set(u, v);
+  normalMap.repeat.set(u, v);
+  return { map, normalMap, tileMetres: pair.tileMetres };
+}
