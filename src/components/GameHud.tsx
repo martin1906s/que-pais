@@ -219,8 +219,8 @@ export function GameHud({
 
       {/* TOP FLOATING STRIP (zero bulky cards!) */}
       <div className="relative z-10 flex items-start justify-between gap-2">
-        {/* Top-Left: tarjeta de estado (vidas, integridad, furia, plata) + brújula */}
-        <div className="flex flex-col items-start gap-1.5">
+        {/* Top-Left: brújula pegada a la esquina + tarjeta de estado a su lado */}
+        <div className={`hud-corner shrink-0 ${showMinimap && hud.minimap ? 'has-map' : ''}`}>
           <div
             className="hud-card"
             role="group"
@@ -274,6 +274,7 @@ export function GameHud({
           {/* Brújula: tú eres la flecha, ★ el objetivo, puntos rojos los represores */}
           {showMinimap && hud.minimap && (
             <div className="hud-map" aria-hidden="true">
+              <div className="hud-map-inner">
               <span className="hud-map-north">N</span>
               {hud.minimap.enemies.map((en, i) => {
                 const dx = ((en.x - hud.minimap!.px) / 24) * 28;
@@ -302,17 +303,18 @@ export function GameHud({
               >
                 <path d="M10 2 17 17 10 13 3 17Z" fill="var(--ec-yellow)" stroke="#111" strokeWidth="2" strokeLinejoin="round" />
               </svg>
+              </div>
             </div>
           )}
         </div>
 
         {/* Top-Center: Dynamic Floating Objective / Timer / Wave / Event / Combo / Minigame */}
-        <div className="flex flex-col items-center gap-1.5 max-w-[54vw]">
+        <div className="flex flex-col items-center gap-1.5 flex-1 min-w-0">
           <div className="hud-objective max-w-full">
             <span className="hud-objective-icon" aria-hidden="true">
               <Target className="w-3.5 h-3.5" />
             </span>
-            <span className="truncate">{liveHint}</span>
+            <span className="line-clamp-2">{liveHint}</span>
           </div>
 
           {introToastEra === hud.eraIndex && hud.missionSummary && (
@@ -519,7 +521,7 @@ export function GameHud({
         </div>
 
         {/* Top-Right: sello del capítulo + pausa */}
-        <div className="flex items-start gap-2">
+        <div className="flex items-start gap-2 shrink-0">
           <div className="hud-chapter" aria-label={`Año ${hud.yearLabel}. Objetivos ${hud.objectivesCollected} de ${hud.objectivesTotal}`}>
             <span className="hud-chapter-year font-mono-num">{hud.yearLabel}</span>
             <span className="hud-chapter-goals font-mono-num" data-testid="hud-objectives">
