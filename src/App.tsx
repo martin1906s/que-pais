@@ -7,7 +7,6 @@ import { GameHud } from './components/GameHud';
 import { HistoricalSummaryDrawer } from './components/HistoricalSummaryDrawer';
 import { HowToPlayModal } from './components/HowToPlayModal';
 import { LegalDisclaimerModal } from './components/LegalDisclaimerModal';
-import { DifficultyReminder } from './components/DifficultyReminder';
 import { SettingsModal } from './components/SettingsModal';
 import { ShopWardrobeScreen } from './components/ShopWardrobeScreen';
 import { StatusModal } from './components/StatusModal';
@@ -128,7 +127,7 @@ export default function App() {
     }
   }, [phase, dialogue, legalOpen, save.tutorialSeen, howToPlayOpen]);
   /** Cambia en cada partida con combate para volver a mostrar el recordatorio de dificultad. */
-  const [reminderRun, setReminderRun] = useState(0);
+  const [photoRequest, setPhotoRequest] = useState(0);
   const phaseRef = useRef<GamePhase>(phase);
   phaseRef.current = phase;
 
@@ -331,14 +330,12 @@ export default function App() {
 
   const handleStart = useCallback((startEra = 0) => {
     setSummaryEraId(null);
-    setReminderRun((n) => n + 1);
     document.body.dataset.state = 'playing';
     engineRef.current?.startNewGame(startEra, false);
   }, []);
 
   const handleRestart = useCallback(() => {
     setSummaryEraId(null);
-    setReminderRun((n) => n + 1);
     document.body.dataset.state = 'playing';
     engineRef.current?.startNewGame(eraIndex, false);
   }, [eraIndex]);
@@ -445,7 +442,6 @@ export default function App() {
 
   const handleStartEndless = useCallback(() => {
     setSummaryEraId(null);
-    setReminderRun((n) => n + 1);
     document.body.dataset.state = 'playing';
     engineRef.current?.startEndlessMode();
   }, []);
@@ -466,7 +462,6 @@ export default function App() {
     const mods: Array<'first_person' | 'rain' | 'double_speed'> = ['first_person', 'rain', 'double_speed'];
     const mod = mods[daySeed % mods.length];
     setSummaryEraId(null);
-    setReminderRun((n) => n + 1);
     document.body.dataset.state = 'playing';
     engineRef.current?.startDailyChallenge(eraIdx, mod);
   }, []);
@@ -559,14 +554,8 @@ export default function App() {
           onDismissTutorial={handleDismissTutorial}
           onExitFreeRoam={handleReturnTitle}
           unlockedUpgrades={save.unlockedUpgrades}
-          muted={muted}
-          onToggleMute={handleToggleMute}
+          photoRequest={photoRequest}
           onPause={handlePause}
-          onOpenSummary={() => handleOpenSummary(hud.eraId)}
-          onOpenHelp={() => {
-            engineRef.current?.setPaused(true);
-            setHowToPlayOpen(true);
-          }}
           onInteract={handleInteract}
           onInteractHeld={handleInteractHeld}
           onJoystick={handleJoystick}
@@ -575,14 +564,9 @@ export default function App() {
           onTapTiming={handleTapTiming}
           onUltimate={handleUltimate}
           onSkipCutscene={handleSkipCutscene}
-          onToggleCamera={handleToggleCamera}
           onRotateCamera={handleRotateCamera}
           onProtestAction={handleProtestAction}
         />
-      )}
-
-      {phase === 'playing' && reminderRun > 0 && (
-        <DifficultyReminder key={reminderRun} difficulty={save.difficulty} />
       )}
 
       {phase === 'playing' && dialogue && (
@@ -609,6 +593,15 @@ export default function App() {
         onReturnTitle={handleReturnTitle}
         difficulty={save.difficulty}
         onOpenSettings={() => setSettingsOpen(true)}
+        muted={muted}
+        cameraMode={hud.cameraMode}
+        onOpenHelp={() => setHowToPlayOpen(true)}
+        onToggleMute={handleToggleMute}
+        onToggleCamera={handleToggleCamera}
+        onPhotoMode={() => {
+          handleResume();
+          setPhotoRequest((n) => n + 1);
+        }}
       />
 
       <HistoricalSummaryDrawer

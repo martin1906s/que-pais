@@ -13,11 +13,9 @@ interface GameHudProps {
   onDismissTutorial: () => void;
   onExitFreeRoam: () => void;
   unlockedUpgrades: ShopUpgradeId[];
-  muted: boolean;
-  onToggleMute: () => void;
+  /** Sube cada vez que el menú de pausa pide el modo foto. */
+  photoRequest: number;
   onPause: () => void;
-  onOpenSummary: () => void;
-  onOpenHelp: () => void;
   onInteract: () => void;
   onInteractHeld: (held: boolean) => void;
   onJoystick: (x: number, y: number) => void;
@@ -26,7 +24,6 @@ interface GameHudProps {
   onTapTiming: () => void;
   onUltimate: () => void;
   onSkipCutscene: () => void;
-  onToggleCamera: () => void;
   onRotateCamera: (dx: number, dy: number) => void;
   onProtestAction: (slot: 1 | 2 | 3) => void;
 }
@@ -111,11 +108,8 @@ export function GameHud({
   onDismissTutorial,
   onExitFreeRoam,
   unlockedUpgrades,
-  muted,
-  onToggleMute,
+  photoRequest,
   onPause,
-  onOpenSummary,
-  onOpenHelp,
   onInteract,
   onInteractHeld,
   onJoystick,
@@ -124,7 +118,6 @@ export function GameHud({
   onTapTiming,
   onUltimate,
   onSkipCutscene,
-  onToggleCamera,
   onRotateCamera,
   onProtestAction,
 }: GameHudProps) {
@@ -132,6 +125,10 @@ export function GameHud({
   const lookPointerRef = useRef<{ id: number; x: number; y: number } | null>(null);
   const [photoMode, setPhotoMode] = useState(false);
   const [introToastEra, setIntroToastEra] = useState<number | null>(null);
+
+  useEffect(() => {
+    if (photoRequest > 0) setPhotoMode(true);
+  }, [photoRequest]);
 
   useEffect(() => {
     if (hud.cutscene || hud.isFreeRoam) return;
@@ -577,57 +574,6 @@ export function GameHud({
           </div>
 
           <div className="pointer-events-auto flex items-center gap-1">
-            <button
-              type="button"
-              onClick={() => setPhotoMode(true)}
-              className="game-btn game-btn-dark w-8 h-8 sm:w-9 sm:h-9 p-0"
-              aria-label="Modo foto"
-              title="Modo foto"
-            >
-              <Camera className="w-3.5 h-3.5 text-emerald-300" />
-            </button>
-            <button
-              type="button"
-              onClick={onToggleCamera}
-              className={`game-btn w-8 h-8 sm:w-9 sm:h-9 p-0 ${
-                hud.cameraMode === 'first' ? 'game-btn-blue' : 'game-btn-dark'
-              }`}
-              aria-label="Cambiar cámara"
-              title={hud.cameraMode === 'first' ? 'Primera persona' : 'Tercera persona'}
-            >
-              {hud.cameraMode === 'first' ? (
-                <Eye className="w-4 h-4 text-white" />
-              ) : (
-                <Video className="w-4 h-4 text-amber-300" />
-              )}
-            </button>
-            <button
-              type="button"
-              onClick={onOpenHelp}
-              className="game-btn game-btn-dark w-8 h-8 sm:w-9 sm:h-9 p-0"
-              aria-label="Cómo jugar"
-              title="Cómo jugar"
-            >
-              <HelpCircle className="w-4 h-4 text-amber-300" />
-            </button>
-            <button
-              type="button"
-              onClick={onOpenSummary}
-              className="game-btn game-btn-dark w-8 h-8 sm:w-9 sm:h-9 p-0"
-              aria-label="Resumen"
-            >
-              <BookOpen className="w-4 h-4 text-sky-300" />
-            </button>
-            <button
-              type="button"
-              onClick={onToggleMute}
-              className={`game-btn w-8 h-8 sm:w-9 sm:h-9 p-0 ${
-                muted ? 'game-btn-crimson' : 'game-btn-dark'
-              }`}
-              aria-label={muted ? 'Activar sonido' : 'Silenciar'}
-            >
-              {muted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
-            </button>
             <button
               type="button"
               onClick={onPause}

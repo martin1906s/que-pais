@@ -1854,6 +1854,8 @@ export class CarondeletEngine {
   public setPaused(paused: boolean): void {
     if (this.phase !== 'playing' && this.phase !== 'paused') return;
     this.phase = paused ? 'paused' : 'playing';
+    // The camera can be switched from the pause menu: hide the body again in 1st person.
+    this.playerRig.root.visible = this.cameraMode !== 'first' || this.phase !== 'playing';
     this.clearInputs();
     if (paused) {
       historicalAudio.stopNarration();

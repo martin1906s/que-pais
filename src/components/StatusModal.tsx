@@ -8,7 +8,8 @@ import {
 import { Settings } from 'lucide-react';
 import { computePoliticalVerdict } from '../game/rules';
 import { DIFFICULTY_CONFIGS } from '../game/skinsAndShop';
-import type { DifficultyId, GameOutcome, GamePhase, RunStats } from '../game/types';
+import type { CameraMode, DifficultyId, GameOutcome, GamePhase, RunStats } from '../game/types';
+import { PauseMenu } from './PauseMenu';
 
 interface StatusModalProps {
   phase: GamePhase;
@@ -24,6 +25,12 @@ interface StatusModalProps {
   onReturnTitle: () => void;
   difficulty: DifficultyId;
   onOpenSettings: () => void;
+  muted: boolean;
+  cameraMode: CameraMode;
+  onOpenHelp: () => void;
+  onToggleMute: () => void;
+  onToggleCamera: () => void;
+  onPhotoMode: () => void;
 }
 
 export function StatusModal({
@@ -40,6 +47,12 @@ export function StatusModal({
   onReturnTitle,
   difficulty,
   onOpenSettings,
+  muted,
+  cameraMode,
+  onOpenHelp,
+  onToggleMute,
+  onToggleCamera,
+  onPhotoMode,
 }: StatusModalProps) {
   const [audioState, setAudioState] = useState<AudioPlaybackState>(() =>
     historicalAudio.getState(),
@@ -50,6 +63,29 @@ export function StatusModal({
   }, []);
 
   if (phase !== 'paused' && phase !== 'gameover') return null;
+
+  if (phase === 'paused') {
+    return (
+      <PauseMenu
+        eraIndex={eraIndex}
+        stats={stats}
+        difficulty={difficulty}
+        muted={muted}
+        cameraMode={cameraMode}
+        onResume={onResume}
+        onRestart={onRestart}
+        onOpenEpisodes={onOpenEpisodes}
+        onOpenShop={onOpenShop}
+        onOpenSummary={onOpenSummary}
+        onReturnTitle={onReturnTitle}
+        onOpenSettings={onOpenSettings}
+        onOpenHelp={onOpenHelp}
+        onToggleMute={onToggleMute}
+        onToggleCamera={onToggleCamera}
+        onPhotoMode={onPhotoMode}
+      />
+    );
+  }
 
   const era = ERAS[eraIndex] || ERAS[0];
   const verdict = outcome === 'victory' ? computePoliticalVerdict(stats) : null;
@@ -62,13 +98,7 @@ export function StatusModal({
       className="fixed inset-0 z-40 flex items-center justify-center p-4 sm:p-6 bg-slate-950/85 overflow-y-auto"
       role="dialog"
       aria-modal="true"
-      aria-label={
-        phase === 'paused'
-          ? 'Juego en Pausa'
-          : outcome === 'victory'
-            ? 'Veredicto y Reflexión Histórica Final'
-            : 'Fin de la Partida'
-      }
+      aria-label={outcome === 'victory' ? 'Veredicto y Reflexión Histórica Final' : 'Fin de la Partida'}
       data-testid="status-modal"
     >
       <div
@@ -76,97 +106,6 @@ export function StatusModal({
           outcome === 'victory' ? 'max-w-2xl max-h-[90vh] overflow-y-auto' : 'max-w-lg'
         }`}
       >
-        {phase === 'paused' && (
-          <>
-            <div className="text-xs font-mono-num font-bold text-amber-400">
-              PAUSA · {era.yearLabel} · {era.locationLabel}
-            </div>
-            <h2 className="font-game text-3xl font-bold text-white mt-1">
-              {era.title}
-            </h2>
-            <p className="mt-1 text-sm text-slate-300">
-              {era.subtitle} — Protagonista: {era.leaderName}
-            </p>
-
-            {/* Open horizontal metrics separated by hairlines (no sub-cards) */}
-            <div className="grid grid-cols-3 gap-4 mt-5 py-4 border-y border-white/12 text-center">
-              <div>
-                <div className="text-[11px] uppercase tracking-wider text-slate-400">Puntaje</div>
-                <div className="font-mono-num text-xl font-bold text-white mt-0.5">
-                  {Math.round(stats.score)}
-                </div>
-              </div>
-              <div>
-                <div className="text-[11px] uppercase tracking-wider text-slate-400">Integridad</div>
-                <div className="font-mono-num text-xl font-bold text-emerald-400 mt-0.5">
-                  {Math.round(stats.integridad)}%
-                </div>
-              </div>
-              <div>
-                <div className="text-[11px] uppercase tracking-wider text-slate-400">Pueblo</div>
-                <div className="font-mono-num text-xl font-bold text-amber-400 mt-0.5">
-                  {Math.round(stats.popularidad)}
-                </div>
-              </div>
-            </div>
-
-            {stats.activeConsequenceLabel && (
-              <p className="mt-3 text-xs text-amber-300 font-medium border-l-2 border-amber-400 pl-2.5">
-                Consecuencia vigente: {stats.activeConsequenceLabel}
-              </p>
-            )}
-
-            <div className="mt-6 flex flex-col gap-2.5">
-              <button
-                type="button"
-                onClick={onResume}
-                className="game-btn game-btn-gold text-base px-6 py-2.5"
-              >
-                Reanudar Partida
-              </button>
-              <button
-                type="button"
-                onClick={() => onOpenSummary(era.id)}
-                className="game-btn game-btn-blue text-sm px-4 py-2"
-              >
-                Ver Resumen Histórico del Capítulo
-              </button>
-              <div className="grid grid-cols-2 gap-2.5">
-                <button
-                  type="button"
-                  onClick={onOpenEpisodes}
-                  className="game-btn game-btn-dark text-sm px-3 py-2"
-                >
-                  Episodios (15)
-                </button>
-                <button
-                  type="button"
-                  onClick={onOpenShop}
-                  className="game-btn game-btn-dark text-sm px-3 py-2"
-                >
-                  Tienda y Ropa
-                </button>
-              </div>
-              <div className="grid grid-cols-2 gap-2.5">
-                <button
-                  type="button"
-                  onClick={onRestart}
-                  className="game-btn game-btn-dark text-sm px-4 py-2"
-                >
-                  Reiniciar Capítulo
-                </button>
-                <button
-                  type="button"
-                  onClick={onReturnTitle}
-                  className="game-btn game-btn-crimson text-sm px-4 py-2"
-                >
-                  Menú Principal
-                </button>
-              </div>
-            </div>
-          </>
-        )}
-
         {phase === 'gameover' && outcome === 'victory' && verdict && (
           <div data-testid="victory-reflection-panel">
             <div className="flex flex-wrap items-center justify-between gap-2">
