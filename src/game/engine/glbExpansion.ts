@@ -566,3 +566,405 @@ export function createHandTricolorFlagMesh(): THREE.Group {
   g.add(pole, yBand, bBand, rBand);
   return g;
 }
+
+/** 2.3 Street Fire Hydrant (sprays water jet when hit with VOZ/USAR) */
+export function createFireHydrantMesh(): THREE.Group {
+  const g = new THREE.Group();
+  const redMat = new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.35, metalness: 0.35 });
+  const silverMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.25, metalness: 0.75 });
+  const base = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.28, 0.14, 12), redMat);
+  base.position.y = 0.07;
+  const body = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.2, 0.66, 12), redMat);
+  body.position.y = 0.44;
+  body.castShadow = true;
+  const dome = new THREE.Mesh(new THREE.SphereGeometry(0.18, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2), redMat);
+  dome.position.y = 0.77;
+  const nut = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.1, 6), silverMat);
+  nut.position.y = 0.96;
+  const nozzleL = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.16, 10), silverMat);
+  nozzleL.rotation.z = Math.PI / 2;
+  nozzleL.position.set(-0.2, 0.58, 0);
+  const nozzleR = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.16, 10), silverMat);
+  nozzleR.rotation.z = Math.PI / 2;
+  nozzleR.position.set(0.2, 0.58, 0);
+  g.add(base, body, dome, nut, nozzleL, nozzleR);
+  return g;
+}
+
+/** 2.3 Camaretas / Voladores Fireworks Crate (distracts guards when lit!) */
+export function createFireworksCrateMesh(): THREE.Group {
+  const g = new THREE.Group();
+  const woodMat = new THREE.MeshStandardMaterial({ color: 0x92400e, roughness: 0.82 });
+  const crate = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.52, 0.76), woodMat);
+  crate.position.y = 0.26;
+  crate.castShadow = true;
+  g.add(crate);
+  const colors = [0xfacc15, 0x1d4ed8, 0xdc2626, 0xf97316, 0x22c55e];
+  for (let i = 0; i < 5; i++) {
+    const ang = (i / 5) * Math.PI * 2;
+    const rocket = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.055, 0.055, 0.48, 8),
+      new THREE.MeshStandardMaterial({ color: colors[i], roughness: 0.4 }),
+    );
+    rocket.position.set(Math.cos(ang) * 0.18, 0.62, Math.sin(ang) * 0.18);
+    const tip = new THREE.Mesh(
+      new THREE.ConeGeometry(0.07, 0.16, 8),
+      new THREE.MeshStandardMaterial({ color: 0xfef08a, roughness: 0.3 }),
+    );
+    tip.position.set(Math.cos(ang) * 0.18, 0.92, Math.sin(ang) * 0.18);
+    g.add(rocket, tip);
+  }
+  return g;
+}
+
+/** Floating 3D Health Bar above every enemy */
+export function createEnemyHealthBar(): {
+  group: THREE.Group;
+  fill: THREE.Mesh;
+  fillMat: THREE.MeshBasicMaterial;
+} {
+  const group = new THREE.Group();
+  const bg = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.96, 0.14),
+    new THREE.MeshBasicMaterial({ color: 0x09090b, side: THREE.DoubleSide }),
+  );
+  const fillMat = new THREE.MeshBasicMaterial({ color: 0xef4444, side: THREE.DoubleSide });
+  const fill = new THREE.Mesh(new THREE.PlaneGeometry(0.88, 0.09), fillMat);
+  fill.position.z = 0.01;
+  group.add(bg, fill);
+  group.position.set(0, 2.38, 0);
+  return { group, fill, fillMat };
+}
+
+/** 1.2 DSLR Press Camera for Street Photographer NPC */
+export function createCameraPropMesh(): THREE.Group {
+  const g = new THREE.Group();
+  const bodyMat = new THREE.MeshStandardMaterial({ color: 0x18181b, roughness: 0.4, metalness: 0.5 });
+  const lensMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, roughness: 0.15, metalness: 0.8 });
+  const body = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.16, 0.14), bodyMat);
+  const lens = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.06, 0.14, 12), bodyMat);
+  lens.rotation.x = Math.PI / 2;
+  lens.position.set(0, 0, 0.11);
+  const glass = new THREE.Mesh(new THREE.CylinderGeometry(0.044, 0.044, 0.02, 12), lensMat);
+  glass.rotation.x = Math.PI / 2;
+  glass.position.set(0, 0, 0.18);
+  const flash = new THREE.Mesh(
+    new THREE.BoxGeometry(0.08, 0.05, 0.04),
+    new THREE.MeshBasicMaterial({ color: 0xfef08a }),
+  );
+  flash.position.set(0.06, 0.1, 0.04);
+  g.add(body, lens, glass, flash);
+  return g;
+}
+
+/** 1.4 Acoustic Guitar for Street Musicians */
+export function createStreetGuitarMesh(): THREE.Group {
+  const g = new THREE.Group();
+  const woodMat = new THREE.MeshStandardMaterial({ color: 0xb45309, roughness: 0.45 });
+  const neckMat = new THREE.MeshStandardMaterial({ color: 0x451a03, roughness: 0.6 });
+  const holeMat = new THREE.MeshBasicMaterial({ color: 0x1c1917 });
+  const lower = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.09, 14), woodMat);
+  lower.rotation.x = Math.PI / 2;
+  const upper = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.09, 14), woodMat);
+  upper.rotation.x = Math.PI / 2;
+  upper.position.y = 0.24;
+  const hole = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.065, 0.1, 12), holeMat);
+  hole.rotation.x = Math.PI / 2;
+  hole.position.y = 0.12;
+  const neck = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.56, 0.04), neckMat);
+  neck.position.y = 0.56;
+  g.add(lower, upper, hole, neck);
+  return g;
+}
+
+/** 1.1 Riot Shield for Shield Guard enemy archetype */
+export function createRiotShieldMesh(): THREE.Group {
+  const g = new THREE.Group();
+  const bodyMat = new THREE.MeshStandardMaterial({
+    color: 0x1e293b,
+    roughness: 0.35,
+    metalness: 0.6,
+  });
+  const visorMat = new THREE.MeshStandardMaterial({
+    color: 0x38bdf8,
+    roughness: 0.15,
+    metalness: 0.2,
+    transparent: true,
+    opacity: 0.65,
+  });
+  const stripeMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.4 });
+  const plate = new THREE.Mesh(new THREE.BoxGeometry(0.62, 1.05, 0.06), bodyMat);
+  const visor = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.24, 0.07), visorMat);
+  visor.position.y = 0.26;
+  const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.09, 0.075), stripeMat);
+  stripe.position.y = -0.14;
+  g.add(plate, visor, stripe);
+  return g;
+}
+
+export interface DroneRig3D {
+  root: THREE.Group;
+  rotors: THREE.Mesh[];
+  beam: THREE.Mesh;
+}
+
+/** 1.1 Hovering Surveillance Drone for modern eras (2010–2025) */
+export function createSurveillanceDroneMesh(): DroneRig3D {
+  const root = new THREE.Group();
+  const bodyMat = new THREE.MeshStandardMaterial({ color: 0x18181b, roughness: 0.3, metalness: 0.7 });
+  const redGlow = new THREE.MeshBasicMaterial({ color: 0xef4444 });
+  const rotorMat = new THREE.MeshBasicMaterial({ color: 0x94a3b8, transparent: true, opacity: 0.75 });
+
+  const hull = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.26, 0.16, 12), bodyMat);
+  const eye = new THREE.Mesh(new THREE.SphereGeometry(0.11, 10, 8), redGlow);
+  eye.position.set(0, -0.06, 0.24);
+  root.add(hull, eye);
+
+  const rotors: THREE.Mesh[] = [];
+  for (const [ax, az] of [[-0.45, -0.45], [0.45, -0.45], [-0.45, 0.45], [0.45, 0.45]]) {
+    const arm = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.05, 0.06), bodyMat);
+    arm.position.set(ax * 0.5, 0.02, az * 0.5);
+    arm.rotation.y = Math.atan2(ax, az);
+    const rotor = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.02, 0.06), rotorMat);
+    rotor.position.set(ax, 0.08, az);
+    root.add(arm, rotor);
+    rotors.push(rotor);
+  }
+
+  const beam = new THREE.Mesh(
+    new THREE.ConeGeometry(1.45, 2.7, 14, 1, true),
+    new THREE.MeshBasicMaterial({
+      color: 0xef4444,
+      transparent: true,
+      opacity: 0.22,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    }),
+  );
+  beam.position.set(0, -1.4, 0);
+  root.add(beam);
+
+  return { root, rotors, beam };
+}
+
+export interface GlidePonchoRig3D {
+  root: THREE.Group;
+  wingL: THREE.Mesh;
+  wingR: THREE.Mesh;
+  tail: THREE.Mesh;
+}
+
+/** A1 — Billowy Andean Poncho/Cape that opens & flutters during Double-Jump Glide */
+export function createGlidePonchoMesh(): GlidePonchoRig3D {
+  const root = new THREE.Group();
+  const clothMat = new THREE.MeshStandardMaterial({
+    color: 0x1e3a8a,
+    roughness: 0.65,
+    side: THREE.DoubleSide,
+  });
+  const trimY = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.45, side: THREE.DoubleSide });
+  const trimR = new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.45, side: THREE.DoubleSide });
+
+  const wingGeo = new THREE.BoxGeometry(0.72, 0.04, 0.92);
+  const wingL = new THREE.Mesh(wingGeo, clothMat);
+  wingL.position.set(-0.46, 0.02, -0.22);
+  const bandL = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.045, 0.14), trimY);
+  bandL.position.set(0, 0, -0.38);
+  wingL.add(bandL);
+
+  const wingR = new THREE.Mesh(wingGeo, clothMat);
+  wingR.position.set(0.46, 0.02, -0.22);
+  const bandR = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.045, 0.14), trimY);
+  bandR.position.set(0, 0, -0.38);
+  wingR.add(bandR);
+
+  const tail = new THREE.Mesh(new THREE.BoxGeometry(0.78, 0.04, 0.95), clothMat);
+  tail.position.set(0, -0.02, -0.52);
+  const tailTrim = new THREE.Mesh(new THREE.BoxGeometry(0.78, 0.045, 0.14), trimR);
+  tailTrim.position.set(0, 0, -0.4);
+  tail.add(tailTrim);
+
+  root.add(wingL, wingR, tail);
+  return { root, wingL, wingR, tail };
+}
+
+/** A6 — Semi-transparent glowing cyan Ghost Racer for Personal-Best Time Trials */
+export function createGhostRacerMesh(isKart: boolean): THREE.Group {
+  const g = new THREE.Group();
+  const ghostMat = new THREE.MeshBasicMaterial({
+    color: 0x38bdf8,
+    transparent: true,
+    opacity: 0.42,
+    depthWrite: false,
+  });
+  const rimMat = new THREE.MeshBasicMaterial({
+    color: 0xe0f2fe,
+    transparent: true,
+    opacity: 0.65,
+    wireframe: true,
+  });
+
+  if (isKart) {
+    const deck = new THREE.Mesh(new THREE.BoxGeometry(1.05, 0.28, 2.0), ghostMat);
+    deck.position.y = 0.42;
+    const wire = new THREE.Mesh(new THREE.BoxGeometry(1.08, 0.3, 2.04), rimMat);
+    wire.position.y = 0.42;
+    const driver = new THREE.Mesh(new THREE.CapsuleGeometry(0.26, 0.55, 6, 8), ghostMat);
+    driver.position.set(0, 1.0, -0.1);
+    g.add(deck, wire, driver);
+  } else {
+    const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.28, 0.85, 6, 10), ghostMat);
+    body.position.y = 0.95;
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.22, 10, 8), ghostMat);
+    head.position.y = 1.65;
+    const halo = new THREE.Mesh(new THREE.RingGeometry(0.45, 0.65, 16), rimMat);
+    halo.rotation.x = -Math.PI / 2;
+    halo.position.y = 0.08;
+    g.add(body, head, halo);
+  }
+  return g;
+}
+
+
+/** A4 — Sleek Road Bicycle for Free Roam & Cycling */
+export function createRoadBikeMesh(accentHex = 0xec4899): THREE.Group {
+  const bike = new THREE.Group();
+  const frameMat = new THREE.MeshStandardMaterial({ color: accentHex, roughness: 0.35, metalness: 0.45 });
+  const tireMat = new THREE.MeshStandardMaterial({ color: 0x18181b, roughness: 0.85 });
+  const wheelGeo = new THREE.TorusGeometry(0.42, 0.06, 8, 18);
+  const wFront = new THREE.Mesh(wheelGeo, tireMat);
+  wFront.rotation.y = Math.PI / 2;
+  wFront.position.set(0, 0.44, 0.68);
+  const wBack = new THREE.Mesh(wheelGeo, tireMat);
+  wBack.rotation.y = Math.PI / 2;
+  wBack.position.set(0, 0.44, -0.68);
+  const topTube = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 1.32, 8), frameMat);
+  topTube.rotation.x = Math.PI / 2;
+  topTube.position.set(0, 0.84, 0);
+  const seatPost = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.56, 8), frameMat);
+  seatPost.position.set(0, 0.68, -0.28);
+  const fork = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.68, 8), frameMat);
+  fork.position.set(0, 0.72, 0.58);
+  fork.rotation.x = 0.2;
+  const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.58, 8), tireMat);
+  bar.rotation.z = Math.PI / 2;
+  bar.position.set(0, 1.05, 0.52);
+  bike.add(wFront, wBack, topTube, seatPost, fork, bar);
+  bike.userData = { wFront, wBack };
+  return bike;
+}
+
+
+/** E1 — Honest Karma: Colorful Tricolor Flowerbed + festive post */
+export function createKarmaFlowerbedMesh(): THREE.Group {
+  const g = new THREE.Group();
+  const box = new THREE.Mesh(
+    new THREE.BoxGeometry(2.2, 0.35, 0.9),
+    new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.85 }),
+  );
+  box.position.y = 0.18;
+  const bush = new THREE.Mesh(
+    new THREE.BoxGeometry(2.0, 0.25, 0.72),
+    new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.9 }),
+  );
+  bush.position.y = 0.42;
+  g.add(box, bush);
+  const colors = [0xfacc15, 0xec4899, 0xef4444, 0x38bdf8, 0xf59e0b];
+  for (let i = 0; i < 6; i++) {
+    const fl = new THREE.Mesh(
+      new THREE.SphereGeometry(0.13, 8, 6),
+      new THREE.MeshStandardMaterial({ color: colors[i % colors.length], roughness: 0.5 }),
+    );
+    fl.position.set(-0.75 + i * 0.3, 0.6, (i % 2 === 0 ? 0.15 : -0.15));
+    g.add(fl);
+  }
+  return g;
+}
+
+/** E1 — Corrupt Karma: Street Pothole + Warning Cone */
+export function createKarmaPotholeMesh(): THREE.Group {
+  const g = new THREE.Group();
+  const hole = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.95, 0.95, 0.04, 14),
+    new THREE.MeshStandardMaterial({ color: 0x1c1917, roughness: 0.95 }),
+  );
+  hole.position.y = 0.025;
+  const puddle = new THREE.Mesh(
+    new THREE.CircleGeometry(0.68, 12),
+    new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.2, metalness: 0.4 }),
+  );
+  puddle.rotation.x = -Math.PI / 2;
+  puddle.position.y = 0.05;
+  const cone = new THREE.Mesh(
+    new THREE.ConeGeometry(0.2, 0.58, 8),
+    new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.55 }),
+  );
+  cone.position.set(0.85, 0.29, 0.35);
+  g.add(hole, puddle, cone);
+  return g;
+}
+
+/** E2 — Interactive Ecuadorian Easter Egg Secret Prop */
+export function createEasterEggPropMesh(variant: number): THREE.Group {
+  const g = new THREE.Group();
+  const v = variant % 3;
+  if (v === 0) {
+    // Classic stray street soccer ball with golden sparkle ring
+    const ball = new THREE.Mesh(
+      new THREE.SphereGeometry(0.32, 12, 10),
+      new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.45 }),
+    );
+    ball.position.y = 0.32;
+    const stripe = new THREE.Mesh(
+      new THREE.TorusGeometry(0.31, 0.04, 6, 12),
+      new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.4 }),
+    );
+    stripe.position.y = 0.32;
+    g.add(ball, stripe);
+  } else if (v === 1) {
+    // Antique golden Quito street lantern
+    const base = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.24, 0.3, 0.9, 10),
+      new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.6, metalness: 0.4 }),
+    );
+    base.position.y = 0.45;
+    const orb = new THREE.Mesh(
+      new THREE.SphereGeometry(0.26, 12, 10),
+      new THREE.MeshStandardMaterial({
+        color: 0xfef08a,
+        emissive: 0xf59e0b,
+        emissiveIntensity: 0.85,
+        roughness: 0.2,
+      }),
+    );
+    orb.position.y = 1.1;
+    g.add(base, orb);
+  } else {
+    // Golden Ecuadorian mini-monument bell
+    const ped = new THREE.Mesh(
+      new THREE.BoxGeometry(0.75, 0.5, 0.75),
+      new THREE.MeshStandardMaterial({ color: 0x78716c, roughness: 0.85 }),
+    );
+    ped.position.y = 0.25;
+    const bell = new THREE.Mesh(
+      new THREE.ConeGeometry(0.32, 0.58, 12),
+      new THREE.MeshStandardMaterial({ color: 0xeab308, roughness: 0.28, metalness: 0.78 }),
+    );
+    bell.position.y = 0.78;
+    g.add(ped, bell);
+  }
+  const ring = new THREE.Mesh(
+    new THREE.RingGeometry(0.55, 0.72, 18),
+    new THREE.MeshBasicMaterial({
+      color: 0xfacc15,
+      side: THREE.DoubleSide,
+      transparent: true,
+      opacity: 0.6,
+      depthWrite: false,
+    }),
+  );
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.y = 0.05;
+  g.add(ring);
+  return g;
+}

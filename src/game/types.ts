@@ -384,6 +384,7 @@ export interface HudSnapshot {
   relicFound: boolean;
   isEndless: boolean;
   isFreeRoam: boolean;
+  freeRoamVehicle?: 'foot' | 'bike' | 'kart';
   nearBall: boolean;
   soccerScoreText: string | null;
   raceProgress: number | null; // 0..1 for marcha_olimpica / ciclismo_cumbre / coches_madera
@@ -406,7 +407,7 @@ export interface HudSnapshot {
     target: { x: number; z: number } | null;
   } | null;
   cutscene: {
-    kind: 'tiktok' | 'gol_2001' | 'intro_dance' | 'story_pan' | 'memorial';
+    kind: 'tiktok' | 'gol_2001' | 'intro_dance' | 'story_pan' | 'memorial' | 'musicos_fp';
     shot?: 'player' | 'crowd';
     handle?: string;
     caption: string;
@@ -479,6 +480,10 @@ export interface SaveProgress {
   dailyCompletedDate: string | null;
   hapticsEnabled: boolean;
   fpSensitivity: number; // 0.6 .. 2.0
+  /** Fuerza de la sacudida de cámara, 0 (nada) .. 1 (normal). */
+  shakeStrength: number;
+  /** Sirenas y luces fijas en vez de parpadear. */
+  reduceFlashes: boolean;
   showMinimap: boolean;
   tutorialSeen: boolean;
   selectedPetId: PetId;
@@ -488,6 +493,14 @@ export interface SaveProgress {
   kartColor: string;
   kartNumber: number;
   ecuavoleyTeamName: string;
+  /** Nombre que el jugador escribe en su pasaporte ('' = aún sin nombre). */
+  playerName: string;
+  /** Provincia de origen del pasaporte. */
+  playerProvince: string;
+  /** Color de fondo de la foto del pasaporte. */
+  photoBg: string;
+  /** Ya pasó por «Crea tu pasaporte» (o lo dejó para luego). */
+  passportCreated: boolean;
   loginStreak: number;
   lastStreakClaimDate: string | null;
 }

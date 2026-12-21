@@ -1,14 +1,16 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ERAS } from '../game/eras';
 import {
   HIMNO_NACIONAL_CLIP,
   historicalAudio,
   type AudioPlaybackState,
 } from '../game/historicalAudio';
-import { Music, Settings, SkipForward } from 'lucide-react';
+import { Settings } from 'lucide-react';
 import { computePoliticalVerdict } from '../game/rules';
 import { DIFFICULTY_CONFIGS } from '../game/skinsAndShop';
-import type { DifficultyId, GameOutcome, GamePhase, RunStats } from '../game/types';
+import type { CameraMode, DifficultyId, GameOutcome, GamePhase, RunStats } from '../game/types';
+import { PauseMenu } from './PauseMenu';
+import { useOverlay } from './ui';
 
 interface StatusModalProps {
   phase: GamePhase;
@@ -24,6 +26,12 @@ interface StatusModalProps {
   onReturnTitle: () => void;
   difficulty: DifficultyId;
   onOpenSettings: () => void;
+  muted: boolean;
+  cameraMode: CameraMode;
+  onOpenHelp: () => void;
+  onToggleMute: () => void;
+  onToggleCamera: () => void;
+  onPhotoMode: () => void;
 }
 
 export function StatusModal({
@@ -40,6 +48,12 @@ export function StatusModal({
   onReturnTitle,
   difficulty,
   onOpenSettings,
+  muted,
+  cameraMode,
+  onOpenHelp,
+  onToggleMute,
+  onToggleCamera,
+  onPhotoMode,
 }: StatusModalProps) {
   const [audioState, setAudioState] = useState<AudioPlaybackState>(() =>
     historicalAudio.getState(),
@@ -49,7 +63,34 @@ export function StatusModal({
     return historicalAudio.subscribe(setAudioState);
   }, []);
 
+  // Fin de partida: «atrás» no lo cierra (hay que elegir), pero el foco queda dentro.
+  const gameoverRef = useRef<HTMLDivElement>(null);
+  useOverlay(phase === 'gameover', null, gameoverRef);
+
   if (phase !== 'paused' && phase !== 'gameover') return null;
+
+  if (phase === 'paused') {
+    return (
+      <PauseMenu
+        eraIndex={eraIndex}
+        stats={stats}
+        difficulty={difficulty}
+        muted={muted}
+        cameraMode={cameraMode}
+        onResume={onResume}
+        onRestart={onRestart}
+        onOpenEpisodes={onOpenEpisodes}
+        onOpenShop={onOpenShop}
+        onOpenSummary={onOpenSummary}
+        onReturnTitle={onReturnTitle}
+        onOpenSettings={onOpenSettings}
+        onOpenHelp={onOpenHelp}
+        onToggleMute={onToggleMute}
+        onToggleCamera={onToggleCamera}
+        onPhotoMode={onPhotoMode}
+      />
+    );
+  }
 
   const era = ERAS[eraIndex] || ERAS[0];
   const verdict = outcome === 'victory' ? computePoliticalVerdict(stats) : null;
@@ -59,16 +100,11 @@ export function StatusModal({
 
   return (
     <div
+      ref={gameoverRef}
       className="fixed inset-0 z-40 flex items-center justify-center p-4 sm:p-6 bg-slate-950/85 overflow-y-auto"
       role="dialog"
       aria-modal="true"
-      aria-label={
-        phase === 'paused'
-          ? 'Juego en Pausa'
-          : outcome === 'victory'
-            ? 'Veredicto y Reflexión Histórica Final'
-            : 'Fin de la Partida'
-      }
+      aria-label={outcome === 'victory' ? 'Veredicto y Reflexión Histórica Final' : 'Fin de la Partida'}
       data-testid="status-modal"
     >
       <div
@@ -76,138 +112,6 @@ export function StatusModal({
           outcome === 'victory' ? 'max-w-2xl max-h-[90vh] overflow-y-auto' : 'max-w-lg'
         }`}
       >
-        {phase === 'paused' && (
-          <>
-            <div className="text-xs font-mono-num font-bold text-amber-400">
-              PAUSA · {era.yearLabel} · {era.locationLabel}
-            </div>
-            <h2 className="font-game text-3xl font-bold text-white mt-1">
-              {era.title}
-            </h2>
-            <p className="mt-1 text-sm text-slate-300">
-              {era.subtitle} — Protagonista: {era.leaderName}
-            </p>
-
-            {/* Open horizontal metrics separated by hairlines (no sub-cards) */}
-            <div className="grid grid-cols-3 gap-4 mt-5 py-4 border-y border-white/12 text-center">
-              <div>
-                <div className="text-[11px] uppercase tracking-wider text-slate-400">Puntaje</div>
-                <div className="font-mono-num text-xl font-bold text-white mt-0.5">
-                  {Math.round(stats.score)}
-                </div>
-              </div>
-              <div>
-                <div className="text-[11px] uppercase tracking-wider text-slate-400">Integridad</div>
-                <div className="font-mono-num text-xl font-bold text-emerald-400 mt-0.5">
-                  {Math.round(stats.integridad)}%
-                </div>
-              </div>
-              <div>
-                <div className="text-[11px] uppercase tracking-wider text-slate-400">Pueblo</div>
-                <div className="font-mono-num text-xl font-bold text-amber-400 mt-0.5">
-                  {Math.round(stats.popularidad)}
-                </div>
-              </div>
-            </div>
-
-            {stats.activeConsequenceLabel && (
-              <p className="mt-3 text-xs text-amber-300 font-medium border-l-2 border-amber-400 pl-2.5">
-                Consecuencia vigente: {stats.activeConsequenceLabel}
-              </p>
-            )}
-
-            <div className="mt-5 flex flex-col gap-2.5">
-              <button
-                type="button"
-                onClick={onResume}
-                className="game-btn game-btn-gold text-base px-6 py-2.5"
-              >
-                Reanudar Partida
-              </button>
-
-              {/* Selector rápido de música ecuatoriana */}
-              <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-lg bg-white/5 border border-white/10">
-                <div className="flex items-center gap-2 min-w-0">
-                  <Music className="w-4 h-4 text-amber-300 shrink-0" />
-                  <span className="text-xs font-bold text-slate-200 truncate">
-                    {audioState.currentTrackTitle}
-                  </span>
-                </div>
-                <div className="flex items-center gap-1.5 shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => historicalAudio.toggleAnthem()}
-                    className={`game-btn text-xs px-2.5 py-1 ${
-                      audioState.anthemPlaying ? 'game-btn-crimson' : 'game-btn-blue'
-                    }`}
-                  >
-                    {audioState.anthemPlaying ? '■ Detener' : '▶ Sonar'}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => historicalAudio.nextTrack()}
-                    className="game-btn game-btn-dark text-xs px-2 py-1 flex items-center gap-1"
-                    title="Siguiente canción ecuatoriana"
-                    aria-label="Siguiente canción ecuatoriana"
-                  >
-                    <SkipForward className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-2.5">
-                <button
-                  type="button"
-                  onClick={onOpenSettings}
-                  className="game-btn game-btn-blue text-sm px-3 py-2 flex items-center justify-center gap-1.5"
-                >
-                  <Settings className="w-4 h-4" />
-                  Configuración
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onOpenSummary(era.id)}
-                  className="game-btn game-btn-dark text-sm px-3 py-2"
-                >
-                  Resumen Histórico
-                </button>
-              </div>
-              <div className="grid grid-cols-2 gap-2.5">
-                <button
-                  type="button"
-                  onClick={onOpenEpisodes}
-                  className="game-btn game-btn-dark text-sm px-3 py-2"
-                >
-                  Episodios ({ERAS.length})
-                </button>
-                <button
-                  type="button"
-                  onClick={onOpenShop}
-                  className="game-btn game-btn-dark text-sm px-3 py-2"
-                >
-                  Tienda y Ropa
-                </button>
-              </div>
-              <div className="grid grid-cols-2 gap-2.5">
-                <button
-                  type="button"
-                  onClick={onRestart}
-                  className="game-btn game-btn-dark text-sm px-4 py-2"
-                >
-                  Reiniciar Capítulo
-                </button>
-                <button
-                  type="button"
-                  onClick={onReturnTitle}
-                  className="game-btn game-btn-crimson text-sm px-4 py-2"
-                >
-                  Menú Principal
-                </button>
-              </div>
-            </div>
-          </>
-        )}
-
         {phase === 'gameover' && outcome === 'victory' && verdict && (
           <div data-testid="victory-reflection-panel">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -235,19 +139,19 @@ export function StatusModal({
             {/* Open metrics row */}
             <div className="grid grid-cols-3 gap-4 mt-5 py-4 border-y border-white/12 text-center">
               <div>
-                <div className="text-[11px] uppercase tracking-wider text-slate-400">Puntaje / Récord</div>
+                <div className="text-[12px] uppercase tracking-wider text-slate-400">Puntaje / Récord</div>
                 <div className="font-mono-num text-base sm:text-lg font-bold text-white mt-0.5">
                   {Math.round(stats.score)} / {Math.max(bestScore, Math.round(stats.score))}
                 </div>
               </div>
               <div>
-                <div className="text-[11px] uppercase tracking-wider text-slate-400">Integridad</div>
+                <div className="text-[12px] uppercase tracking-wider text-slate-400">Integridad</div>
                 <div className="font-mono-num text-base sm:text-lg font-bold text-emerald-400 mt-0.5">
                   {Math.round(stats.integridad)}%
                 </div>
               </div>
               <div>
-                <div className="text-[11px] uppercase tracking-wider text-slate-400">Decisiones</div>
+                <div className="text-[12px] uppercase tracking-wider text-slate-400">Decisiones</div>
                 <div className="font-mono-num text-base sm:text-lg font-bold text-amber-400 mt-0.5">
                   {stats.honestChoices} Honestas / {stats.corruptChoices} Corruptas
                 </div>
@@ -310,7 +214,7 @@ export function StatusModal({
                           {item.yearLabel} · {item.eraTitle}
                         </span>
                         <span
-                          className={`font-mono-num text-[11px] font-bold ${
+                          className={`font-mono-num text-[12px] font-bold ${
                             item.choiceId === 'honest' ? 'text-emerald-400' : 'text-red-400'
                           }`}
                         >
@@ -388,19 +292,19 @@ export function StatusModal({
 
             <div className="grid grid-cols-3 gap-4 mt-5 py-4 border-y border-white/12 text-center">
               <div>
-                <div className="text-[11px] uppercase tracking-wider text-slate-400">Época</div>
+                <div className="text-[12px] uppercase tracking-wider text-slate-400">Época</div>
                 <div className="font-mono-num text-base font-bold text-white mt-0.5">
                   {era.yearLabel} ({eraIndex + 1}/{ERAS.length})
                 </div>
               </div>
               <div>
-                <div className="text-[11px] uppercase tracking-wider text-slate-400">Puntaje / Récord</div>
+                <div className="text-[12px] uppercase tracking-wider text-slate-400">Puntaje / Récord</div>
                 <div className="font-mono-num text-base font-bold text-amber-400 mt-0.5">
                   {Math.round(stats.score)} / {Math.max(bestScore, Math.round(stats.score))}
                 </div>
               </div>
               <div>
-                <div className="text-[11px] uppercase tracking-wider text-slate-400">Denuncias</div>
+                <div className="text-[12px] uppercase tracking-wider text-slate-400">Denuncias</div>
                 <div className="font-mono-num text-base font-bold text-sky-400 mt-0.5">
                   {stats.denunciasLanded}
                 </div>

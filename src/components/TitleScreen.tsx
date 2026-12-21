@@ -1,10 +1,10 @@
-import { BookMarked, Calendar, Flame, Gamepad2, Gift, HelpCircle, IdCard, Layers, Music, Play, Settings, ShieldCheck, ShoppingBag, SkipForward, Sliders, Trophy } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { BookMarked, Calendar, Flame, Gamepad2, Gift, Layers, Play, Settings, ShoppingBag, Trophy } from 'lucide-react';
+import { useState } from 'react';
 import { ERAS } from '../game/eras';
-import { historicalAudio, type AudioPlaybackState } from '../game/historicalAudio';
 import { getDailyStreakStatus } from '../game/rules';
 import { FUN_FACTS, pickTagline } from '../game/titleCopy';
 import type { SaveProgress } from '../game/types';
+import { getEcuadorRank } from './PassportModal';
 import { Button, IconButton } from './ui';
 
 interface TitleScreenProps {
@@ -20,9 +20,6 @@ interface TitleScreenProps {
   onOpenStreak: () => void;
   onOpenAchievements: () => void;
   onOpenSettings: () => void;
-  onOpenHelp: () => void;
-  onCycleGraphics: () => void;
-  onOpenLegal: () => void;
 }
 
 export function TitleScreen({
@@ -38,25 +35,14 @@ export function TitleScreen({
   onOpenStreak,
   onOpenAchievements,
   onOpenSettings,
-  onOpenHelp,
-  onCycleGraphics,
-  onOpenLegal,
 }: TitleScreenProps) {
   const streakStatus = getDailyStreakStatus(save);
-  const [audioState, setAudioState] = useState<AudioPlaybackState>(() =>
-    historicalAudio.getState(),
-  );
   const [tagline] = useState(pickTagline);
+  const rank = getEcuadorRank(
+    save.completedEras.length,
+    Object.values(save.eraStars).reduce((a, b) => a + b, 0),
+  );
   const continueIndex = Math.min(save.highestEraIndex, ERAS.length - 1);
-
-  useEffect(() => historicalAudio.subscribe(setAudioState), []);
-
-  const qualityLabel =
-    save.graphicsQuality === 'alta'
-      ? 'Alta'
-      : save.graphicsQuality === 'media'
-        ? 'Media'
-        : 'Auto';
 
   // La cinta se duplica para que el bucle de la animación no tenga saltos.
   const news = [...FUN_FACTS, ...FUN_FACTS];
@@ -75,34 +61,6 @@ export function TitleScreen({
       <div className="relative z-10 flex-1 min-w-0 min-h-0">
       {/* Utilidades arriba a la derecha (flotan: no restan altura a la portada) */}
       <div className="absolute top-0 right-0 flex items-center gap-2 pointer-events-auto">
-        <Button
-          variant="dark"
-          size="sm"
-          icon={Sliders}
-          iconClassName="text-[var(--ec-yellow)]"
-          onClick={onCycleGraphics}
-          aria-label="Calidad gráfica"
-        >
-          3D: {qualityLabel}
-        </Button>
-        <IconButton
-          icon={Music}
-          label={audioState.anthemPlaying ? `Detener: ${audioState.currentTrackTitle}` : `Reproducir: ${audioState.currentTrackTitle}`}
-          active={audioState.anthemPlaying}
-          onClick={() => historicalAudio.toggleAnthem()}
-        />
-        {audioState.anthemPlaying && (
-          <Button
-            variant="dark"
-            size="sm"
-            icon={SkipForward}
-            iconClassName="text-[var(--ec-yellow)]"
-            onClick={() => historicalAudio.nextTrack()}
-            aria-label="Siguiente canción ecuatoriana"
-          >
-            <span className="max-w-[110px] truncate">{audioState.currentTrackTitle}</span>
-          </Button>
-        )}
         <IconButton
           icon={Gift}
           label={streakStatus.canClaim ? 'Cobrar La Yapa del Día' : 'Racha Diaria'}
@@ -110,12 +68,17 @@ export function TitleScreen({
           iconClassName={streakStatus.canClaim ? 'text-slate-950 animate-bounce' : 'text-[var(--ec-yellow)]'}
           onClick={onOpenStreak}
         />
-        <IconButton
-          icon={IdCard}
-          label="Pasaporte Ecuatoriano"
-          iconClassName="text-sky-300"
-          onClick={onOpenPassport}
-        />
+        <button type="button" className="passport-btn" onClick={onOpenPassport} aria-label={`Mi pasaporte: ${rank.title}`}>
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" strokeWidth="1.6" />
+            <circle cx="12" cy="8.5" r="2.2" fill="currentColor" />
+            <path d="M5 16 L10 10.5 L12.5 13.5 L15 10 L19 16 Z" fill="currentColor" />
+          </svg>
+          <span className="passport-btn-text">
+            <span className="passport-btn-title">Pasaporte</span>
+            <span className="passport-btn-rank">{save.playerName || rank.title}</span>
+          </span>
+        </button>
         <IconButton
           icon={BookMarked}
           label="Álbum de Estampas"
@@ -128,19 +91,12 @@ export function TitleScreen({
           iconClassName="text-[var(--ec-yellow)]"
           onClick={onOpenAchievements}
         />
-        <IconButton
-          icon={HelpCircle}
-          label="Cómo jugar"
-          iconClassName="text-[var(--ec-yellow)]"
-          onClick={onOpenHelp}
-        />
         <IconButton icon={Settings} label="Ajustes" onClick={onOpenSettings} />
-        <IconButton icon={ShieldCheck} label="Aviso legal" onClick={onOpenLegal} />
       </div>
 
       {/* Portada: titular, frase y acciones */}
       <div className="h-full flex flex-col justify-center max-w-[380px] pointer-events-auto">
-        <div className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.18em] text-white/85">
+        <div className="flex items-center gap-2 text-[12px] font-bold uppercase tracking-[0.18em] text-white/85">
           <span className="bg-[var(--ec-red)] text-white px-1.5 py-0.5 rounded-sm">Aventura 3D</span>
           <span className="hud-shadow">
             {ERAS.length} lugares · {save.foundRelics.length} reliquias

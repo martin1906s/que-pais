@@ -1,5 +1,5 @@
 import { Music, Square, Volume2, X } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ERAS } from '../game/eras';
 import {
   HIMNO_NACIONAL_CLIP,
@@ -7,7 +7,7 @@ import {
   type AudioPlaybackState,
 } from '../game/historicalAudio';
 import { PORTRAIT_ASSETS } from '../game/portraits';
-import { uiTick } from './ui';
+import { uiTick, useOverlay } from './ui';
 
 interface HistoricalSummaryDrawerProps {
   eraId: string | null;
@@ -31,10 +31,13 @@ export function HistoricalSummaryDrawer({ eraId, onClose }: HistoricalSummaryDra
     onClose();
   };
 
+  const rootRef = useRef<HTMLDivElement>(null);
+  useOverlay(Boolean(eraId), close, rootRef);
+
   useEffect(() => {
     if (!eraId) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.code === 'Escape' || e.code === 'KeyH') {
+      if (e.code === 'KeyH') {
         e.preventDefault();
         historicalAudio.stopNarration();
         onClose();
@@ -63,6 +66,7 @@ export function HistoricalSummaryDrawer({ eraId, onClose }: HistoricalSummaryDra
 
   return (
     <div
+      ref={rootRef}
       className="news-backdrop fixed inset-0 z-50 flex items-stretch justify-center gap-2 p-2 sm:p-3 bg-black/80 safe-hud"
       role="dialog"
       aria-modal="true"

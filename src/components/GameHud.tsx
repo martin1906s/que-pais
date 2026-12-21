@@ -1,10 +1,11 @@
-import { BookOpen, Camera, Clock, Eye, FastForward, Heart, HelpCircle, MessageCircle, Music, Orbit, Pause, Share2, Smile, Swords, Target, Video, Volume2, VolumeX, Zap } from 'lucide-react';
+import { Clock, Coins, Eye, Flag, Flame, Pause, Shield, Smile, Star, Swords, Target, Users, Zap } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { historicalAudio, type AudioPlaybackState } from '../game/historicalAudio';
 import { isTouchDevice } from '../game/native';
 import { computeAdjustedActionCost } from '../game/rules';
 import { getPlayerUpgradeModifiers } from '../game/skinsAndShop';
 import type { HudSnapshot, PostcardPose, QuickEmoteId, ShopUpgradeId } from '../game/types';
+import { CutsceneOverlay } from './CutsceneOverlay';
 import { TouchControls } from './TouchControls';
 
 interface GameHudProps {
@@ -13,12 +14,11 @@ interface GameHudProps {
   showTutorial: boolean;
   onDismissTutorial: () => void;
   onExitFreeRoam: () => void;
+  onToggleFreeRoamVehicle?: () => void;
   unlockedUpgrades: ShopUpgradeId[];
-  muted: boolean;
-  onToggleMute: () => void;
+  /** Sube cada vez que el menú de pausa pide el modo foto. */
+  photoRequest: number;
   onPause: () => void;
-  onOpenSummary: () => void;
-  onOpenHelp: () => void;
   onInteract: () => void;
   onInteractHeld: (held: boolean) => void;
   onJoystick: (x: number, y: number) => void;
@@ -27,7 +27,6 @@ interface GameHudProps {
   onTapTiming: () => void;
   onUltimate: () => void;
   onSkipCutscene: () => void;
-  onToggleCamera: () => void;
   onRotateCamera: (dx: number, dy: number) => void;
   onSetPostcardPose?: (pose: PostcardPose | null) => void;
   onQuickEmote?: (emote: QuickEmoteId) => void;
@@ -39,14 +38,19 @@ interface GameHudProps {
   onDismissArcadeTutorial?: () => void;
 }
 
+/** Cuánto se ve la tarjeta de misión y cuánto tarda en encogerse. */
+const BRIEFING_SHOW_MS = 4200;
+const BRIEFING_LEAVE_MS = 280;
+
 function HeartIcon({ filled }: { filled: boolean }) {
   return (
-    <svg viewBox="0 0 24 24" className="w-4 h-4 sm:w-5 sm:h-5 drop-shadow" aria-hidden="true">
+    <svg viewBox="0 0 24 24" className={`hud-heart ${filled ? 'is-full' : ''}`} aria-hidden="true">
       <path
         d="M12 21 4.2 13.8C2.1 11.7 2.1 8.2 4.3 6.1c2-2 5.3-1.8 7.2.4l.5.6.5-.6c1.9-2.2 5.2-2.4 7.2-.4 2.2 2.1 2.2 5.6.1 7.7L12 21z"
-        fill={filled ? '#ef4444' : 'rgba(15,23,42,0.55)'}
-        stroke="#0f172a"
-        strokeWidth="2"
+        fill={filled ? 'var(--ec-red)' : 'rgba(255,255,255,0.14)'}
+        stroke={filled ? '#111' : 'rgba(255,255,255,0.55)'}
+        strokeWidth="2.2"
+        strokeLinejoin="round"
       />
     </svg>
   );
@@ -140,12 +144,10 @@ export function GameHud({
   showTutorial,
   onDismissTutorial,
   onExitFreeRoam,
+  onToggleFreeRoamVehicle,
   unlockedUpgrades,
-  muted,
-  onToggleMute,
+  photoRequest,
   onPause,
-  onOpenSummary,
-  onOpenHelp,
   onInteract,
   onInteractHeld,
   onJoystick,
@@ -154,7 +156,6 @@ export function GameHud({
   onTapTiming,
   onUltimate,
   onSkipCutscene,
-  onToggleCamera,
   onRotateCamera,
   onSetPostcardPose,
   onQuickEmote,
@@ -169,23 +170,28 @@ export function GameHud({
   const lookPointerRef = useRef<{ id: number; x: number; y: number } | null>(null);
   const [photoMode, setPhotoMode] = useState(false);
   const [introToastEra, setIntroToastEra] = useState<number | null>(null);
-  const [audioState, setAudioState] = useState<AudioPlaybackState>(() => historicalAudio.getState());
-  const [radioToast, setRadioToast] = useState<string | null>(null);
-  const emoteIdxRef = useRef(0);
+  const [briefingLeaving, setBriefingLeaving] = useState(false);
+  const leaveTimer = useRef<number | null>(null);
 
-  useEffect(() => historicalAudio.subscribe(setAudioState), []);
-
-  const handleCycleRadio = () => {
-    if (!audioState.anthemPlaying) {
-      historicalAudio.toggleAnthem();
-    } else {
-      historicalAudio.nextTrack();
-    }
-    const nextTitle = historicalAudio.getState().currentTrackTitle;
-    setRadioToast(`♪ ${nextTitle}`);
-    window.setTimeout(() => setRadioToast((prev) => (prev === `♪ ${nextTitle}` ? null : prev)), 2600);
+  // La tarjeta de misión se encoge hacia la píldora del objetivo antes de irse.
+  const dismissBriefing = () => {
+    if (leaveTimer.current !== null) return;
+    setBriefingLeaving(true);
+    leaveTimer.current = window.setTimeout(() => {
+      leaveTimer.current = null;
+      setBriefingLeaving(false);
+      setIntroToastEra(null);
+    }, BRIEFING_LEAVE_MS);
   };
+  useEffect(() => () => {
+    if (leaveTimer.current !== null) window.clearTimeout(leaveTimer.current);
+  }, []);
 
+  useEffect(() => {
+    if (photoRequest > 0) setPhotoMode(true);
+  }, [photoRequest]);
+
+  const emoteIdxRef = useRef(0);
   const handleTapEmote = () => {
     const order: QuickEmoteId[] = ['saludo', 'baile', 'bandera'];
     const emote = order[emoteIdxRef.current % order.length];
@@ -196,7 +202,8 @@ export function GameHud({
   useEffect(() => {
     if (hud.cutscene || hud.isFreeRoam) return;
     setIntroToastEra(hud.eraIndex);
-    const t = window.setTimeout(() => setIntroToastEra(null), 3800);
+    setBriefingLeaving(false);
+    const t = window.setTimeout(dismissBriefing, BRIEFING_SHOW_MS);
     return () => window.clearTimeout(t);
   }, [hud.eraIndex, hud.isFreeRoam, Boolean(hud.cutscene)]);
 
@@ -278,84 +285,12 @@ export function GameHud({
     hud.integridad >= 65 ? '#10b981' : hud.integridad <= 35 ? '#ef4444' : '#f59e0b';
 
   if (hud.cutscene) {
-    const cs = hud.cutscene;
     return (
-      <div className="fixed inset-0 z-40 pointer-events-none flex flex-col justify-between safe-hud">
-        {/* Top Skip Pill */}
-        <div className="flex justify-end pointer-events-auto">
-          <button
-            type="button"
-            onPointerDown={(e) => {
-              e.preventDefault();
-              onSkipCutscene();
-            }}
-            className="game-btn game-btn-dark text-xs px-4 py-1.5"
-          >
-            <span>Saltar</span>
-            <FastForward className="w-3.5 h-3.5" />
-          </button>
-        </div>
-
-        {/* TikTok Parody Right Icons */}
-        {cs.kind === 'tiktok' && (
-          <div className="absolute right-4 bottom-20 flex flex-col items-center gap-4 text-white hud-shadow">
-            <div className="flex flex-col items-center">
-              <Heart className="w-7 h-7 text-rose-500 fill-rose-500 animate-bounce" />
-              <span className="text-[10px] font-bold">142K</span>
-            </div>
-            <div className="flex flex-col items-center">
-              <MessageCircle className="w-7 h-7" />
-              <span className="text-[10px] font-bold">8.4K</span>
-            </div>
-            <div className="flex flex-col items-center">
-              <Share2 className="w-7 h-7" />
-              <span className="text-[10px] font-bold">21K</span>
-            </div>
-          </div>
-        )}
-
-        {/* Bottom Caption (cinematic bars for story_pan / memorial / gol_2001) */}
-        <div
-          className={`max-w-2xl ${
-            cs.kind === 'gol_2001' || cs.kind === 'memorial' || cs.kind === 'story_pan'
-              ? 'mx-auto text-center mb-4'
-              : 'mb-2 pr-16'
-          } hud-shadow`}
-        >
-          {cs.kind === 'memorial' && (
-            <div className="text-[10px] font-bold uppercase tracking-[0.28em] text-purple-200/80 mb-1.5">
-              Memoria Cívica
-            </div>
-          )}
-          {cs.handle && (
-            <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-rose-600/90 text-white text-[11px] font-black mb-1">
-              <span>●</span>
-              <span>{cs.handle}</span>
-            </div>
-          )}
-          <div
-            className={`font-game font-black ${
-              cs.kind === 'gol_2001'
-                ? 'text-2xl sm:text-4xl text-amber-300'
-                : cs.kind === 'memorial'
-                  ? 'text-lg sm:text-2xl text-slate-100 font-semibold italic'
-                  : 'text-base sm:text-xl text-white'
-            }`}
-          >
-            {cs.caption}
-          </div>
-          {cs.subtext && (
-            <div
-              className={`text-xs sm:text-sm font-semibold text-slate-200 mt-1 flex items-center gap-1.5 ${
-                cs.kind === 'tiktok' ? 'justify-start' : 'justify-center'
-              }`}
-            >
-              {cs.kind === 'tiktok' && <Music className="w-3.5 h-3.5 text-amber-300" />}
-              <span>{cs.subtext}</span>
-            </div>
-          )}
-        </div>
-      </div>
+      <CutsceneOverlay
+        key={`${hud.cutscene.kind}-${hud.cutscene.caption}`}
+        cutscene={hud.cutscene}
+        onSkip={onSkipCutscene}
+      />
     );
   }
 
@@ -404,106 +339,150 @@ export function GameHud({
 
       {/* TOP FLOATING STRIP (zero bulky cards!) */}
       <div className="relative z-10 flex items-start justify-between gap-2">
-        {/* Top-Left: Hearts + thin integrity hairline + wallet/score */}
-        <div className="flex flex-col gap-1 hud-shadow">
-          <div className="flex items-center gap-0.5">
-            {Array.from({ length: hud.maxHp }).map((_, i) => (
-              <HeartIcon key={i} filled={i < hud.hp} />
-            ))}
-          </div>
-          <div className="w-28 sm:w-36 h-1.5 bg-slate-950/70 rounded-full overflow-hidden">
-            <div
-              className="h-full transition-transform duration-150 origin-left"
-              style={{
-                backgroundColor: integrityColor,
-                transform: `scaleX(${Math.max(0.03, hud.integridad / 100)})`,
-              }}
-            />
-          </div>
-          {!hud.isMemorial && (
-            <>
-              <div className="w-28 sm:w-36 h-1 bg-slate-950/70 rounded-full overflow-hidden">
-                <div
-                  className="h-full bg-amber-400 origin-left"
-                  style={{ transform: `scaleX(${Math.max(0.02, hud.ultimateRatio)})` }}
-                />
-              </div>
-              <div className="flex items-center gap-2 text-[11px] sm:text-xs font-mono-num font-bold text-slate-100">
-              <span className="text-emerald-300" data-testid="hud-wallet">
-                ${hud.walletPlatica}
-              </span>
-              <span className="text-amber-300">{hud.score}</span>
-              {hud.alliesCount > 0 && (
-                <span className="text-sky-300">+{hud.alliesCount}</span>
-              )}
+        {/* Top-Left: brújula pegada a la esquina + tarjeta de estado a su lado */}
+        <div className={`hud-corner shrink-0 ${showMinimap && hud.minimap ? 'has-map' : ''}`}>
+          <div
+            className="hud-card"
+            role="group"
+            aria-label={`Vidas ${hud.hp} de ${hud.maxHp}. Integridad ${Math.round(hud.integridad)}%`}
+          >
+            <div className="flex items-center gap-[3px]">
+              {Array.from({ length: hud.maxHp }).map((_, i) => (
+                <HeartIcon key={i} filled={i < hud.hp} />
+              ))}
             </div>
-            </>
-          )}
-          {/* Compact Circular Floating Minimap */}
+            <div className="hud-meter-row">
+              <Shield className="w-3.5 h-3.5 shrink-0" style={{ color: integrityColor }} aria-hidden="true" />
+              <span className="hud-meter" aria-hidden="true">
+                <span
+                  style={{
+                    backgroundColor: integrityColor,
+                    transform: `scaleX(${Math.max(0.03, hud.integridad / 100)})`,
+                  }}
+                />
+              </span>
+              <span className="hud-meter-value">{Math.round(hud.integridad)}%</span>
+            </div>
+            {!hud.isMemorial && (
+              <>
+                <div className={`hud-meter-row ${hud.ultimateRatio >= 0.99 ? 'is-ready' : ''}`}>
+                  <Flame className="w-3.5 h-3.5 shrink-0 text-[var(--ec-yellow)]" aria-hidden="true" />
+                  <span className="hud-meter hud-meter-fury" aria-hidden="true">
+                    <span style={{ transform: `scaleX(${Math.max(0.02, hud.ultimateRatio)})` }} />
+                  </span>
+                  <span className="hud-meter-value">
+                    {hud.ultimateRatio >= 0.99 ? '¡YA!' : `${Math.round(hud.ultimateRatio * 100)}%`}
+                  </span>
+                </div>
+                <div className="hud-stats font-mono-num">
+                  <span className="text-[#7ee2a8]" data-testid="hud-wallet" aria-label={`Plata ${hud.walletPlatica} dólares`}>
+                    <Coins className="w-3.5 h-3.5" aria-hidden="true" />${hud.walletPlatica}
+                  </span>
+                  <span className="text-[var(--ec-yellow)]" aria-label={`Puntos ${hud.score}`}>
+                    <Star className="w-3.5 h-3.5" aria-hidden="true" />{hud.score}
+                  </span>
+                  {hud.alliesCount > 0 && (
+                    <span className="text-[#8cc8ff]" aria-label={`Aliados ${hud.alliesCount}`}>
+                      <Users className="w-3.5 h-3.5" aria-hidden="true" />{hud.alliesCount}
+                    </span>
+                  )}
+                </div>
+              </>
+            )}
+          </div>
+
+          {/* Brújula: tú eres la flecha, ★ el objetivo, puntos rojos los represores */}
           {showMinimap && hud.minimap && (
-            <div className="relative w-14 h-14 sm:w-16 sm:h-16 rounded-full bg-slate-950/75 border border-white/25 overflow-hidden mt-1">
+            <div className="hud-map" aria-hidden="true">
+              <div className="hud-map-inner">
+              <span className="hud-map-north">N</span>
               {hud.minimap.enemies.map((en, i) => {
                 const dx = ((en.x - hud.minimap!.px) / 24) * 28;
                 const dz = ((en.z - hud.minimap!.pz) / 24) * 28;
                 return (
                   <span
                     key={i}
-                    className="absolute w-1.5 h-1.5 rounded-full bg-red-500 -translate-x-1/2 -translate-y-1/2"
-                    style={{ left: `${50 + Math.max(-44, Math.min(44, dx))}%`, top: `${50 + Math.max(-44, Math.min(44, dz))}%` }}
+                    className="hud-map-enemy"
+                    style={{ left: `${50 + Math.max(-40, Math.min(40, dx))}%`, top: `${50 + Math.max(-40, Math.min(40, dz))}%` }}
                   />
                 );
               })}
               {hud.minimap.target && (
-                <span
-                  className="absolute w-2 h-2 rounded-full bg-amber-400 -translate-x-1/2 -translate-y-1/2 shadow"
+                <Star
+                  className="hud-map-target"
                   style={{
-                    left: `${50 + Math.max(-42, Math.min(42, ((hud.minimap.target.x - hud.minimap.px) / 24) * 28))}%`,
-                    top: `${50 + Math.max(-42, Math.min(42, ((hud.minimap.target.z - hud.minimap.pz) / 24) * 28))}%`,
+                    left: `${50 + Math.max(-38, Math.min(38, ((hud.minimap.target.x - hud.minimap.px) / 24) * 28))}%`,
+                    top: `${50 + Math.max(-38, Math.min(38, ((hud.minimap.target.z - hud.minimap.pz) / 24) * 28))}%`,
                   }}
                 />
               )}
-              <span className="absolute left-1/2 top-1/2 w-2 h-2 rounded-full bg-emerald-400 border border-white -translate-x-1/2 -translate-y-1/2" />
+              <svg
+                viewBox="0 0 20 20"
+                className="hud-map-player"
+                style={{ transform: `translate(-50%, -50%) rotate(${Math.PI - hud.minimap.facing}rad)` }}
+              >
+                <path d="M10 2 17 17 10 13 3 17Z" fill="var(--ec-yellow)" stroke="#111" strokeWidth="2" strokeLinejoin="round" />
+              </svg>
+              </div>
             </div>
           )}
         </div>
 
         {/* Top-Center: Dynamic Floating Objective / Timer / Wave / Event / Combo / Minigame */}
-        <div className="flex flex-col items-center gap-1.5 max-w-[54vw]">
-          <div className="floating-glass px-3 py-1 rounded-full flex items-center gap-1.5 border-amber-400/45 shadow-md max-w-full">
-            <Target className="w-3.5 h-3.5 text-amber-300 shrink-0" />
-            <span className="text-[11px] sm:text-xs font-extrabold text-white truncate">
-              {liveHint}
-            </span>
-          </div>
-
-          {introToastEra === hud.eraIndex && hud.missionSummary && (
+        <div className="flex flex-col items-center gap-1.5 flex-1 min-w-0">
+          {introToastEra === hud.eraIndex && hud.missionSummary ? (
+            /* Una sola tarjeta: la misión completa al empezar; luego se encoge en el objetivo */
             <button
               type="button"
-              onClick={() => setIntroToastEra(null)}
-              className="pointer-events-auto floating-glass px-3.5 py-1.5 rounded-xl border-amber-400/60 bg-slate-950/85 text-center shadow-xl max-w-md"
+              onClick={dismissBriefing}
+              className={`hud-briefing pointer-events-auto ${briefingLeaving ? 'is-leaving' : ''}`}
+              aria-label={`Misión: ${hud.missionSummary}. Toca para empezar`}
             >
-              <div className="text-[10px] font-black uppercase tracking-wider text-amber-300">
-                {hud.eraTitle} · {hud.missionModeLabel}
-              </div>
-              <div className="text-[11px] text-slate-100 leading-snug mt-0.5">
-                {hud.missionSummary}
-              </div>
+              <span className="hud-briefing-head">
+                <span className="hud-objective-icon" aria-hidden="true">
+                  <Target className="w-3.5 h-3.5" />
+                </span>
+                <span className="hud-briefing-title">{hud.eraTitle}</span>
+                {hud.missionModeLabel && <span className="hud-briefing-mode">{hud.missionModeLabel}</span>}
+              </span>
+              <span className="hud-briefing-text">{hud.missionSummary}</span>
+              <span className="hud-briefing-hint" aria-hidden="true">Toca para empezar ▸</span>
             </button>
+          ) : (
+            <div className="hud-objective max-w-full">
+              <span className="hud-objective-icon" aria-hidden="true">
+                <Target className="w-3.5 h-3.5" />
+              </span>
+              <span className="line-clamp-2">{liveHint}</span>
+            </div>
           )}
 
           <div className="flex items-center gap-1.5 flex-wrap justify-center">
             {hud.isFreeRoam && (
-              <button
-                type="button"
-                onClick={onExitFreeRoam}
-                className="pointer-events-auto floating-glass px-3 py-1 rounded-full text-[11px] font-black text-sky-300 border-sky-400/60"
-              >
-                Turismo Libre · Salir
-              </button>
+              <>
+                <button
+                  type="button"
+                  onClick={onToggleFreeRoamVehicle}
+                  className="pointer-events-auto floating-glass px-3 py-1 rounded-full text-[12px] font-black text-amber-300 border-amber-400/60"
+                >
+                  {hud.freeRoamVehicle === 'bike'
+                    ? '🚲 Bici (Cambiar)'
+                    : hud.freeRoamVehicle === 'kart'
+                      ? '🏎️ Coche (Cambiar)'
+                      : '🚶 A pie · Subir a Bici/Coche'}
+                </button>
+                <button
+                  type="button"
+                  onClick={onExitFreeRoam}
+                  className="pointer-events-auto floating-glass px-3 py-1 rounded-full text-[12px] font-black text-sky-300 border-sky-400/60"
+                >
+                  Turismo Libre · Salir
+                </button>
+              </>
             )}
             {hud.raceProgress !== null && (
               <div className="floating-glass px-3 py-1 rounded-full flex items-center gap-2">
-                <span className="text-[10px] font-black text-amber-300 tracking-wide whitespace-nowrap">
+                <span className="text-[12px] font-black text-amber-300 tracking-wide whitespace-nowrap">
                   {hud.raceLabel ?? 'META'}
                 </span>
                 <div className="w-20 sm:w-32 h-2 bg-slate-900 rounded-full overflow-hidden">
@@ -512,7 +491,7 @@ export function GameHud({
                     style={{ transform: `scaleX(${Math.max(0.03, hud.raceProgress)})` }}
                   />
                 </div>
-                <span className="font-mono-num text-[11px] font-bold text-white">
+                <span className="font-mono-num text-[12px] font-bold text-white">
                   {Math.round(hud.raceProgress * 100)}%
                 </span>
               </div>
@@ -524,9 +503,9 @@ export function GameHud({
             )}
             {hud.missionTimerSec !== null && (
               <div
-                className={`floating-glass px-3 py-0.5 rounded-full flex items-center gap-1.5 font-mono-num text-xs sm:text-sm font-black ${
-                  hud.missionTimerSec <= 8 ? 'text-red-400 border-red-400/60' : 'text-amber-300'
-                }`}
+                className={`hud-timer font-mono-num ${hud.missionTimerSec <= 8 ? 'is-urgent' : ''}`}
+                role="timer"
+                aria-label={`Quedan ${hud.missionTimerSec} segundos`}
               >
                 <Clock className="w-3.5 h-3.5" />
                 <span>{hud.missionTimerSec}s</span>
@@ -543,7 +522,7 @@ export function GameHud({
             )}
 
             {hud.speedBoostActive && (
-              <div className="floating-glass px-2.5 py-0.5 rounded-full flex items-center gap-1 text-[11px] font-black text-cyan-300 border-cyan-400/60">
+              <div className="floating-glass px-2.5 py-0.5 rounded-full flex items-center gap-1 text-[12px] font-black text-cyan-300 border-cyan-400/60">
                 <Zap className="w-3 h-3 fill-current" />
                 <span>TURBO</span>
               </div>
@@ -553,7 +532,7 @@ export function GameHud({
           {hud.activeEventBanner && (
             <div
               key={hud.activeEventBanner.id}
-              className="floating-glass px-3.5 py-1 rounded-full text-[11px] font-extrabold tracking-wide shadow-lg"
+              className="floating-glass px-3.5 py-1 rounded-full text-[12px] font-extrabold tracking-wide shadow-lg"
               style={{ color: hud.activeEventBanner.color, borderColor: `${hud.activeEventBanner.color}88` }}
             >
               ★ {hud.activeEventBanner.title}
@@ -593,7 +572,7 @@ export function GameHud({
 
           {hud.zoneActive && hud.zoneLabel && (
             <div className="floating-glass px-3.5 py-1.5 rounded-full flex items-center gap-2.5">
-              <span className="text-[11px] font-bold text-amber-300 whitespace-nowrap">
+              <span className="text-[12px] font-bold text-amber-300 whitespace-nowrap">
                 {Math.round(hud.zoneProgress * 100)}%
               </span>
               <div className="w-28 sm:w-44 h-2 bg-slate-900 rounded-full overflow-hidden">
@@ -613,7 +592,7 @@ export function GameHud({
                   style={{ transform: `scaleX(${Math.max(0.02, hud.channelProgress)})` }}
                 />
               </div>
-              <span className="text-[11px] font-mono-num font-bold text-emerald-300">
+              <span className="text-[12px] font-mono-num font-bold text-emerald-300">
                 {Math.round(hud.channelProgress * 100)}%
               </span>
             </div>
@@ -629,7 +608,7 @@ export function GameHud({
               }}
               className="pointer-events-auto floating-glass px-4 py-2.5 rounded-2xl border-amber-400/60 flex flex-col items-center gap-1.5 shadow-2xl mt-2"
             >
-              <div className="flex items-center justify-between w-52 sm:w-64 text-[11px] font-bold">
+              <div className="flex items-center justify-between w-52 sm:w-64 text-[12px] font-bold">
                 <span className="text-amber-300 truncate">{hud.timingGame.label}</span>
                 <span className="font-mono-num text-emerald-300">
                   {hud.timingGame.hits}/{hud.timingGame.needed}
@@ -648,17 +627,12 @@ export function GameHud({
                   style={{ left: `${hud.timingGame.cursor * 100}%` }}
                 />
               </div>
-              <span className="text-[10px] font-bold uppercase tracking-widest text-white/85">
+              <span className="text-[12px] font-bold uppercase tracking-widest text-white/85">
                 Toca en la zona verde
               </span>
             </button>
           )}
 
-          {radioToast && (
-            <div className="floating-glass px-3 py-0.5 rounded-full text-[11px] font-bold text-amber-300 border-amber-400/60">
-              {radioToast}
-            </div>
-          )}
           {hud.activeCallout && (
             <div key={hud.activeCallout.id} className="flex items-center gap-2 mt-1">
               {hud.activeCallout.sfxLabel && (
@@ -684,112 +658,32 @@ export function GameHud({
           )}
         </div>
 
-        {/* Top-Right: Compact Chapter Pill + Icon-Only Floating Buttons */}
-        <div className="flex items-center gap-1.5">
-          <div className="floating-glass px-3 py-1.5 rounded-full text-[11px] sm:text-xs font-bold flex items-center gap-2 hud-shadow">
-            <span className="text-amber-300 font-mono-num">{hud.yearLabel}</span>
-            <span className="text-emerald-300 font-mono-num" data-testid="hud-objectives">
+        {/* Top-Right: sello del capítulo + pausa */}
+        <div className="flex items-start gap-2 shrink-0">
+          <div className="hud-chapter" aria-label={`Año ${hud.yearLabel}. Objetivos ${hud.objectivesCollected} de ${hud.objectivesTotal}`}>
+            <span className="hud-chapter-year font-mono-num">{hud.yearLabel}</span>
+            <span className="hud-chapter-goals font-mono-num" data-testid="hud-objectives">
+              <Flag className="w-3.5 h-3.5" aria-hidden="true" />
               {hud.objectivesCollected}/{hud.objectivesTotal}
             </span>
           </div>
-
-          <div className="pointer-events-auto flex items-center gap-1">
-            <button
-              type="button"
-              onClick={handleCycleRadio}
-              className={`game-btn w-8 h-8 sm:w-9 sm:h-9 p-0 ${
-                audioState.anthemPlaying ? 'game-btn-gold' : 'game-btn-dark'
-              }`}
-              aria-label="Radio Ecuatoriana"
-              title={
-                audioState.anthemPlaying
-                  ? `Radio: ${audioState.currentTrackTitle} (toca para cambiar)`
-                  : 'Encender Radio Ecuatoriana'
-              }
-            >
-              <Music className={`w-3.5 h-3.5 ${audioState.anthemPlaying ? 'text-slate-950' : 'text-amber-300'}`} />
-            </button>
-            <button
-              type="button"
-              onClick={handleTapEmote}
-              className="game-btn game-btn-dark w-8 h-8 sm:w-9 sm:h-9 p-0"
-              aria-label="Gesto o baile rápido"
-              title="Saludo / Baile / Bandera Tricolor"
-            >
-              <Smile className="w-3.5 h-3.5 text-pink-300" />
-            </button>
-            <button
-              type="button"
-              onClick={() => setPhotoMode(true)}
-              className="game-btn game-btn-dark w-8 h-8 sm:w-9 sm:h-9 p-0"
-              aria-label="Modo foto"
-              title="Modo foto"
-            >
-              <Camera className="w-3.5 h-3.5 text-emerald-300" />
-            </button>
-            <button
-              type="button"
-              onClick={onToggleCamera}
-              className={`game-btn w-8 h-8 sm:w-9 sm:h-9 p-0 ${
-                hud.cameraMode === 'first'
-                  ? 'game-btn-blue'
-                  : hud.cameraMode === 'free'
-                    ? 'game-btn-emerald'
-                    : 'game-btn-dark'
-              }`}
-              aria-label="Cambiar cámara"
-              title={
-                hud.cameraMode === 'first'
-                  ? 'Primera persona'
-                  : hud.cameraMode === 'free'
-                    ? 'Cámara libre 360°'
-                    : 'Tercera persona'
-              }
-            >
-              {hud.cameraMode === 'first' ? (
-                <Eye className="w-4 h-4 text-white" />
-              ) : hud.cameraMode === 'free' ? (
-                <Orbit className="w-4 h-4 text-white" />
-              ) : (
-                <Video className="w-4 h-4 text-amber-300" />
-              )}
-            </button>
-            <button
-              type="button"
-              onClick={onOpenHelp}
-              className="game-btn game-btn-dark w-8 h-8 sm:w-9 sm:h-9 p-0"
-              aria-label="Cómo jugar"
-              title="Cómo jugar"
-            >
-              <HelpCircle className="w-4 h-4 text-amber-300" />
-            </button>
-            <button
-              type="button"
-              onClick={onOpenSummary}
-              className="game-btn game-btn-dark w-8 h-8 sm:w-9 sm:h-9 p-0"
-              aria-label="Resumen"
-            >
-              <BookOpen className="w-4 h-4 text-sky-300" />
-            </button>
-            <button
-              type="button"
-              onClick={onToggleMute}
-              className={`game-btn w-8 h-8 sm:w-9 sm:h-9 p-0 ${
-                muted ? 'game-btn-crimson' : 'game-btn-dark'
-              }`}
-              aria-label={muted ? 'Activar sonido' : 'Silenciar'}
-            >
-              {muted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
-            </button>
-            <button
-              type="button"
-              onClick={onPause}
-              className="game-btn game-btn-gold w-8 h-8 sm:w-9 sm:h-9 p-0"
-              aria-label="Pausa"
-            >
-              <Pause className="w-4 h-4 fill-current" />
-            </button>
-          </div>
+          {/* Gesto rápido (saludo / baile / bandera): acción del juego, por eso queda a mano */}
+          <button
+            type="button"
+            onClick={handleTapEmote}
+            className="hud-pause hud-emote pointer-events-auto"
+            aria-label="Gesto rápido: saludo, baile o bandera"
+          >
+            <Smile className="w-5 h-5" aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            onClick={onPause}
+            className="hud-pause pointer-events-auto"
+            aria-label="Pausa"
+          >
+            <Pause className="w-5 h-5 fill-current" aria-hidden="true" />
+          </button>
         </div>
       </div>
 

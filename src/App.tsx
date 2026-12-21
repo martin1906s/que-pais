@@ -9,8 +9,8 @@ import { GameHud } from './components/GameHud';
 import { HistoricalSummaryDrawer } from './components/HistoricalSummaryDrawer';
 import { HowToPlayModal } from './components/HowToPlayModal';
 import { LegalDisclaimerModal } from './components/LegalDisclaimerModal';
-import { DifficultyReminder } from './components/DifficultyReminder';
 import { PassportModal } from './components/PassportModal';
+import { PassportSetupModal } from './components/PassportSetupModal';
 import { SettingsModal } from './components/SettingsModal';
 import { ShopWardrobeScreen } from './components/ShopWardrobeScreen';
 import { StampAlbumModal } from './components/StampAlbumModal';
@@ -21,6 +21,7 @@ import { CarondeletEngine } from './game/engine/CarondeletEngine';
 import { ERAS } from './game/eras';
 import { historicalAudio } from './game/historicalAudio';
 import { exitNativeApp, initNativeShell, setHapticsEnabled } from './game/native';
+import { closeTopOverlay } from './components/ui';
 import {
   createDefaultSave,
   createInitialRunStats,
@@ -130,6 +131,10 @@ export default function App() {
   const [arcadeTutorialMode, setArcadeTutorialMode] = useState<'ecuavoley' | 'coches' | null>(null);
   const [albumOpen, setAlbumOpen] = useState(false);
   const [passportOpen, setPassportOpen] = useState(false);
+  /** «Crea tu pasaporte»: al empezar un juego nuevo (tras el aviso legal) o al editar. */
+  const [passportSetup, setPassportSetup] = useState<'create' | 'edit' | null>(() =>
+    save.disclaimerAccepted && !save.passportCreated ? 'create' : null,
+  );
   const [streakOpen, setStreakOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [howToPlayOpen, setHowToPlayOpen] = useState(false);
@@ -137,7 +142,7 @@ export default function App() {
   // 5.1 Fast 10-second first impression: don't block gameplay with a forced tutorial modal on first tap.
   // Players can still open HowToPlayModal anytime via the '?' button in TitleScreen or GameHud.
   /** Cambia en cada partida con combate para volver a mostrar el recordatorio de dificultad. */
-  const [reminderRun, setReminderRun] = useState(0);
+  const [photoRequest, setPhotoRequest] = useState(0);
   const phaseRef = useRef<GamePhase>(phase);
   phaseRef.current = phase;
 
@@ -145,8 +150,6 @@ export default function App() {
   saveRef.current = save;
   const hudEraIdRef = useRef<string>(ERAS[0].id);
   hudEraIdRef.current = hud.eraId;
-  const summaryEraIdRef = useRef<string | null>(summaryEraId);
-  summaryEraIdRef.current = summaryEraId;
 
   const commitSave = useCallback((updater: (prev: SaveProgress) => SaveProgress) => {
     const updated = updater(saveRef.current);
@@ -155,6 +158,10 @@ export default function App() {
     persistSaveProgress(updated);
     setHapticsEnabled(updated.hapticsEnabled);
     engineRef.current?.setFpSensitivity(updated.fpSensitivity);
+    engineRef.current?.setComfort({
+      shakeStrength: updated.shakeStrength,
+      reduceFlashes: updated.reduceFlashes,
+    });
     engineRef.current?.setArcadeCustomization(
       updated.kartColor,
       updated.kartNumber,
@@ -318,6 +325,7 @@ export default function App() {
     engineRef.current = engine;
     engine.setGraphicsQuality(initial.graphicsQuality);
     engine.setFpSensitivity(initial.fpSensitivity);
+    engine.setComfort({ shakeStrength: initial.shakeStrength, reduceFlashes: initial.reduceFlashes });
     engine.setPet(initial.selectedPetId);
     engine.setArcadeCustomization(initial.kartColor, initial.kartNumber, initial.ecuavoleyTeamName);
     setHapticsEnabled(initial.hapticsEnabled);
@@ -345,9 +353,9 @@ export default function App() {
     let cleanup: (() => void) | undefined;
     void initNativeShell(
       () => {
-        if (summaryEraIdRef.current) {
-          setSummaryEraId(null);
-        } else if (phaseRef.current === 'playing') {
+        // Primero la ventana de arriba (ajustes, resumen, pausa…); si no hay, la pantalla.
+        if (closeTopOverlay()) return;
+        if (phaseRef.current === 'playing') {
           engineRef.current?.setPaused(true);
         } else if (phaseRef.current === 'paused') {
           engineRef.current?.setPaused(false);
@@ -372,7 +380,6 @@ export default function App() {
 
   const handleStart = useCallback((startEra = 0) => {
     setSummaryEraId(null);
-    setReminderRun((n) => n + 1);
     document.body.dataset.state = 'playing';
     // 5.1 Fast 10-second first impression: drop straight into the live 3D plaza with a punchy callout
     engineRef.current?.startNewGame(startEra, true);
@@ -380,7 +387,6 @@ export default function App() {
 
   const handleRestart = useCallback(() => {
     setSummaryEraId(null);
-    setReminderRun((n) => n + 1);
     document.body.dataset.state = 'playing';
     engineRef.current?.startNewGame(eraIndex, false);
   }, [eraIndex]);
@@ -487,7 +493,6 @@ export default function App() {
 
   const handleStartEndless = useCallback(() => {
     setSummaryEraId(null);
-    setReminderRun((n) => n + 1);
     document.body.dataset.state = 'playing';
     engineRef.current?.startEndlessMode();
   }, []);
@@ -496,6 +501,10 @@ export default function App() {
     setSummaryEraId(null);
     document.body.dataset.state = 'playing';
     engineRef.current?.startFreeRoam(eraIdx);
+  }, []);
+
+  const handleToggleFreeRoamVehicle = useCallback(() => {
+    engineRef.current?.toggleFreeRoamVehicle();
   }, []);
 
   const handleDismissTutorial = useCallback(() => {
@@ -508,14 +517,16 @@ export default function App() {
     const mods: Array<'first_person' | 'rain' | 'double_speed'> = ['first_person', 'rain', 'double_speed'];
     const mod = mods[daySeed % mods.length];
     setSummaryEraId(null);
-    setReminderRun((n) => n + 1);
     document.body.dataset.state = 'playing';
     engineRef.current?.startDailyChallenge(eraIdx, mod);
   }, []);
 
   const handleResetProgress = useCallback(() => {
+    // Borra todo, también el pasaporte, y vuelve a pedir «Crea tu pasaporte» de una.
     const fresh = { ...createDefaultSave(), disclaimerAccepted: true };
     commitSave(() => fresh);
+    setPassportOpen(false);
+    setPassportSetup('create');
   }, [commitSave]);
 
   const handleToggleCamera = useCallback(() => {
@@ -530,17 +541,10 @@ export default function App() {
     engineRef.current?.previewSkin(skinId);
   }, []);
 
-  const handleCycleGraphics = useCallback(() => {
-    const order: Array<'auto' | 'alta' | 'media'> = ['auto', 'alta', 'media'];
-    commitSave((prev) => {
-      const next = order[(order.indexOf(prev.graphicsQuality) + 1) % order.length];
-      return { ...prev, graphicsQuality: next };
-    });
-  }, [commitSave]);
-
   const handleAcceptLegal = useCallback(() => {
     setLegalOpen(false);
     commitSave((prev) => ({ ...prev, disclaimerAccepted: true }));
+    if (!saveRef.current.passportCreated) setPassportSetup('create');
   }, [commitSave]);
 
   const handleProtestAction = useCallback((slot: 1 | 2 | 3) => {
@@ -643,9 +647,6 @@ export default function App() {
           onOpenStreak={() => setStreakOpen(true)}
           onOpenAchievements={() => setAchievementsOpen(true)}
           onOpenSettings={() => setSettingsOpen(true)}
-          onOpenHelp={() => setHowToPlayOpen(true)}
-          onCycleGraphics={handleCycleGraphics}
-          onOpenLegal={() => setLegalOpen(true)}
         />
       )}
 
@@ -680,15 +681,10 @@ export default function App() {
           showTutorial={!save.tutorialSeen}
           onDismissTutorial={handleDismissTutorial}
           onExitFreeRoam={handleReturnTitle}
+          onToggleFreeRoamVehicle={handleToggleFreeRoamVehicle}
           unlockedUpgrades={save.unlockedUpgrades}
-          muted={muted}
-          onToggleMute={handleToggleMute}
+          photoRequest={photoRequest}
           onPause={handlePause}
-          onOpenSummary={() => handleOpenSummary(hud.eraId)}
-          onOpenHelp={() => {
-            engineRef.current?.setPaused(true);
-            setHowToPlayOpen(true);
-          }}
           onInteract={handleInteract}
           onInteractHeld={handleInteractHeld}
           onJoystick={handleJoystick}
@@ -697,7 +693,6 @@ export default function App() {
           onTapTiming={handleTapTiming}
           onUltimate={handleUltimate}
           onSkipCutscene={handleSkipCutscene}
-          onToggleCamera={handleToggleCamera}
           onRotateCamera={handleRotateCamera}
           onSetPostcardPose={handleSetPostcardPose}
           onQuickEmote={handleQuickEmote}
@@ -708,10 +703,6 @@ export default function App() {
           arcadeTutorialMode={arcadeTutorialMode}
           onDismissArcadeTutorial={handleDismissArcadeTutorial}
         />
-      )}
-
-      {phase === 'playing' && reminderRun > 0 && (
-        <DifficultyReminder key={reminderRun} difficulty={save.difficulty} />
       )}
 
       {phase === 'playing' && dialogue && (
@@ -738,6 +729,15 @@ export default function App() {
         onReturnTitle={handleReturnTitle}
         difficulty={save.difficulty}
         onOpenSettings={() => setSettingsOpen(true)}
+        muted={muted}
+        cameraMode={hud.cameraMode}
+        onOpenHelp={() => setHowToPlayOpen(true)}
+        onToggleMute={handleToggleMute}
+        onToggleCamera={handleToggleCamera}
+        onPhotoMode={() => {
+          handleResume();
+          setPhotoRequest((n) => n + 1);
+        }}
       />
 
       <HistoricalSummaryDrawer
@@ -764,7 +764,19 @@ export default function App() {
         onClose={() => setArcadeOpen(false)}
       />
       <StampAlbumModal open={albumOpen} save={save} onClose={() => setAlbumOpen(false)} />
-      <PassportModal open={passportOpen} save={save} onClose={() => setPassportOpen(false)} />
+      <PassportModal
+        open={passportOpen}
+        save={save}
+        onEdit={() => setPassportSetup('edit')}
+        onClose={() => setPassportOpen(false)}
+      />
+      <PassportSetupModal
+        open={passportSetup !== null}
+        mode={passportSetup ?? 'edit'}
+        save={save}
+        onSave={(patch) => commitSave((prev) => ({ ...prev, ...patch }))}
+        onClose={() => setPassportSetup(null)}
+      />
       <DailyStreakModal
         open={streakOpen}
         save={save}
@@ -776,6 +788,14 @@ export default function App() {
         save={save}
         onUpdate={(patch) => commitSave((prev) => ({ ...prev, ...patch }))}
         onResetProgress={handleResetProgress}
+        onOpenHelp={() => {
+          setSettingsOpen(false);
+          setHowToPlayOpen(true);
+        }}
+        onOpenLegal={() => {
+          setSettingsOpen(false);
+          setLegalOpen(true);
+        }}
         onClose={() => setSettingsOpen(false)}
       />
 

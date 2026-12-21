@@ -4,7 +4,7 @@ import { ERAS } from '../game/eras';
 import { historicalAudio, type AudioPlaybackState } from '../game/historicalAudio';
 import { PORTRAIT_ASSETS } from '../game/portraits';
 import type { ActiveDialogue, OnomatopoeiaSfx, PoliticalChoice } from '../game/types';
-import { Button, Chip, IconButton, Panel, readableOn } from './ui';
+import { Button, Chip, IconButton, Panel, readableOn, useOverlay } from './ui';
 
 /** Tiempo mínimo entre dos avances, para que un doble toque no se salte una frase. */
 const ADVANCE_COOLDOWN_MS = 220;
@@ -30,6 +30,9 @@ export function ComicDialogueModal({
   onOpenSummary,
 }: ComicDialogueModalProps) {
   const [beatIndex, setBeatIndex] = useState(0);
+  // Durante un diálogo «atrás» no pausa ni cierra: se avanza tocando.
+  const rootRef = useRef<HTMLDivElement>(null);
+  useOverlay(true, null, rootRef);
   const [audioState, setAudioState] = useState<AudioPlaybackState>(() =>
     historicalAudio.getState(),
   );
@@ -101,6 +104,7 @@ export function ComicDialogueModal({
       className={`fixed inset-0 z-30 flex flex-col justify-between safe-hud ${
         canTapAdvance ? 'pointer-events-auto cursor-pointer' : 'pointer-events-none'
       }`}
+      ref={rootRef}
       role="dialog"
       aria-label={dialogue.title}
       onClick={canTapAdvance ? handleAdvance : undefined}
@@ -202,7 +206,7 @@ export function ComicDialogueModal({
                 >
                   <span className="text-[15px] leading-tight">{choice.label}</span>
                   {!isMemorial && (
-                    <span className="font-mono-num text-[11px] opacity-90 tracking-normal">
+                    <span className="font-mono-num text-[12px] opacity-90 tracking-normal">
                       {choice.subtitle}
                     </span>
                   )}

@@ -302,7 +302,7 @@ export function ShopWardrobeScreen({
                           aria-label={short > 0 ? `${up.name}: te faltan ${short} dólares` : `Comprar ${up.name} por ${up.price} dólares`}
                         >
                           <span>${up.price}</span>
-                          {short > 0 && <span className="font-sans normal-case tracking-normal text-[10px] mt-0.5">Faltan ${short}</span>}
+                          {short > 0 && <span className="font-sans normal-case tracking-normal text-[12px] mt-0.5">Faltan ${short}</span>}
                         </Button>
                       )}
                     </div>
@@ -348,7 +348,7 @@ function SkinCard({
       </span>
       <span className="flex-1 min-w-0">
         <span className="block font-headline uppercase text-[14px] leading-[1.2] pt-1 line-clamp-2 break-words">{skin.name}</span>
-        <span className="block text-[11px] font-bold text-[#15803d] truncate">{passive.label}</span>
+        <span className="block text-[12px] font-bold text-[#15803d] truncate">{passive.label}</span>
       </span>
       <StateTag skin={skin} state={state} sold={sold} />
     </button>
@@ -405,7 +405,7 @@ function SkinDetail({
   const short = skin.price - wallet;
   return (
     <div className="skin-detail w-full max-w-[300px] p-3" aria-live="polite">
-      <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-stone-500 truncate">{skin.region}</p>
+      <p className="text-[12px] font-bold uppercase tracking-[0.14em] text-stone-500 truncate">{skin.region}</p>
       <h2 className="font-headline uppercase text-[24px] leading-[1.25] truncate">{skin.name}</h2>
       <p className="text-[12px] text-stone-700 leading-snug line-clamp-2 [@media(max-height:380px)]:hidden">
         {skin.description}

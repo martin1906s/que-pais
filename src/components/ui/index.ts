@@ -15,3 +15,5 @@ export { Switch, type SwitchProps } from './Switch';
 export { ArrowNavButton, type ArrowNavButtonProps } from './ArrowNavButton';
 export { useSwipeDrag, type SwipeDirection, type UseSwipeDragOptions } from './useSwipeDrag';
 export { useCountUp } from './useCountUp';
+export { closeTopOverlay, hasOpenOverlay, useOverlay } from './overlayStack';
+export { SkipButton, type SkipButtonProps } from './SkipButton';

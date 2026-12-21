@@ -71,7 +71,7 @@ export function Button({
       {children}
       {iconPosition === 'end' && iconEl}
       {badge && (
-        <span className="font-marker normal-case text-[11px] tracking-normal absolute -top-2.5 -right-2 bg-[var(--ec-red)] text-white px-1.5 py-0.5 rounded-sm rotate-6 border-2 border-black pointer-events-none">
+        <span className="font-marker normal-case text-[12px] tracking-normal absolute -top-2.5 -right-2 bg-[var(--ec-red)] text-white px-1.5 py-0.5 rounded-sm rotate-6 border-2 border-black pointer-events-none">
           {badge}
         </span>
       )}

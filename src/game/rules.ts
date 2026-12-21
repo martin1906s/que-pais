@@ -218,6 +218,39 @@ export function isInsideCollider(x: number, z: number, box: ColliderBox, radius 
   );
 }
 
+/**
+ * Returns a guaranteed walkable, unblocked plaza coordinate for any venue
+ * (respecting narrow streets like Las Peñas houses, waterfront seawalls, and all colliders).
+ */
+export function getSafeOutdoorAnchor(
+  venue: VenueTheme,
+  desiredX: number,
+  desiredZ: number,
+  margin = 1.35,
+): { x: number; z: number } {
+  let x = desiredX;
+  let z = desiredZ;
+  if (venue === 'las_penas_guayaquil') {
+    x = clamp(x, -7.8, 7.8);
+    z = clamp(z, -4.5, 18.2);
+  } else if (venue === 'taller_guayasamin_1950') {
+    x = clamp(x, -15.2, 15.2);
+    z = clamp(z, -4.2, 18.0);
+  }
+  if (
+    venue === 'cruces_guayaquil_1922' ||
+    venue === 'malecon_abdala' ||
+    venue === 'galapagos_tortugas'
+  ) {
+    z = clamp(z, -4.5, 13.8);
+  } else if (venue === 'laguna_yambo_avc' || venue === 'mataje_frontera') {
+    if (Math.abs(x) > 3.0) {
+      z = clamp(z, -4.5, 11.2);
+    }
+  }
+  return resolvePlazaPosition(x, z, margin, venue);
+}
+
 export function resolvePlazaPosition(
   x: number,
   z: number,
@@ -420,6 +453,8 @@ export function createDefaultSave(): SaveProgress {
     dailyCompletedDate: null,
     hapticsEnabled: true,
     fpSensitivity: 1.0,
+    shakeStrength: 1,
+    reduceFlashes: false,
     showMinimap: true,
     tutorialSeen: false,
     selectedPetId: 'none',
@@ -429,9 +464,40 @@ export function createDefaultSave(): SaveProgress {
     kartColor: '#dc2626',
     kartNumber: 10,
     ecuavoleyTeamName: 'Los del Barrio',
+    playerName: '',
+    playerProvince: 'Pichincha',
+    photoBg: PHOTO_BACKGROUNDS[0],
+    passportCreated: false,
     loginStreak: 0,
     lastStreakClaimDate: null,
   };
+}
+
+/** Las 24 provincias del Ecuador, para el pasaporte. */
+export const ECUADOR_PROVINCES: readonly string[] = [
+  'Azuay', 'Bolívar', 'Cañar', 'Carchi', 'Chimborazo', 'Cotopaxi', 'El Oro', 'Esmeraldas',
+  'Galápagos', 'Guayas', 'Imbabura', 'Loja', 'Los Ríos', 'Manabí', 'Morona Santiago', 'Napo',
+  'Orellana', 'Pastaza', 'Pichincha', 'Santa Elena', 'Santo Domingo de los Tsáchilas',
+  'Sucumbíos', 'Tungurahua', 'Zamora Chinchipe',
+];
+
+/** Fondos posibles para la foto del pasaporte. */
+export const PHOTO_BACKGROUNDS: readonly string[] = ['#dfe8f2', '#ffe680', '#ffc2c2', '#c8f0d2', '#e2d4ff'];
+
+export const PLAYER_NAME_MAX = 18;
+
+/** Limpia el nombre: sin espacios dobles, sin símbolos raros, máximo 18 caracteres. */
+export function cleanPlayerName(raw: string): string {
+  return raw
+    .replace(/[^\p{L}\p{N} .'-]/gu, '')
+    .replace(/\s+/g, ' ')
+    .trimStart()
+    .slice(0, PLAYER_NAME_MAX);
+}
+
+/** Nombre para mostrar en cualquier parte del juego. */
+export function getPlayerName(save: { playerName: string }): string {
+  return save.playerName.trim() || 'Viajero sin nombre';
 }
 
 export const DAILY_STREAK_REWARDS = [50, 75, 100, 125, 150, 200, 350] as const;
@@ -555,6 +621,9 @@ export function loadSaveProgress(): SaveProgress {
         typeof parsed.dailyCompletedDate === 'string' ? parsed.dailyCompletedDate : null,
       hapticsEnabled: parsed.hapticsEnabled !== false,
       fpSensitivity: clamp(Number(parsed.fpSensitivity) || 1.0, 0.5, 2.0),
+      shakeStrength:
+        typeof parsed.shakeStrength === 'number' ? clamp(parsed.shakeStrength, 0, 1) : 1,
+      reduceFlashes: parsed.reduceFlashes === true,
       showMinimap: parsed.showMinimap !== false,
       tutorialSeen: Boolean(parsed.tutorialSeen),
       selectedPetId:
@@ -582,6 +651,16 @@ export function loadSaveProgress(): SaveProgress {
         typeof parsed.ecuavoleyTeamName === 'string' && parsed.ecuavoleyTeamName.trim().length > 0
           ? parsed.ecuavoleyTeamName.trim().slice(0, 18)
           : 'Los del Barrio',
+      playerName: typeof parsed.playerName === 'string' ? cleanPlayerName(parsed.playerName) : '',
+      playerProvince:
+        typeof parsed.playerProvince === 'string' && ECUADOR_PROVINCES.includes(parsed.playerProvince)
+          ? parsed.playerProvince
+          : 'Pichincha',
+      photoBg:
+        typeof parsed.photoBg === 'string' && PHOTO_BACKGROUNDS.includes(parsed.photoBg)
+          ? parsed.photoBg
+          : PHOTO_BACKGROUNDS[0],
+      passportCreated: parsed.passportCreated === true,
       loginStreak: Math.max(0, Math.round(Number(parsed.loginStreak) || 0)),
       lastStreakClaimDate:
         typeof parsed.lastStreakClaimDate === 'string' ? parsed.lastStreakClaimDate : null,

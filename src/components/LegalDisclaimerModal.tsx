@@ -1,5 +1,6 @@
 import { LEGAL_NOTICE } from '../game/legal';
-import { Button, Panel } from './ui';
+import { useRef } from 'react';
+import { Button, Panel, useOverlay } from './ui';
 
 interface LegalDisclaimerModalProps {
   open: boolean;
@@ -7,12 +8,16 @@ interface LegalDisclaimerModalProps {
 }
 
 export function LegalDisclaimerModal({ open, onAccept }: LegalDisclaimerModalProps) {
+  const rootRef = useRef<HTMLDivElement>(null);
+  // Hay que aceptarlo: «atrás» no lo cierra.
+  useOverlay(open, null, rootRef);
   if (!open) return null;
 
   const articles = [...LEGAL_NOTICE.paragraphs, LEGAL_NOTICE.privacyNote];
 
   return (
     <div
+      ref={rootRef}
       className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/85 safe-hud"
       role="dialog"
       aria-modal="true"
@@ -28,7 +33,7 @@ export function LegalDisclaimerModal({ open, onAccept }: LegalDisclaimerModalPro
         {/* Encabezado */}
         <header className="shrink-0 flex items-start justify-between gap-3 px-4 sm:px-6 pt-3 pb-2 border-b-2 border-dashed border-black/25">
           <div className="min-w-0">
-            <p className="text-[10px] sm:text-[11px] font-bold uppercase tracking-[0.2em] text-[var(--ec-red)]">
+            <p className="text-[12px] sm:text-[12px] font-bold uppercase tracking-[0.2em] text-[var(--ec-red)]">
               {LEGAL_NOTICE.kicker}
             </p>
             <h2
@@ -37,7 +42,7 @@ export function LegalDisclaimerModal({ open, onAccept }: LegalDisclaimerModalPro
             >
               {LEGAL_NOTICE.title}
             </h2>
-            <p className="text-[10px] sm:text-[11px] font-bold uppercase tracking-widest text-stone-600 mt-1">
+            <p className="text-[12px] sm:text-[12px] font-bold uppercase tracking-widest text-stone-600 mt-1">
               {LEGAL_NOTICE.badge}
             </p>
           </div>

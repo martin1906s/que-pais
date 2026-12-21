@@ -1,8 +1,9 @@
 import * as THREE from 'three';
-import { getRegionalClimate } from '../rules';
+import { getRegionalClimate, getSafeOutdoorAnchor } from '../rules';
 import type { EraDefinition, VenueTheme } from '../types';
 import { createDiabloPillaroMask, createFoodStallMesh } from './glbExpansion';
 import { attachVenueLandmarkGlb } from './glbLandmarks';
+import { createSurroundings } from './surroundings';
 import {
   createAsphaltTextures,
   createColonialStuccoTextures,
@@ -24,6 +25,8 @@ export interface PlazaWorldHandles {
   updateEraVisuals: (era: EraDefinition, maxAnisotropy: number) => void;
   updateAmbient: (elapsed: number, isBlackoutDark: boolean, isRaining?: boolean, isCelebrating?: boolean) => void;
   setStadiumGoalScored: (scored: boolean, maxAnisotropy: number) => void;
+  /** Accesibilidad: sirenas y luces de apagón fijas en vez de parpadear. */
+  setReduceFlashes: (reduce: boolean) => void;
 }
 
 export function buildPlazaWorld(
@@ -194,6 +197,9 @@ export function buildPlazaWorld(
   outerGround.position.y = -0.06;
   group.add(outerGround);
 
+  // Living surroundings (Quito's valley, Guayaquil's riverside, páramo…) per venue region
+  const surroundings = createSurroundings(group);
+
   // Subtle Curb Border around Main Arena Floor (top at y = -0.02, strictly below plazaFloor at y = 0)
   const plazaCurb = new THREE.Mesh(new THREE.BoxGeometry(53.4, 0.16, 43.4), mats.stone);
   plazaCurb.position.set(0, -0.1, 5);
@@ -270,6 +276,7 @@ export function buildPlazaWorld(
   let activeSignTextures: THREE.CanvasTexture[] = [];
   let sirenLights: THREE.Mesh[] = [];
   let flickeringFlames: THREE.Mesh[] = [];
+  let reduceFlashes = false;
   let climateBirds: Array<{ mesh: THREE.Group; radius: number; height: number; speed: number; phase: number }> = [];
   let climateFireflies: Array<{ mesh: THREE.Mesh; bx: number; by: number; bz: number; phase: number }> = [];
   let stadiumCrowd: THREE.InstancedMesh | null = null;
@@ -450,11 +457,13 @@ export function buildPlazaWorld(
       { x: 88, z: -20, r: 34, h: 23, snow: false },
     ];
     peaks.forEach((p, idx) => {
+      // Stand each peak on the surrounding hills instead of burying it
+      const lift = surroundings.liftFor(p.x, p.z, p.r * 1.2);
       const m = new THREE.Mesh(
         new THREE.ConeGeometry(p.r, p.h, 18),
         idx % 2 === 0 ? farMat : ridgeMat,
       );
-      m.position.set(p.x, p.h * 0.45 - 3, p.z);
+      m.position.set(p.x, p.h * 0.45 - 3 + lift, p.z);
       m.rotation.y = idx * 0.7;
       m.scale.set(1.45, 0.92, 0.9);
       venueGroup.add(m);
@@ -464,13 +473,13 @@ export function buildPlazaWorld(
         new THREE.ConeGeometry(p.r * 0.72, p.h * 0.68, 14),
         ridgeMat,
       );
-      shoulder.position.set(p.x + (idx % 2 === 0 ? 12 : -12), p.h * 0.3 - 3, p.z + 5);
+      shoulder.position.set(p.x + (idx % 2 === 0 ? 12 : -12), p.h * 0.3 - 3 + lift, p.z + 5);
       shoulder.scale.set(1.3, 0.85, 0.85);
       venueGroup.add(shoulder);
 
       if (p.snow) {
         const cap = new THREE.Mesh(new THREE.ConeGeometry(p.r * 0.32, p.h * 0.32, 18), mats.snow);
-        cap.position.set(p.x, p.h * 0.76 - 3, p.z);
+        cap.position.set(p.x, p.h * 0.76 - 3 + lift, p.z);
         cap.rotation.y = idx * 0.7;
         cap.scale.set(1.45, 0.92, 0.9);
         venueGroup.add(cap);
@@ -478,15 +487,16 @@ export function buildPlazaWorld(
     });
 
     if (panecillo) {
+      const pLift = surroundings.liftFor(-16, -42, 18);
       const hill = new THREE.Mesh(
         new THREE.ConeGeometry(18, 13.5, 14),
         new THREE.MeshStandardMaterial({ color: 0x456b4d, roughness: 0.92 }),
       );
-      hill.position.set(-16, 5.8, -42);
+      hill.position.set(-16, 5.8 + pLift, -42);
       const ped = new THREE.Mesh(new THREE.CylinderGeometry(1.0, 1.7, 3.6, 10), mats.stone);
-      ped.position.set(-16, 13.2, -42);
+      ped.position.set(-16, 13.2 + pLift, -42);
       const statue = new THREE.Mesh(new THREE.ConeGeometry(0.85, 2.8, 8), mats.steel);
-      statue.position.set(-16, 16.0, -42);
+      statue.position.set(-16, 16.0 + pLift, -42);
       venueGroup.add(hill, ped, statue);
     }
   };
@@ -584,6 +594,7 @@ export function buildPlazaWorld(
     clearVenue();
     const v = era.venue;
     currentVenue = v;
+    surroundings.setVenue(v);
 
     if (v === 'carondelet' || v === 'gradas_garcia_moreno') {
       plazaFloor.material = mats.cobble;
@@ -1835,9 +1846,10 @@ export function buildPlazaWorld(
       venueGroup.add(trunk, canopy, cabin, cabinRoof, branch, r1, r2, seat);
       // Majestic volcano in the distance!
       const volc = new THREE.Mesh(new THREE.ConeGeometry(28, 36, 8), mats.stone);
-      volc.position.set(-12, 10, -56);
+      const volcLift = surroundings.liftFor(-12, -56, 30);
+      volc.position.set(-12, 10 + volcLift, -56);
       const vSnow = new THREE.Mesh(new THREE.ConeGeometry(11, 14, 8), mats.snow);
-      vSnow.position.set(-12, 22, -56);
+      vSnow.position.set(-12, 22 + volcLift, -56);
       venueGroup.add(volc, vSnow);
       addSignboard('TUNGURAHUA · BAÑOS', 'LA CASA DEL ÁRBOL', -6.5, 5.2, -7.2, 11, 1.5, 0, aniso);
     } else if (v === 'pillaro_diablada') {
@@ -2087,7 +2099,8 @@ export function buildPlazaWorld(
               ? 'Hornado'
               : 'Empanadas';
       const stall = createFoodStallMesh(dishLabel, climate === 'costa' ? 0xef4444 : 0xf59e0b);
-      stall.position.set(15.6, 0, 16.4);
+      const stallPos = getSafeOutdoorAnchor(v, 15.6, 16.4, 1.6);
+      stall.position.set(stallPos.x, 0, stallPos.z);
       stall.rotation.y = -Math.PI * 0.78;
       venueGroup.add(stall);
     }
@@ -2182,11 +2195,19 @@ export function buildPlazaWorld(
       }
 
       if (sirenLights.length > 0) {
-        const flip = Math.sin(elapsed * 12) > 0;
-        sirenLights.forEach((mesh, idx) => {
-          const mat = mesh.material as THREE.MeshStandardMaterial;
-          mat.emissiveIntensity = (idx % 2 === 0 ? flip : !flip) ? 2.0 : 0.2;
-        });
+        if (reduceFlashes) {
+          // Brillo suave y lento, sin alternar rojo/azul.
+          const glow = 1.0 + Math.sin(elapsed * 1.6) * 0.25;
+          sirenLights.forEach((mesh) => {
+            (mesh.material as THREE.MeshStandardMaterial).emissiveIntensity = glow;
+          });
+        } else {
+          const flip = Math.sin(elapsed * 12) > 0;
+          sirenLights.forEach((mesh, idx) => {
+            const mat = mesh.material as THREE.MeshStandardMaterial;
+            mat.emissiveIntensity = (idx % 2 === 0 ? flip : !flip) ? 2.0 : 0.2;
+          });
+        }
       }
 
       if (flickeringFlames.length > 0) {
@@ -2225,9 +2246,14 @@ export function buildPlazaWorld(
       }
 
       mats.lampGlow.emissiveIntensity = isBlackoutDark
-        ? 0.08 + Math.max(0, Math.sin(elapsed * 14)) * 0.25
+        ? reduceFlashes
+          ? 0.2
+          : 0.08 + Math.max(0, Math.sin(elapsed * 14)) * 0.25
         : 0.72;
-      beaconLight.intensity = isBlackoutDark ? 3.4 + Math.sin(elapsed * 8) * 0.8 : 0;
+      beaconLight.intensity = isBlackoutDark ? (reduceFlashes ? 3.4 : 3.4 + Math.sin(elapsed * 8) * 0.8) : 0;
+    },
+    setReduceFlashes: (reduce: boolean) => {
+      reduceFlashes = reduce;
     },
     setStadiumGoalScored: (scored: boolean, aniso: number) => {
       if (!stadiumScoreMesh) return;
