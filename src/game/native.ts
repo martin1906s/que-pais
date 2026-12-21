@@ -22,7 +22,10 @@ export const isTouchDevice = (): boolean => {
   );
 };
 
-export async function initNativeShell(onBackButton: () => void): Promise<() => void> {
+export async function initNativeShell(
+  onBackButton: () => void,
+  onAppBackground?: () => void,
+): Promise<() => void> {
   if (!isNativePlatform()) {
     // Also try standard Screen Orientation API on mobile web browsers when fullscreen
     try {
@@ -46,13 +49,20 @@ export async function initNativeShell(onBackButton: () => void): Promise<() => v
     // Ignore on unsupported devices
   }
 
-  const listener = await CapApp.addListener('backButton', ({ canGoBack }) => {
+  const backListener = await CapApp.addListener('backButton', ({ canGoBack }) => {
     onBackButton();
     void canGoBack;
   });
 
+  const stateListener = await CapApp.addListener('appStateChange', ({ isActive }) => {
+    if (!isActive) {
+      onAppBackground?.();
+    }
+  });
+
   return () => {
-    void listener.remove();
+    void backListener.remove();
+    void stateListener.remove();
   };
 }
 

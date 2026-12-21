@@ -1,5 +1,7 @@
 import * as THREE from 'three';
+import { getRegionalClimate } from '../rules';
 import type { EraDefinition, VenueTheme } from '../types';
+import { createDiabloPillaroMask, createFoodStallMesh } from './glbExpansion';
 import { attachVenueLandmarkGlb } from './glbLandmarks';
 import {
   createAsphaltTextures,
@@ -268,6 +270,8 @@ export function buildPlazaWorld(
   let activeSignTextures: THREE.CanvasTexture[] = [];
   let sirenLights: THREE.Mesh[] = [];
   let flickeringFlames: THREE.Mesh[] = [];
+  let climateBirds: Array<{ mesh: THREE.Group; radius: number; height: number; speed: number; phase: number }> = [];
+  let climateFireflies: Array<{ mesh: THREE.Mesh; bx: number; by: number; bz: number; phase: number }> = [];
   let stadiumCrowd: THREE.InstancedMesh | null = null;
   let stadiumCrowdHeads: THREE.InstancedMesh | null = null;
   let stadiumCrowdBase: Array<{ x: number; y: number; z: number; phase: number }> = [];
@@ -286,6 +290,8 @@ export function buildPlazaWorld(
     activeWaterMesh = null;
     sirenLights = [];
     flickeringFlames = [];
+    climateBirds = [];
+    climateFireflies = [];
     stadiumCrowd = null;
     stadiumCrowdHeads = null;
     stadiumCrowdBase = [];
@@ -1247,6 +1253,216 @@ export function buildPlazaWorld(
       }
       addFlagPole(-18, 0, -9.8, 2.2);
       addFlagPole(18, 0, -9.8, 2.2);
+    } else if (v === 'taller_guayasamin_1950') {
+      // INTERIOR DE LA CASA EN QUITO FRENTE A LA BASÍLICA (7 NOV 1950 — TERTULIA DE LA VASIJA DE BARRO)
+      plazaFloor.material = new THREE.MeshStandardMaterial({
+        color: 0x5c3a21,
+        roughness: 0.72,
+        metalness: 0.06,
+      });
+
+      const adobeMat = new THREE.MeshStandardMaterial({ color: 0xe6d5b8, roughness: 0.9 });
+      const wainscotMat = new THREE.MeshStandardMaterial({ color: 0x3f2414, roughness: 0.75 });
+      const terracottaMat = new THREE.MeshStandardMaterial({ color: 0xa84c28, roughness: 0.62, metalness: 0.08 });
+      const velvetMat = new THREE.MeshStandardMaterial({ color: 0x7f1d1d, roughness: 0.85 });
+      const brassMat = new THREE.MeshStandardMaterial({ color: 0xd99b26, metalness: 0.82, roughness: 0.28 });
+      const candleGlow = new THREE.MeshBasicMaterial({ color: 0xffd27d });
+
+      // Alfombra andina central tejida
+      const rugOuter = new THREE.Mesh(
+        new THREE.BoxGeometry(11.5, 0.05, 13.0),
+        new THREE.MeshStandardMaterial({ color: 0x7c1d24, roughness: 0.95 }),
+      );
+      rugOuter.position.set(0, 0.03, 6.2);
+      const rugInner = new THREE.Mesh(
+        new THREE.BoxGeometry(9.2, 0.06, 10.6),
+        new THREE.MeshStandardMaterial({ color: 0xb45309, roughness: 0.94 }),
+      );
+      rugInner.position.set(0, 0.035, 6.2);
+      venueGroup.add(rugOuter, rugInner);
+
+      // Paredes laterales coloniales (Este y Oeste) con zócalo de madera y apliques cálidos
+      for (const side of [-1, 1]) {
+        const wall = new THREE.Mesh(new THREE.BoxGeometry(0.9, 9.5, 30), adobeMat);
+        wall.position.set(side * 18.2, 4.75, 6.0);
+        wall.receiveShadow = true;
+        const wainscot = new THREE.Mesh(new THREE.BoxGeometry(1.05, 2.2, 30), wainscotMat);
+        wainscot.position.set(side * 18.1, 1.1, 6.0);
+        venueGroup.add(wall, wainscot);
+
+        // Apliques coloniales con luz cálida
+        for (const wz of [-3, 6, 14]) {
+          const sconce = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.25, 0.65, 8), brassMat);
+          sconce.position.set(side * 17.55, 4.2, wz);
+          const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.24, 10, 10), candleGlow);
+          bulb.position.set(side * 17.45, 4.65, wz);
+          venueGroup.add(sconce, bulb);
+        }
+      }
+
+      // Pared Norte con 3 grandes ventanales arqueados mirando hacia la Basílica del Voto Nacional de noche!
+      for (const px of [-14.2, -5.5, 5.5, 14.2]) {
+        const pillar = new THREE.Mesh(new THREE.BoxGeometry(3.4, 9.5, 0.95), adobeMat);
+        pillar.position.set(px, 4.75, -8.4);
+        const base = new THREE.Mesh(new THREE.BoxGeometry(3.55, 2.2, 1.05), wainscotMat);
+        base.position.set(px, 1.1, -8.4);
+        venueGroup.add(pillar, base);
+      }
+      const northLintel = new THREE.Mesh(new THREE.BoxGeometry(37.2, 2.2, 1.0), adobeMat);
+      northLintel.position.set(0, 8.4, -8.4);
+      const northSill = new THREE.Mesh(new THREE.BoxGeometry(37.2, 1.6, 1.05), wainscotMat);
+      northSill.position.set(0, 0.8, -8.4);
+      venueGroup.add(northLintel, northSill);
+
+      // Vigas de madera colonial en el techo + gran lámpara de bronce central (araña)
+      for (const bz of [-5, 1, 7, 13]) {
+        const beam = new THREE.Mesh(new THREE.BoxGeometry(36.5, 0.45, 0.55), wainscotMat);
+        beam.position.set(0, 9.2, bz);
+        venueGroup.add(beam);
+      }
+      const chain = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 2.5, 6), brassMat);
+      chain.position.set(0, 7.9, 6.5);
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(1.75, 0.09, 8, 24), brassMat);
+      ring.rotation.x = Math.PI / 2;
+      ring.position.set(0, 6.7, 6.5);
+      venueGroup.add(chain, ring);
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2;
+        const c = new THREE.Mesh(new THREE.SphereGeometry(0.18, 8, 8), candleGlow);
+        c.position.set(Math.cos(a) * 1.75, 6.95, 6.5 + Math.sin(a) * 1.75);
+        venueGroup.add(c);
+      }
+      const warmLamp = new THREE.PointLight(0xffb86c, 2.6, 36, 1.3);
+      warmLamp.position.set(0, 6.5, 6.5);
+      venueGroup.add(warmLamp);
+
+      // CABALLETE DE GUAYASAMÍN CON EL CUADRO «EL ORIGEN» (textura artística procedural en canvas)
+      const easelGroup = new THREE.Group();
+      easelGroup.position.set(0, 0, -6.2);
+      for (const lx of [-0.95, 0.95]) {
+        const leg = new THREE.Mesh(new THREE.BoxGeometry(0.12, 3.6, 0.12), wainscotMat);
+        leg.position.set(lx, 1.8, 0.25);
+        leg.rotation.x = -0.14;
+        easelGroup.add(leg);
+      }
+      const backLeg = new THREE.Mesh(new THREE.BoxGeometry(0.12, 3.5, 0.12), wainscotMat);
+      backLeg.position.set(0, 1.7, -0.75);
+      backLeg.rotation.x = 0.28;
+      const shelf = new THREE.Mesh(new THREE.BoxGeometry(2.7, 0.14, 0.28), wainscotMat);
+      shelf.position.set(0, 1.45, 0.35);
+      easelGroup.add(backLeg, shelf);
+
+      const canvas = document.createElement('canvas');
+      canvas.width = 256;
+      canvas.height = 320;
+      const ctx2d = canvas.getContext('2d');
+      if (ctx2d) {
+        const grad = ctx2d.createLinearGradient(0, 0, 0, 320);
+        grad.addColorStop(0, '#1e1b2e');
+        grad.addColorStop(0.55, '#5c2d16');
+        grad.addColorStop(1, '#26140c');
+        ctx2d.fillStyle = grad;
+        ctx2d.fillRect(0, 0, 256, 320);
+        // Silueta expresionista de vasija de barro luminosa y semilla de origen
+        ctx2d.fillStyle = '#c2592b';
+        ctx2d.beginPath();
+        ctx2d.ellipse(128, 195, 76, 88, 0, 0, Math.PI * 2);
+        ctx2d.fill();
+        ctx2d.fillStyle = '#8f3918';
+        ctx2d.fillRect(92, 92, 72, 30);
+        ctx2d.strokeStyle = '#facc15';
+        ctx2d.lineWidth = 6;
+        ctx2d.beginPath();
+        ctx2d.arc(128, 195, 44, 0.3, Math.PI * 1.7);
+        ctx2d.stroke();
+        ctx2d.fillStyle = '#fde68a';
+        ctx2d.beginPath();
+        ctx2d.arc(128, 192, 22, 0, Math.PI * 2);
+        ctx2d.fill();
+      }
+      const paintingTex = new THREE.CanvasTexture(canvas);
+      paintingTex.colorSpace = THREE.SRGBColorSpace;
+      activeSignTextures.push(paintingTex);
+      const frame = new THREE.Mesh(new THREE.BoxGeometry(2.55, 3.05, 0.12), brassMat);
+      frame.position.set(0, 3.0, 0.16);
+      frame.rotation.x = -0.1;
+      const artMesh = new THREE.Mesh(
+        new THREE.PlaneGeometry(2.25, 2.75),
+        new THREE.MeshStandardMaterial({ map: paintingTex, roughness: 0.5 }),
+      );
+      artMesh.position.set(0, 3.0, 0.24);
+      artMesh.rotation.x = -0.1;
+      easelGroup.add(frame, artMesh);
+      venueGroup.add(easelGroup);
+
+      // PEDESTAL CENTRAL CON LA VASIJA DE BARRO ESCULPIDA (LatheGeometry) Y VELAS
+      const ped = new THREE.Mesh(new THREE.CylinderGeometry(1.15, 1.35, 1.25, 16), wainscotMat);
+      ped.position.set(0, 0.625, 6.5);
+      ped.castShadow = true;
+      const vaseProfile = [
+        new THREE.Vector2(0.01, 0.0),
+        new THREE.Vector2(0.45, 0.05),
+        new THREE.Vector2(0.78, 0.45),
+        new THREE.Vector2(0.84, 0.95),
+        new THREE.Vector2(0.52, 1.35),
+        new THREE.Vector2(0.36, 1.55),
+        new THREE.Vector2(0.52, 1.78),
+        new THREE.Vector2(0.44, 1.82),
+      ];
+      const vase = new THREE.Mesh(new THREE.LatheGeometry(vaseProfile, 24), terracottaMat);
+      vase.position.set(0, 1.25, 6.5);
+      vase.castShadow = true;
+      venueGroup.add(ped, vase);
+
+      // Velas cálidas alrededor de la vasija
+      for (let i = 0; i < 4; i++) {
+        const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
+        const cx = Math.cos(a) * 0.92;
+        const cz = 6.5 + Math.sin(a) * 0.92;
+        const wax = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.28, 8), adobeMat);
+        wax.position.set(cx, 1.39, cz);
+        const flame = new THREE.Mesh(new THREE.SphereGeometry(0.08, 8, 8), candleGlow);
+        flame.position.set(cx, 1.58, cz);
+        venueGroup.add(wax, flame);
+      }
+
+      // BIBLIOTECA COLONIAL (Oeste — donde Carrera Andrade toma el libro de Marcel Proust)
+      const bookcase = new THREE.Mesh(new THREE.BoxGeometry(1.1, 4.4, 5.2), wainscotMat);
+      bookcase.position.set(-16.9, 2.2, 1.5);
+      venueGroup.add(bookcase);
+      const bookColors = [0xb91c1c, 0x1d4ed8, 0xd97706, 0x15803d, 0x7c3aed, 0x92400e];
+      for (let shelfIdx = 0; shelfIdx < 4; shelfIdx++) {
+        for (let b = 0; b < 9; b++) {
+          const bk = new THREE.Mesh(
+            new THREE.BoxGeometry(0.42, 0.62, 0.38),
+            new THREE.MeshStandardMaterial({ color: bookColors[(shelfIdx * 3 + b) % bookColors.length], roughness: 0.8 }),
+          );
+          bk.position.set(-16.45, 0.85 + shelfIdx * 0.95, -0.5 + b * 0.48);
+          venueGroup.add(bk);
+        }
+      }
+
+      // SOFÁS BOHEMIOS, MESAS DE TERTULIA Y GUITARRAS ACÚSTICAS
+      for (const [sx, sz, rot] of [[15.8, 1.5, -Math.PI / 2], [15.0, 11.5, -Math.PI * 0.65], [-14.2, 11.5, Math.PI * 0.65]] as Array<[number, number, number]>) {
+        const sofa = new THREE.Group();
+        sofa.position.set(sx, 0, sz);
+        sofa.rotation.y = rot;
+        const seat = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.65, 1.25), velvetMat);
+        seat.position.set(0, 0.45, 0);
+        const back = new THREE.Mesh(new THREE.BoxGeometry(3.2, 1.25, 0.35), velvetMat);
+        back.position.set(0, 1.0, -0.48);
+        sofa.add(seat, back);
+        venueGroup.add(sofa);
+      }
+      // Guitarra criolla junto al puesto de Benítez y Valencia
+      const gBody = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.44, 0.16, 14), terracottaMat);
+      gBody.rotation.x = Math.PI / 2;
+      gBody.position.set(2.4, 0.72, 10.4);
+      const gNeck = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.95, 0.08), wainscotMat);
+      gNeck.position.set(2.4, 1.45, 10.35);
+      venueGroup.add(gBody, gNeck);
+
+      addSignboard('QUITO · 7 DE NOVIEMBRE DE 1950', 'TERTULIA DE LA VASIJA DE BARRO', 0, 7.6, -7.8, 12.5, 1.5, 0, aniso);
     } else if (v === 'basilica_quito') {
       // BASÍLICA DEL VOTO NACIONAL — QUITO (NEOGÓTICA)
       plazaFloor.material = mats.cobble;
@@ -1624,6 +1840,256 @@ export function buildPlazaWorld(
       vSnow.position.set(-12, 22, -56);
       venueGroup.add(volc, vSnow);
       addSignboard('TUNGURAHUA · BAÑOS', 'LA CASA DEL ÁRBOL', -6.5, 5.2, -7.2, 11, 1.5, 0, aniso);
+    } else if (v === 'pillaro_diablada') {
+      // A1 — LA DIABLADA DE PÍLLARO (NOCHE DE ANTORCHAS Y BANDA DE PUEBLO)
+      plazaFloor.material = mats.cobble;
+      const stage = new THREE.Mesh(new THREE.BoxGeometry(16, 1.4, 6), mats.wood);
+      stage.position.set(0, 0.7, -11.5);
+      stage.castShadow = true;
+      const backdrop = new THREE.Mesh(new THREE.BoxGeometry(16.5, 7.5, 0.6), new THREE.MeshStandardMaterial({ color: 0x7f1d1d, roughness: 0.75 }));
+      backdrop.position.set(0, 4.8, -14.2);
+      venueGroup.add(stage, backdrop);
+      const giantMask = createDiabloPillaroMask();
+      giantMask.scale.setScalar(5.8);
+      giantMask.position.set(0, 5.4, -12.6);
+      venueGroup.add(giantMask);
+      const torchCoords: Array<[number, number]> = [[-15.2, 2.8], [15.2, 2.8], [-15.2, 15.5], [15.2, 15.5]];
+      for (const [tx, tz] of torchCoords) {
+        const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.55, 3.2, 8), mats.stone);
+        pillar.position.set(tx, 1.6, tz);
+        const bowl = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 0.4, 0.45, 8), mats.steel);
+        bowl.position.set(tx, 3.35, tz);
+        const flame = new THREE.Mesh(
+          new THREE.ConeGeometry(0.45, 1.1, 8),
+          new THREE.MeshBasicMaterial({ color: 0xff8c00 }),
+        );
+        flame.position.set(tx, 4.05, tz);
+        flickeringFlames.push(flame);
+        venueGroup.add(pillar, bowl, flame);
+      }
+      for (const az of [-3.5, 6.5, 15.0]) {
+        for (let i = -5; i <= 5; i++) {
+          const bulb = new THREE.Mesh(
+            new THREE.SphereGeometry(0.22, 8, 8),
+            new THREE.MeshBasicMaterial({ color: i % 3 === 0 ? 0xfacc15 : i % 3 === 1 ? 0xef4444 : 0x38bdf8 }),
+          );
+          bulb.position.set(i * 2.7, 7.2 - Math.abs(i) * 0.25, az);
+          venueGroup.add(bulb);
+        }
+      }
+      addSignboard('TUNGURAHUA · PATRIMONIO CULTURAL', 'DIABLADA DE PÍLLARO', 0, 9.2, -13.5, 14, 1.7, 0, aniso);
+    } else if (v === 'cancha_ecuavoley') {
+      // B1.1 — CANCHA DE ECUAVÓLEY DE BARRIO (RED ALTA 2.85 m)
+      plazaFloor.material = mats.asphalt;
+      const courtMat = new THREE.MeshStandardMaterial({ color: 0xb45309, roughness: 0.78 });
+      const court = new THREE.Mesh(new THREE.BoxGeometry(18.5, 0.08, 22.0), courtMat);
+      court.position.set(0, 0.04, 4.5);
+      court.receiveShadow = true;
+      venueGroup.add(court);
+      const borderT = new THREE.Mesh(new THREE.BoxGeometry(18.5, 0.1, 0.18), mats.whiteLine);
+      borderT.position.set(0, 0.06, -6.4);
+      const borderB = borderT.clone();
+      borderB.position.set(0, 0.06, 15.4);
+      const borderL = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.1, 22.0), mats.whiteLine);
+      borderL.position.set(-9.15, 0.06, 4.5);
+      const borderR = borderL.clone();
+      borderR.position.set(9.15, 0.06, 4.5);
+      const centerLine = new THREE.Mesh(new THREE.BoxGeometry(18.5, 0.1, 0.18), mats.whiteLine);
+      centerLine.position.set(0, 0.06, 4.5);
+      venueGroup.add(borderT, borderB, borderL, borderR, centerLine);
+      for (const px of [-9.4, 9.4]) {
+        const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.14, 3.2, 10), mats.steel);
+        pole.position.set(px, 1.6, 4.5);
+        venueGroup.add(pole);
+      }
+      const netMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, transparent: true, opacity: 0.42, roughness: 0.9, side: THREE.DoubleSide });
+      const netMesh = new THREE.Mesh(new THREE.PlaneGeometry(18.8, 0.95), netMat);
+      netMesh.position.set(0, 2.45, 4.5);
+      const netTape = new THREE.Mesh(new THREE.BoxGeometry(18.8, 0.12, 0.08), mats.whiteLine);
+      netTape.position.set(0, 2.94, 4.5);
+      venueGroup.add(netMesh, netTape);
+      for (const side of [-1, 1]) {
+        for (let step = 0; step < 3; step++) {
+          const bench = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.45 + step * 0.45, 18), mats.stone);
+          bench.position.set(side * (12.8 + step * 1.45), (0.45 + step * 0.45) / 2, 4.5);
+          venueGroup.add(bench);
+        }
+      }
+      addSignboard('FERIA ARCADE · ECUADOR', 'CANCHA DE ECUAVÓLEY 3D', 0, 5.8, -10.5, 13, 1.6, 0, aniso);
+      addInstancedLamps([[-12, -5], [12, -5], [-12, 14], [12, 14]]);
+    } else if (v === 'bajada_coches_quito') {
+      // B1.2 — CIRCUITO URBANO EN S Y L POR LAS CALLES COLONIALES DE QUITO (NO CIRCULAR)
+      plazaFloor.material = mats.asphalt;
+
+      // Calles adoquinadas oscuras + líneas amarillas discontinuas siguiendo el circuito real en L + S
+      const dashMat = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
+      const streetPts: Array<[number, number]> = [
+        [-16.2, 16.5], [16.2, 16.5], [16.5, 7.3], [0.2, 7.3],
+        [0.2, -5.0], [-16.2, -5.0], [-16.5, 16.5],
+      ];
+      for (let seg = 0; seg < streetPts.length - 1; seg++) {
+        const [x0, z0] = streetPts[seg];
+        const [x1, z1] = streetPts[seg + 1];
+        const segLen = Math.hypot(x1 - x0, z1 - z0);
+        const steps = Math.max(2, Math.floor(segLen / 2.6));
+        const rotY = Math.atan2(x1 - x0, z1 - z0);
+        for (let k = 0; k < steps; k++) {
+          const t = (k + 0.5) / steps;
+          const dash = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.06, 1.3), dashMat);
+          dash.position.set(x0 + (x1 - x0) * t, 0.05, z0 + (z1 - z0) * t);
+          dash.rotation.y = rotY;
+          venueGroup.add(dash);
+        }
+      }
+
+      // Pasos cebra blancos en las esquinas clave de Quito
+      for (const [zx, zz, rotY] of [
+        [-8.0, 16.5, Math.PI / 2],
+        [16.4, 12.0, 0],
+        [8.0, 7.3, Math.PI / 2],
+        [0.2, 1.5, 0],
+        [-8.0, -5.0, Math.PI / 2],
+        [-16.4, 6.0, 0],
+      ] as Array<[number, number, number]>) {
+        for (let s = -2; s <= 2; s++) {
+          const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.06, 2.0), mats.whiteLine);
+          stripe.position.set(zx + (rotY === 0 ? s * 0.85 : 0), 0.055, zz + (rotY !== 0 ? s * 0.85 : 0));
+          stripe.rotation.y = rotY;
+          venueGroup.add(stripe);
+        }
+      }
+
+      // Helper para construir casas coloniales quiteñas con balcones, zócalos, tejas y ventanas cálidas
+      const addQuitoHouse = (hx: number, hz: number, w: number, h: number, d: number, wallHex: number, rotY = 0) => {
+        const hg = new THREE.Group();
+        hg.position.set(hx, 0, hz);
+        hg.rotation.y = rotY;
+        const body = new THREE.Mesh(
+          new THREE.BoxGeometry(w, h, d),
+          new THREE.MeshStandardMaterial({ color: wallHex, roughness: 0.86 }),
+        );
+        body.position.y = h / 2;
+        body.castShadow = true;
+        const roof = new THREE.Mesh(new THREE.ConeGeometry(Math.max(w, d) * 0.76, 1.9, 4), mats.terracotta);
+        roof.rotation.y = Math.PI / 4;
+        roof.position.y = h + 0.95;
+        const balcony = new THREE.Mesh(new THREE.BoxGeometry(w * 0.72, 0.5, 0.48), mats.wood);
+        balcony.position.set(0, h * 0.62, d / 2 + 0.22);
+        const door = new THREE.Mesh(new THREE.BoxGeometry(1.05, 2.0, 0.14), mats.wood);
+        door.position.set(0, 1.0, d / 2 + 0.05);
+        hg.add(body, roof, balcony, door);
+        for (const wx of [-w * 0.25, w * 0.25]) {
+          const win = new THREE.Mesh(new THREE.BoxGeometry(0.8, 1.1, 0.14), mats.warmWindowGlow);
+          win.position.set(wx, h * 0.72, d / 2 + 0.06);
+          hg.add(win);
+        }
+        venueGroup.add(hg);
+      };
+
+      // BLOQUE COLONIAL A (Oeste: x -12.5..-2.6, z 3.8..12.2) — Acera + 2 casas coloniales + campanario
+      const curbA = new THREE.Mesh(new THREE.BoxGeometry(9.9, 0.3, 8.4), mats.stone);
+      curbA.position.set(-7.55, 0.15, 8.0);
+      venueGroup.add(curbA);
+      addQuitoHouse(-9.8, 6.2, 4.2, 5.4, 3.8, 0xfef3c7, 0);
+      addQuitoHouse(-5.2, 9.8, 4.4, 5.8, 3.8, 0xfecdd3, Math.PI);
+      const bellTower = new THREE.Mesh(new THREE.BoxGeometry(2.4, 8.8, 2.4), mats.hospitalWhite);
+      bellTower.position.set(-5.2, 4.4, 6.0);
+      const bellDome = new THREE.Mesh(new THREE.SphereGeometry(1.35, 12, 10), mats.terracotta);
+      bellDome.position.set(-5.2, 9.0, 6.0);
+      venueGroup.add(bellTower, bellDome);
+
+      // BLOQUE COLONIAL B (Noreste: x 2.8..12.4, z -1.6..4.6) — Acera + 2 casas con balcones hacia la chicane
+      const curbB = new THREE.Mesh(new THREE.BoxGeometry(9.6, 0.3, 6.2), mats.stone);
+      curbB.position.set(7.6, 0.15, 1.5);
+      venueGroup.add(curbB);
+      addQuitoHouse(5.2, 1.5, 4.2, 5.6, 4.8, 0xe0f2fe, 0);
+      addQuitoHouse(10.0, 1.5, 4.2, 6.2, 4.8, 0xfde68a, 0);
+
+      // BLOQUE COLONIAL C (Sureste: x 4.2..12.4, z 10.0..13.0) — Cafetería y taller de coches de madera
+      const curbC = new THREE.Mesh(new THREE.BoxGeometry(8.2, 0.3, 3.0), mats.stone);
+      curbC.position.set(8.3, 0.15, 11.5);
+      venueGroup.add(curbC);
+      addQuitoHouse(6.4, 11.5, 3.6, 4.6, 2.4, 0xfed7aa, Math.PI);
+      addQuitoHouse(10.4, 11.5, 3.6, 5.0, 2.4, 0xfef3c7, Math.PI);
+
+      // FACHADAS DE LA CIUDAD EN LOS 4 BORDES EXTERIORES (verdadera ciudad colonial)
+      const facadeColors = [0xfef3c7, 0xfde68a, 0xe0f2fe, 0xfecdd3, 0xf5f5f4, 0xfed7aa];
+      for (let i = -3; i <= 3; i++) {
+        addQuitoHouse(i * 6.4, -11.2, 5.6, 6.4 + (Math.abs(i) % 2) * 1.5, 5.0, facadeColors[(i + 6) % facadeColors.length], 0);
+        addQuitoHouse(i * 6.4, 24.8, 5.6, 5.8 + (Math.abs(i) % 2) * 1.2, 5.0, facadeColors[(i + 8) % facadeColors.length], Math.PI);
+      }
+      for (let j = -1; j <= 2; j++) {
+        addQuitoHouse(-25.0, 1.5 + j * 5.6, 5.2, 6.4, 5.0, facadeColors[(j + 4) % facadeColors.length], Math.PI / 2);
+        addQuitoHouse(25.0, 1.5 + j * 5.6, 5.2, 6.4, 5.0, facadeColors[(j + 5) % facadeColors.length], -Math.PI / 2);
+      }
+
+      // Gran Arco de Meta «FIESTAS DE QUITO» sobre la avenida sur en x = -8.0, z = 16.5
+      for (const pz of [13.5, 19.5]) {
+        const p = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.26, 6.2, 10), mats.red);
+        p.position.set(-8.0, 3.1, pz);
+        venueGroup.add(p);
+      }
+      addSignboard('FIESTAS DE QUITO · CIRCUITO URBANO', 'COCHES DE MADERA', -8.0, 6.4, 16.5, 6.6, 1.25, Math.PI / 2, aniso);
+      addInstancedLamps([[-12.8, 3.6], [-2.4, 12.4], [2.6, 4.8], [12.6, -1.8], [12.6, 13.2], [-19.5, -5.0], [19.5, 19.0]]);
+    }
+
+    // B2 — CLIMA Y FAUNA AMBIENTAL POR REGIÓN
+    const climate = getRegionalClimate(v);
+    if (climate === 'costa' || climate === 'galapagos') {
+      const wingMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.6 });
+      for (let i = 0; i < 6; i++) {
+        const bird = new THREE.Group();
+        const wL = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.06, 0.28), wingMat);
+        wL.position.set(-0.46, 0, 0);
+        wL.rotation.z = 0.22;
+        const wR = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.06, 0.28), wingMat);
+        wR.position.set(0.46, 0, 0);
+        wR.rotation.z = -0.22;
+        bird.add(wL, wR);
+        venueGroup.add(bird);
+        climateBirds.push({
+          mesh: bird,
+          radius: 10 + (i % 3) * 4.5,
+          height: 11.5 + (i % 3) * 2.2,
+          speed: 0.42 + (i % 4) * 0.08,
+          phase: i * 1.15,
+        });
+      }
+    } else if (climate === 'amazonia') {
+      const ffMat = new THREE.MeshBasicMaterial({ color: 0xfde047 });
+      const ffGeo = new THREE.SphereGeometry(0.11, 6, 6);
+      for (let i = 0; i < 22; i++) {
+        const ff = new THREE.Mesh(ffGeo, ffMat);
+        const bx = -16 + ((i * 7.3) % 32);
+        const by = 1.2 + ((i * 1.9) % 4.5);
+        const bz = -4 + ((i * 5.7) % 22);
+        ff.position.set(bx, by, bz);
+        venueGroup.add(ff);
+        climateFireflies.push({ mesh: ff, bx, by, bz, phase: i * 0.9 });
+      }
+    }
+
+    // B3 — PUESTO DE COMIDA TÍPICA ECUATORIANA INTERACTIVO
+    const skipFoodStall =
+      v === 'estadio_atahualpa_2001' ||
+      v === 'atlanta_1996' ||
+      v === 'giro_carapaz_2019' ||
+      v === 'bajada_coches_quito' ||
+      v === 'cancha_ecuavoley' ||
+      v === 'taller_guayasamin_1950';
+    if (!skipFoodStall) {
+      const dishLabel =
+        climate === 'costa' || climate === 'galapagos'
+          ? 'Encebollado'
+          : climate === 'amazonia'
+            ? 'Maito Amazónico'
+            : era.index % 2 === 0
+              ? 'Hornado'
+              : 'Empanadas';
+      const stall = createFoodStallMesh(dishLabel, climate === 'costa' ? 0xef4444 : 0xf59e0b);
+      stall.position.set(15.6, 0, 16.4);
+      stall.rotation.y = -Math.PI * 0.78;
+      venueGroup.add(stall);
     }
 
     // Upgrade iconic centerpiece with modular Spline GLB landmark when available
@@ -1727,6 +2193,35 @@ export function buildPlazaWorld(
         flickeringFlames.forEach((f, idx) => {
           f.scale.setScalar(0.88 + Math.sin(elapsed * 11 + idx * 1.7) * 0.16);
         });
+      }
+
+      if (climateBirds.length > 0) {
+        for (let i = 0; i < climateBirds.length; i++) {
+          const b = climateBirds[i];
+          const a = elapsed * b.speed + b.phase;
+          b.mesh.position.set(
+            Math.cos(a) * b.radius,
+            b.height + Math.sin(elapsed * 2.2 + b.phase) * 0.65,
+            4 + Math.sin(a) * (b.radius * 0.75),
+          );
+          b.mesh.rotation.y = -a;
+          const flap = Math.sin(elapsed * 7.5 + b.phase) * 0.28;
+          if (b.mesh.children[0]) b.mesh.children[0].rotation.z = 0.18 + flap;
+          if (b.mesh.children[1]) b.mesh.children[1].rotation.z = -0.18 - flap;
+        }
+      }
+
+      if (climateFireflies.length > 0) {
+        for (let i = 0; i < climateFireflies.length; i++) {
+          const f = climateFireflies[i];
+          f.mesh.position.set(
+            f.bx + Math.sin(elapsed * 1.3 + f.phase) * 0.9,
+            f.by + Math.cos(elapsed * 1.7 + f.phase) * 0.45,
+            f.bz + Math.cos(elapsed * 1.1 + f.phase) * 0.9,
+          );
+          const s = 0.65 + Math.abs(Math.sin(elapsed * 3.5 + f.phase)) * 0.75;
+          f.mesh.scale.setScalar(s);
+        }
       }
 
       mats.lampGlow.emissiveIntensity = isBlackoutDark

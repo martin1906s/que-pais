@@ -260,6 +260,32 @@ export const ERA_DETAILED_SUMMARIES: Record<string, EraDetailedSummary> = {
     reflection:
       'Apagar un micrófono nunca resuelve una crisis; escuchar con apertura sí.',
   },
+  era_1950_vasija_barro: {
+    overview:
+      'La noche del 7 de noviembre de 1950, frente a la Basílica del Voto Nacional en Quito, Oswaldo Guayasamín mostró su cuadro recién pintado «El Origen» ante unos 80 artistas e intelectuales. Conmovidos, cuatro poetas escribieron versos en la contratapa de un libro de Marcel Proust y, esa misma madrugada, Gonzalo Benítez y Luis Alberto «Potolo» Valencia estrenaron la canción en aire de danzante.',
+    causes:
+      'El encuentro de la bohemia cultural quiteña con la pintura indigenista de Guayasamín, que retrataba la cosmovisión funeraria andina de retornar a la Madre Tierra dentro de una vasija de barro.',
+    keyFigures: [
+      'Oswaldo Guayasamín (pintor)',
+      'Jorge Carrera Andrade, Hugo Alemán, Jaime Valencia y Jorge Enrique Adoum (poetas)',
+      'Gonzalo Benítez y Luis Alberto «Potolo» Valencia (músicos)',
+    ],
+    historicalImpact:
+      'Grabada en 1956 por el Dúo Benítez-Valencia (aunque existió también un debate histórico en Riobamba sobre la autoría melódica de Julio Humberto Borja Gallegos), «Vasija de Barro» se convirtió en el segundo himno emocional del Ecuador.',
+    reflection:
+      'Cuando la pintura, la poesía y la música dialogan desde nuestras raíces andinas, una sola noche puede regalarle a todo un país un canto eterno.',
+  },
+  era_2008_diablada_pillaro: {
+    overview:
+      'Del 1 al 6 de enero, las calles de Píllaro (Tungurahua) se encienden con comparsas de cientos de diablos con máscaras artesanales, parejas de línea, guarichas y bandas de pueblo. En 2008 fue declarada Patrimonio Cultural Inmaterial del Ecuador.',
+    causes:
+      'Una tradición de resistencia cultural andina que mezcla humor, sátira, música de banda y maestría artesanal en caretas pintadas a mano.',
+    keyFigures: ['Artesanos careteros de Píllaro', 'Comparsas y bandas de pueblo', 'Capariches y parejas de línea'],
+    historicalImpact:
+      'Mantiene viva la identidad festiva de la Sierra centro y atrae a miles de visitantes que celebran el patrimonio popular ecuatoriano.',
+    reflection:
+      'Nuestras fiestas populares no son solo música y color: son la memoria viva con la que un pueblo cuenta su historia bailando.',
+  },
   era_2024_malvinas: {
     overview:
       'Capítulo alegórico de Memoria Cívica dedicado al cuidado de la niñez y a la solidaridad de los barrios populares que caminan juntos por verdad y no repetición.',

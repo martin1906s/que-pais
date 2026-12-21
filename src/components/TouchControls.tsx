@@ -24,6 +24,9 @@ interface TouchControlsProps {
   onInteractHeld: (held: boolean) => void;
   onUltimate: () => void;
   onProtestAction: (slot: 1 | 2 | 3) => void;
+  onEcuavoleyAssist?: () => void;
+  onEcuavoleyAttack?: (isSpike: boolean) => void;
+  onKartAction?: (kind: 'turbo' | 'brake' | 'shove') => void;
 }
 
 const MAX_RADIUS = 44;
@@ -41,6 +44,9 @@ export function TouchControls({
   onInteractHeld,
   onUltimate,
   onProtestAction,
+  onEcuavoleyAssist,
+  onEcuavoleyAttack,
+  onKartAction,
 }: TouchControlsProps) {
   const baseRef = useRef<HTMLDivElement | null>(null);
   const pointerIdRef = useRef<number | null>(null);
@@ -88,7 +94,9 @@ export function TouchControls({
 
   const hasPrompt = Boolean(hud.nearbyPrompt || hud.timingGame?.active);
   const isSoccerKick = hud.nearBall && hud.missionMode === 'partido_gol_2001';
-  const isRace = hud.missionMode === 'marcha_olimpica' || hud.missionMode === 'ciclismo_cumbre';
+  const isEcuavoley = hud.missionMode === 'ecuavoley_arcade';
+  const isKart = hud.missionMode === 'coches_madera';
+  const isRace = hud.missionMode === 'marcha_olimpica' || hud.missionMode === 'ciclismo_cumbre' || isKart;
   const canMarch = hud.walletPlatica >= marchCost && hud.marchReadyRatio >= 0.99;
   const canMega = hud.walletPlatica >= megaCost && hud.megaReadyRatio >= 0.99;
   const canHeal = hud.walletPlatica >= healCost && hud.healReadyRatio >= 0.99;
@@ -142,8 +150,114 @@ export function TouchControls({
         />
       </div>
 
-      {/* RIGHT: Ultimate + Skill Pills + Instant Action Arc */}
+      {/* RIGHT: Minigame-Specific Custom Controls OR Standard Action Arc */}
       <div className="pointer-events-none flex flex-col items-end gap-2">
+        {isEcuavoley ? (
+          /* BOTONES DEDICADOS DE ECUAVÓLEY 3v3: arco ergonómico sin solapamientos */
+          <div className="pointer-events-auto relative w-60 h-36">
+            <button
+              type="button"
+              onPointerDown={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                onJump();
+              }}
+              className="touch-btn absolute left-4 top-0 w-14 h-14 border-white/60 text-white"
+              aria-label="Saltar"
+            >
+              <ArrowUp className="w-5 h-5" />
+              <span className="text-[8px] font-black uppercase leading-none">SALTAR</span>
+            </button>
+
+            <button
+              type="button"
+              onPointerDown={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                onEcuavoleyAssist?.();
+              }}
+              className="touch-btn absolute left-0 bottom-1 w-[60px] h-[60px] bg-sky-600/90 border-sky-200 text-white"
+              aria-label="Alzar pase a compañero"
+            >
+              <Hand className="w-6 h-6" />
+              <span className="text-[9px] font-black uppercase leading-none mt-0.5">ALZAR</span>
+            </button>
+
+            <button
+              type="button"
+              onPointerDown={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                onEcuavoleyAttack?.(false);
+              }}
+              className="touch-btn absolute left-[84px] bottom-1 w-16 h-16 bg-emerald-500/90 border-emerald-100 text-slate-950"
+              aria-label="Colocar bola"
+            >
+              <Sparkles className="w-5 h-5" />
+              <span className="text-[9px] font-black uppercase leading-none mt-0.5">COLOCAR</span>
+            </button>
+
+            <button
+              type="button"
+              onPointerDown={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                onEcuavoleyAttack?.(true);
+              }}
+              className="touch-btn absolute right-0 bottom-3 w-[76px] h-[76px] border-[3px] bg-amber-400/95 border-amber-100 text-slate-950"
+              aria-label="Gancho potente"
+            >
+              <Zap className="w-7 h-7" />
+              <span className="text-[10px] font-black uppercase leading-none mt-0.5">GANCHO</span>
+            </button>
+          </div>
+        ) : isKart ? (
+          /* BOTONES DEDICADOS DE COCHES DE MADERA: FRENO/DERRAPE, EMPUJE, TURBO */
+          <div className="pointer-events-auto relative w-48 h-32">
+            <button
+              type="button"
+              onPointerDown={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                onKartAction?.('brake');
+              }}
+              className="touch-btn absolute left-0 bottom-2 w-16 h-16 bg-sky-600/90 border-sky-200 text-white"
+              aria-label="Freno y derrape"
+            >
+              <Hand className="w-6 h-6" />
+              <span className="text-[9px] font-black uppercase leading-none mt-0.5">FRENO</span>
+            </button>
+
+            <button
+              type="button"
+              onPointerDown={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                onKartAction?.('shove');
+              }}
+              className="touch-btn absolute left-14 top-0 w-16 h-16 bg-rose-600/90 border-rose-200 text-white"
+              aria-label="Empujar coche rival"
+            >
+              <Flame className="w-6 h-6" />
+              <span className="text-[9px] font-black uppercase leading-none mt-0.5">EMPUJE</span>
+            </button>
+
+            <button
+              type="button"
+              onPointerDown={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                onKartAction?.('turbo');
+              }}
+              className="touch-btn absolute right-0 bottom-1 w-20 h-20 border-[3px] bg-amber-400/95 border-amber-100 text-slate-950"
+              aria-label="Turbo de bajada"
+            >
+              <Zap className="w-8 h-8" />
+              <span className="text-[10px] font-black uppercase leading-none mt-0.5">TURBO</span>
+            </button>
+          </div>
+        ) : (
+        <>
         {!hud.isMemorial && hud.missionMode !== 'partido_gol_2001' && !isRace && !hud.isFreeRoam && (
           <div className="pointer-events-auto flex items-center gap-1.5 pr-1">
             {ultReady && (
@@ -293,6 +407,8 @@ export function TouchControls({
             </span>
           </button>
         </div>
+        </>
+        )}
       </div>
     </div>
   );

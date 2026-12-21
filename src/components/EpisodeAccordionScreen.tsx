@@ -356,6 +356,9 @@ function GroupRoute({
                   />
                 ))}
               </span>
+              <span className="text-[11px] font-bold text-stone-600">
+                ★ Completar · ★★ &gt;50% Vida · ★★★ Reliquia
+              </span>
               {hasRelic && (
                 <span className="inline-flex items-center gap-1 text-[13px] font-bold text-stone-700">
                   <Gem className="w-5 h-5 fill-[var(--ec-yellow)] text-black" aria-hidden="true" />
