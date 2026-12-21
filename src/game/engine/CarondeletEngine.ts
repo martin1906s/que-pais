@@ -54,7 +54,7 @@ import {
   triggerCharacterHitFlash,
   type AnimatedCharacterRig,
 } from './characters';
-import { preloadChullaGlb, setRigCaneVisible } from './glbCharacter';
+import { preloadChullaGlb, setRigCaneVisible, syncCharacterSkeletons } from './glbCharacter';
 import {
   createCameraPropMesh,
   createCocheMaderaMesh,
@@ -2865,6 +2865,7 @@ export class CarondeletEngine {
     this.camLook.set(this.px, 1.8, this.pz - 2.4);
     this.camera.position.copy(this.camPos);
     this.camera.lookAt(this.camLook);
+    syncCharacterSkeletons();
     this.renderer.render(this.scene, this.camera);
     this.emitHud(true);
   }
@@ -4165,6 +4166,7 @@ export class CarondeletEngine {
       this.emitHud(false);
     }
 
+    syncCharacterSkeletons();
     this.renderer.render(this.scene, this.camera);
     this.scheduleNextTick();
   }

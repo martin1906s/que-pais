@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import type { CharacterLook } from '../types';
 import type { AnimatedCharacterRig } from './characters';
 
@@ -319,7 +320,8 @@ function mountGlbOntoRig(
   skinBump: THREE.CanvasTexture | null,
 ): void {
   const { heroTemplate, outfitsRoot, extraSkinsRoot } = assets;
-  const clone = heroTemplate.clone(true);
+  // SkeletonUtils.clone rebinds each SkinnedMesh to the cloned bones (Object3D.clone would not).
+  const clone = cloneSkinned(heroTemplate);
 
   // Preserve clone's own Spline pivot offset (e.g. y=95.3) via wrapper so soles land strictly on y=0.
   const stage = new THREE.Group();
@@ -387,9 +389,21 @@ function mountGlbOntoRig(
   stage.add(rig.bodyPivot);
   stage.updateMatrixWorld(true);
 
+  // Skeleton (chulla_quiteno.glb is skinned: sleeves, hands, legs and shoes bend at
+  // elbows and knees). The rig's limb pivots stay the animation controls; the bones
+  // follow them every frame in syncCharacterSkeletons().
+  const skinned: THREE.SkinnedMesh[] = [];
+  let skeletonRoot: THREE.Object3D | null = null;
+  clone.traverse((obj) => {
+    if ((obj as THREE.SkinnedMesh).isSkinnedMesh) skinned.push(obj as THREE.SkinnedMesh);
+    if ((obj as THREE.Bone).isBone && !(obj.parent as THREE.Bone | null)?.isBone) skeletonRoot = obj.parent;
+  });
+  const skel = skinned.length > 0 && skeletonRoot ? prepareSkeletonSync(rig, skeletonRoot) : null;
+  const rightHand = skel ? skel.handR : rig.rightArm;
+
   const canePivot = new THREE.Group();
   canePivot.name = 'Prop_Cane';
-  rig.rightArm.add(canePivot);
+  rightHand.add(canePivot);
   canePivot.updateMatrixWorld(true);
 
   for (const m of meshes) {
@@ -427,8 +441,11 @@ function mountGlbOntoRig(
     else if (/^CQ_Sole_/.test(n)) m.material = mats.sole;
     else m.material = mats.coat;
 
-    // 3. Reparent into animated limb pivots
-    if (/^CQ_(Head|Ear_|Nose|Eye|Brow_|Smile|HairCap|Sideburn_|Hat)/.test(n)) {
+    // 3. Reparent into animated limb pivots (skinned limbs ride the skeleton instead)
+    if ((m as THREE.SkinnedMesh).isSkinnedMesh) {
+      m.frustumCulled = false;
+      rig.bodyPivot.attach(m);
+    } else if (/^CQ_(Head|Ear_|Nose|Eye|Brow_|Smile|HairCap|Sideburn_|Hat)/.test(n)) {
       rig.headGroup.attach(m);
     } else if (/^CQ_(Shoulder_L|Sleeve_L|Cuff_L|Hand_L|Thumb_L)/.test(n)) {
       rig.leftArm.attach(m);
@@ -443,6 +460,12 @@ function mountGlbOntoRig(
     } else {
       rig.bodyPivot.attach(m);
     }
+  }
+
+  if (skel && skeletonRoot) {
+    rig.bodyPivot.attach(skeletonRoot);
+    rig.root.userData.skeletonSync = skel;
+    registerSkeleton(rig);
   }
 
   // 4. Mount modular Pack 1 outfits onto bodyPivot
@@ -508,11 +531,11 @@ function mountGlbOntoRig(
 
   // 6. Contextual hand props (rightArm pivot at +0.26, 1.26, 0; hand at local +0.26, -0.48, 0.03)
   if (role === 'enemy' && look.hatStyle === 'police_cap') {
-    attachPackPiece(outfitsRoot, 'PROP_Baton', rig.rightArm, mats, s, [0.26, -0.62, 0.14], [1.1, 0, 0]);
+    attachPackPiece(outfitsRoot, 'PROP_Baton', rightHand, mats, s, [0.26, -0.62, 0.14], [1.1, 0, 0]);
   } else if (role === 'enemy' && look.hatStyle === 'banker_hair') {
-    attachPackPiece(outfitsRoot, 'PROP_Briefcase', rig.rightArm, mats, s, [0.29, -0.72, 0.04]);
+    attachPackPiece(outfitsRoot, 'PROP_Briefcase', rightHand, mats, s, [0.29, -0.72, 0.04]);
   } else if (role === 'informant') {
-    attachPackPiece(outfitsRoot, 'PROP_Mic', rig.rightArm, mats, s, [0.25, -0.52, 0.10], [0.55, 0, 0]);
+    attachPackPiece(outfitsRoot, 'PROP_Mic', rightHand, mats, s, [0.25, -0.52, 0.10], [0.55, 0, 0]);
   }
 
   rig.root.userData._hasCane = showCane;
@@ -523,6 +546,169 @@ function mountGlbOntoRig(
   if (prevParent) {
     prevParent.add(rig.bodyPivot);
   }
+}
+
+// ---------------------------------------------------------------------------
+// Skeleton sync: limb pivots (animation controls) → bones (what deforms the mesh)
+// ---------------------------------------------------------------------------
+
+interface BoneDrive {
+  bone: THREE.Bone;
+  /** Rest orientation relative to bodyPivot. */
+  restBody: THREE.Quaternion;
+  /** bodyPivot-space orientation of the parent when it is not a driven bone. */
+  parentRestBody: THREE.Quaternion | null;
+  parentIndex: number;
+  kind: 'still' | 'arm' | 'forearm' | 'leg' | 'shin' | 'foot';
+  side: 'L' | 'R' | '';
+}
+
+interface SkeletonSync {
+  drives: BoneDrive[];
+  /** Follows the right forearm inside rightArm space, for the cane and hand props. */
+  handR: THREE.Group;
+  elbowR: THREE.Vector3;
+  posed: THREE.Quaternion[];
+}
+
+const _qA = new THREE.Quaternion();
+const _qB = new THREE.Quaternion();
+const _qC = new THREE.Quaternion();
+const _xAxis = new THREE.Vector3(1, 0, 0);
+const _v = new THREE.Vector3();
+
+const BONE_KINDS: Record<string, BoneDrive['kind']> = {
+  upperarm: 'arm',
+  forearm: 'forearm',
+  hand: 'forearm',
+  thigh: 'leg',
+  shin: 'shin',
+  foot: 'foot',
+};
+
+/** Must run while bodyPivot has no rotation (mount time). */
+function prepareSkeletonSync(rig: AnimatedCharacterRig, skeletonRoot: THREE.Object3D): SkeletonSync {
+  rig.bodyPivot.updateWorldMatrix(true, true);
+  skeletonRoot.updateWorldMatrix(true, true);
+  const bodyInv = rig.bodyPivot.getWorldQuaternion(new THREE.Quaternion()).invert();
+  const toBody = (o: THREE.Object3D) => bodyInv.clone().multiply(o.getWorldQuaternion(new THREE.Quaternion()));
+
+  const bones: THREE.Bone[] = [];
+  skeletonRoot.traverse((o) => {
+    if ((o as THREE.Bone).isBone) bones.push(o as THREE.Bone);
+  });
+  const drives: BoneDrive[] = bones.map((bone) => {
+    // GLTFLoader strips the "." from Blender names: "upperarm.L" → "upperarmL"
+    const m = /^(\w+?)([LR])?$/.exec(bone.name) ?? [];
+    const base = m[1] ?? bone.name;
+    const side = (m[2] as 'L' | 'R' | undefined) ?? '';
+    const parentIndex = bones.indexOf(bone.parent as THREE.Bone);
+    return {
+      bone,
+      restBody: toBody(bone),
+      parentRestBody: parentIndex < 0 && bone.parent ? toBody(bone.parent) : null,
+      parentIndex,
+      kind: side ? (BONE_KINDS[base] ?? 'still') : 'still',
+      side,
+    };
+  });
+
+  const handR = new THREE.Group();
+  handR.name = 'HandFollowR';
+  rig.rightArm.add(handR);
+  const forearmR = bones.find((b) => b.name === 'forearmR');
+  const elbowR = new THREE.Vector3();
+  if (forearmR) {
+    rig.rightArm.updateWorldMatrix(true, false);
+    rig.rightArm.worldToLocal(forearmR.getWorldPosition(elbowR));
+  }
+  return { drives, handR, elbowR, posed: drives.map(() => new THREE.Quaternion()) };
+}
+
+/** Natural elbow/knee bend derived from how far the limb swings (radians). */
+function elbowBend(arm: THREE.Object3D): number {
+  const x = arm.rotation.x;
+  return Math.min(1.3, 0.16 + Math.max(0, -x) * 0.36 + Math.max(0, x) * 0.12 + Math.abs(arm.rotation.z) * 0.15);
+}
+function kneeBend(leg: THREE.Object3D): number {
+  const x = leg.rotation.x;
+  return Math.min(1.5, 0.06 + Math.max(0, -x) * 0.95 + Math.max(0, x) * 0.3);
+}
+
+function syncSkeleton(rig: AnimatedCharacterRig, sk: SkeletonSync): void {
+  const { drives, posed } = sk;
+  const limb = (side: string, arm: boolean) =>
+    arm ? (side === 'L' ? rig.leftArm : rig.rightArm) : side === 'L' ? rig.leftLeg : rig.rightLeg;
+
+  for (let i = 0; i < drives.length; i++) {
+    const d = drives[i];
+    // Body-space pose delta for this bone
+    switch (d.kind) {
+      case 'arm':
+        _qA.copy(limb(d.side, true).quaternion);
+        break;
+      case 'forearm':
+        _qA.copy(limb(d.side, true).quaternion).multiply(_qB.setFromAxisAngle(_xAxis, -elbowBend(limb(d.side, true))));
+        break;
+      case 'leg':
+        _qA.copy(limb(d.side, false).quaternion);
+        break;
+      case 'shin':
+      case 'foot': {
+        const leg = limb(d.side, false);
+        const k = kneeBend(leg);
+        _qA.copy(leg.quaternion).multiply(_qB.setFromAxisAngle(_xAxis, k));
+        if (d.kind === 'foot') _qA.multiply(_qB.setFromAxisAngle(_xAxis, -k * 0.75));
+        break;
+      }
+      default:
+        _qA.identity();
+    }
+    // posed (bodyPivot space) = delta * rest;   local = parentPosed⁻¹ * posed
+    posed[i].copy(_qA).multiply(d.restBody);
+    const parent = d.parentIndex >= 0 ? posed[d.parentIndex] : d.parentRestBody;
+    if (parent) d.bone.quaternion.copy(_qC.copy(parent).invert().multiply(posed[i]));
+    else d.bone.quaternion.copy(posed[i]);
+  }
+
+  // Hand props follow the right forearm: rotate about the elbow inside rightArm space
+  const e = elbowBend(rig.rightArm);
+  sk.handR.quaternion.setFromAxisAngle(_xAxis, -e);
+  _v.copy(sk.elbowR).applyQuaternion(sk.handR.quaternion);
+  sk.handR.position.copy(sk.elbowR).sub(_v);
+}
+
+const skeletonRigs = new Map<AnimatedCharacterRig, number>();
+
+function registerSkeleton(rig: AnimatedCharacterRig): void {
+  skeletonRigs.set(rig, 0);
+}
+
+/**
+ * Copies every live character's limb pose onto its skeleton. Call once per frame
+ * right before rendering, after all gameplay code has posed the rigs.
+ */
+export function syncCharacterSkeletons(): void {
+  for (const [rig, detachedFrames] of skeletonRigs) {
+    const sk = rig.root.userData.skeletonSync as SkeletonSync | undefined;
+    if (!sk) {
+      skeletonRigs.delete(rig);
+      continue;
+    }
+    if (!rig.root.parent) {
+      // Forget rigs that stay out of the scene (discarded actors); ~10 s at 60 fps
+      if (detachedFrames > 600) skeletonRigs.delete(rig);
+      else skeletonRigs.set(rig, detachedFrames + 1);
+      continue;
+    }
+    if (detachedFrames) skeletonRigs.set(rig, 0);
+    syncSkeleton(rig, sk);
+  }
+}
+
+// Dev-only handle so headless checks can pose a frozen frame and re-sync the bones.
+if (import.meta.env.DEV) {
+  (globalThis as { __syncCharacterSkeletons?: () => void }).__syncCharacterSkeletons = syncCharacterSkeletons;
 }
 
 export function setRigCaneVisible(rig: AnimatedCharacterRig, allowed: boolean): void {
