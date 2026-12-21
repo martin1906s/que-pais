@@ -1,4 +1,4 @@
-import { Crosshair, Gauge, Map as MapIcon, RotateCcw, Settings, Vibrate } from 'lucide-react';
+import { Activity, Crosshair, Gauge, Map as MapIcon, RotateCcw, Settings, SunDim, Vibrate } from 'lucide-react';
 import { DIFFICULTY_CONFIGS } from '../game/skinsAndShop';
 import type { DifficultyId, SaveProgress } from '../game/types';
 import { HoldButton, Modal, SegmentedControl, Slider, Switch, uiTick } from './ui';
@@ -43,6 +43,24 @@ export function SettingsModal({ open, save, onUpdate, onResetProgress, onClose }
           onChange={(v) => onUpdate({ fpSensitivity: v })}
           format={(v) => `${v.toFixed(1)}×`}
         />
+        <Slider
+          icon={Activity}
+          label="Sacudida de cámara"
+          description="Cuánto tiembla la pantalla en golpes y explosiones. 0% la apaga."
+          min={0}
+          max={1}
+          step={0.1}
+          value={save.shakeStrength}
+          onChange={(v) => onUpdate({ shakeStrength: v })}
+          format={(v) => `${Math.round(v * 100)}%`}
+        />
+        <Switch
+          icon={SunDim}
+          label="Reducir destellos"
+          description="Sirenas y luces fijas en vez de parpadear."
+          checked={save.reduceFlashes}
+          onChange={(v) => onUpdate({ reduceFlashes: v })}
+        />
       </div>
 
       <div className="flex flex-col">
@@ -63,7 +81,7 @@ export function SettingsModal({ open, save, onUpdate, onResetProgress, onClose }
         <p className="text-[12px] text-white/70 mt-2 leading-snug min-h-[2.5em]">
           {DIFFICULTY_CONFIGS[save.difficulty].subtitle}
         </p>
-        <p className="text-[11px] text-white/45 mt-1">Se aplica al empezar o reintentar un nivel.</p>
+        <p className="text-[12px] text-white/45 mt-1">Se aplica al empezar o reintentar un nivel.</p>
       </section>
 
       <div className="m-2 p-3 rounded-lg border-2 border-dashed border-[var(--ec-red)]/60 self-start">

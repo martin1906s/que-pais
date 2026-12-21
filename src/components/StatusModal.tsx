@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ERAS } from '../game/eras';
 import {
   HIMNO_NACIONAL_CLIP,
@@ -10,6 +10,7 @@ import { computePoliticalVerdict } from '../game/rules';
 import { DIFFICULTY_CONFIGS } from '../game/skinsAndShop';
 import type { CameraMode, DifficultyId, GameOutcome, GamePhase, RunStats } from '../game/types';
 import { PauseMenu } from './PauseMenu';
+import { useOverlay } from './ui';
 
 interface StatusModalProps {
   phase: GamePhase;
@@ -62,6 +63,10 @@ export function StatusModal({
     return historicalAudio.subscribe(setAudioState);
   }, []);
 
+  // Fin de partida: «atrás» no lo cierra (hay que elegir), pero el foco queda dentro.
+  const gameoverRef = useRef<HTMLDivElement>(null);
+  useOverlay(phase === 'gameover', null, gameoverRef);
+
   if (phase !== 'paused' && phase !== 'gameover') return null;
 
   if (phase === 'paused') {
@@ -95,6 +100,7 @@ export function StatusModal({
 
   return (
     <div
+      ref={gameoverRef}
       className="fixed inset-0 z-40 flex items-center justify-center p-4 sm:p-6 bg-slate-950/85 overflow-y-auto"
       role="dialog"
       aria-modal="true"
@@ -133,19 +139,19 @@ export function StatusModal({
             {/* Open metrics row */}
             <div className="grid grid-cols-3 gap-4 mt-5 py-4 border-y border-white/12 text-center">
               <div>
-                <div className="text-[11px] uppercase tracking-wider text-slate-400">Puntaje / Récord</div>
+                <div className="text-[12px] uppercase tracking-wider text-slate-400">Puntaje / Récord</div>
                 <div className="font-mono-num text-base sm:text-lg font-bold text-white mt-0.5">
                   {Math.round(stats.score)} / {Math.max(bestScore, Math.round(stats.score))}
                 </div>
               </div>
               <div>
-                <div className="text-[11px] uppercase tracking-wider text-slate-400">Integridad</div>
+                <div className="text-[12px] uppercase tracking-wider text-slate-400">Integridad</div>
                 <div className="font-mono-num text-base sm:text-lg font-bold text-emerald-400 mt-0.5">
                   {Math.round(stats.integridad)}%
                 </div>
               </div>
               <div>
-                <div className="text-[11px] uppercase tracking-wider text-slate-400">Decisiones</div>
+                <div className="text-[12px] uppercase tracking-wider text-slate-400">Decisiones</div>
                 <div className="font-mono-num text-base sm:text-lg font-bold text-amber-400 mt-0.5">
                   {stats.honestChoices} Honestas / {stats.corruptChoices} Corruptas
                 </div>
@@ -208,7 +214,7 @@ export function StatusModal({
                           {item.yearLabel} · {item.eraTitle}
                         </span>
                         <span
-                          className={`font-mono-num text-[11px] font-bold ${
+                          className={`font-mono-num text-[12px] font-bold ${
                             item.choiceId === 'honest' ? 'text-emerald-400' : 'text-red-400'
                           }`}
                         >
@@ -286,19 +292,19 @@ export function StatusModal({
 
             <div className="grid grid-cols-3 gap-4 mt-5 py-4 border-y border-white/12 text-center">
               <div>
-                <div className="text-[11px] uppercase tracking-wider text-slate-400">Época</div>
+                <div className="text-[12px] uppercase tracking-wider text-slate-400">Época</div>
                 <div className="font-mono-num text-base font-bold text-white mt-0.5">
                   {era.yearLabel} ({eraIndex + 1}/{ERAS.length})
                 </div>
               </div>
               <div>
-                <div className="text-[11px] uppercase tracking-wider text-slate-400">Puntaje / Récord</div>
+                <div className="text-[12px] uppercase tracking-wider text-slate-400">Puntaje / Récord</div>
                 <div className="font-mono-num text-base font-bold text-amber-400 mt-0.5">
                   {Math.round(stats.score)} / {Math.max(bestScore, Math.round(stats.score))}
                 </div>
               </div>
               <div>
-                <div className="text-[11px] uppercase tracking-wider text-slate-400">Denuncias</div>
+                <div className="text-[12px] uppercase tracking-wider text-slate-400">Denuncias</div>
                 <div className="font-mono-num text-base font-bold text-sky-400 mt-0.5">
                   {stats.denunciasLanded}
                 </div>

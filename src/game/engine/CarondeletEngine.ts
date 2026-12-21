@@ -311,6 +311,8 @@ export class CarondeletEngine {
   private invulnTimer = 0;
   private hitstopTimer = 0;
   private cameraTrauma = 0;
+  /** Ajuste de accesibilidad: 0 = sin sacudida, 1 = normal. */
+  private shakeScale = 1;
   private blackoutCycle = 0;
   private blackoutDark = false;
 
@@ -686,6 +688,12 @@ export class CarondeletEngine {
 
   public setFpSensitivity(sens: number): void {
     this.fpSensitivity = clamp(sens, 0.5, 2.0);
+  }
+
+  /** Comodidad visual: fuerza de la sacudida de cámara y destellos. */
+  public setComfort(options: { shakeStrength: number; reduceFlashes: boolean }): void {
+    this.shakeScale = clamp(options.shakeStrength, 0, 1);
+    this.world.setReduceFlashes(options.reduceFlashes);
   }
 
   public startDailyChallenge(eraIndex: number, modifier: 'first_person' | 'rain' | 'double_speed'): void {
@@ -3699,7 +3707,7 @@ export class CarondeletEngine {
       this.camLook.lerp(_v2, damp);
     }
 
-    const shake = this.cameraTrauma * this.cameraTrauma * 0.45;
+    const shake = this.cameraTrauma * this.cameraTrauma * 0.45 * this.shakeScale;
     const sx = shake > 0.002 ? (Math.random() - 0.5) * shake : 0;
     const sy = shake > 0.002 ? (Math.random() - 0.5) * shake : 0;
 

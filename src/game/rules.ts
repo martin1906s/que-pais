@@ -392,6 +392,8 @@ export function createDefaultSave(): SaveProgress {
     dailyCompletedDate: null,
     hapticsEnabled: true,
     fpSensitivity: 1.0,
+    shakeStrength: 1,
+    reduceFlashes: false,
     showMinimap: true,
     tutorialSeen: false,
   };
@@ -458,6 +460,9 @@ export function loadSaveProgress(): SaveProgress {
         typeof parsed.dailyCompletedDate === 'string' ? parsed.dailyCompletedDate : null,
       hapticsEnabled: parsed.hapticsEnabled !== false,
       fpSensitivity: clamp(Number(parsed.fpSensitivity) || 1.0, 0.5, 2.0),
+      shakeStrength:
+        typeof parsed.shakeStrength === 'number' ? clamp(parsed.shakeStrength, 0, 1) : 1,
+      reduceFlashes: parsed.reduceFlashes === true,
       showMinimap: parsed.showMinimap !== false,
       tutorialSeen: Boolean(parsed.tutorialSeen),
     };

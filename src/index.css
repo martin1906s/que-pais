@@ -661,7 +661,7 @@ body,
   gap: 5px;
   max-width: 100%;
   font-family: var(--font-headline);
-  font-size: 11px;
+  font-size: 12px;
   letter-spacing: 0.14em;
   text-transform: uppercase;
   line-height: 1;
@@ -822,7 +822,7 @@ button.stall-item:active { transform: translate(2px, 2px); box-shadow: 0 0 0 var
 
 .perk-chip {
   display: inline-block;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 700;
   padding: 1px 6px;
   color: #14532d;
@@ -924,7 +924,7 @@ button.stall-item:active { transform: translate(2px, 2px); box-shadow: 0 0 0 var
   flex-direction: column;
   gap: 8px;
 }
-.news-tool-label { font-size: 11px; line-height: 1; }
+.news-tool-label { font-size: 12px; line-height: 1; }
 .news-tool {
   display: inline-flex;
   flex-direction: column;
@@ -971,7 +971,7 @@ button.stall-item:active { transform: translate(2px, 2px); box-shadow: 0 0 0 var
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  font-size: 11px;
+  font-size: 12px;
   font-style: italic;
   padding: 3px 0;
   border-bottom: 1px solid var(--news-ink);
@@ -1059,7 +1059,7 @@ button.stall-item:active { transform: translate(2px, 2px); box-shadow: 0 0 0 var
 }
 .news-engraving figcaption {
   margin-top: 4px;
-  font-size: 11px;
+  font-size: 12px;
   font-style: italic;
   text-align: center;
 }
@@ -1099,7 +1099,7 @@ button.stall-item:active { transform: translate(2px, 2px); box-shadow: 0 0 0 var
   border: 3px double #9b1c1c;
   border-radius: 50%;
   font-family: var(--font-headline);
-  font-size: 10px;
+  font-size: 12px;
   text-transform: uppercase;
   letter-spacing: 0.15em;
   transform: rotate(-12deg);
@@ -1186,9 +1186,9 @@ button.stall-item:active { transform: translate(2px, 2px); box-shadow: 0 0 0 var
 .pause-stats > div { position: relative; padding: 0 4px; }
 .pause-stats > div + div { border-left: 2px solid rgb(17 17 17 / 0.12); }
 .pause-stats dt {
-  font-size: 10.5px;
+  font-size: 12px;
   font-weight: 800;
-  letter-spacing: 0.1em;
+  letter-spacing: 0.04em;
   text-transform: uppercase;
   color: rgb(17 17 17 / 0.55);
 }
@@ -1751,4 +1751,19 @@ button.stall-item:active { transform: translate(2px, 2px); box-shadow: 0 0 0 var
   .cutscene-goal-shout, .cutscene-memorial, .cutscene.is-memorial::before, .cutscene-post {
     animation: none;
   }
+}
+
+/* Descripción de la misión al empezar: ancho propio, centrada bajo la barra
+   (no hereda el ancho de la columna central, que en celulares chicos es angosta). */
+.hud-mission-card {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(30rem, 76vw);
+}
+@media (max-width: 700px) {
+  .hud-corner { --map-size: 84px; }
+  .hud-card { min-width: 136px; }
+  .hud-chapter-year, .hud-chapter-goals { padding: 0 7px; font-size: 14px; }
 }

@@ -16,6 +16,7 @@ import { CarondeletEngine } from './game/engine/CarondeletEngine';
 import { ERAS } from './game/eras';
 import { historicalAudio } from './game/historicalAudio';
 import { exitNativeApp, initNativeShell, setHapticsEnabled } from './game/native';
+import { closeTopOverlay } from './components/ui';
 import {
   createDefaultSave,
   createInitialRunStats,
@@ -135,8 +136,6 @@ export default function App() {
   saveRef.current = save;
   const hudEraIdRef = useRef<string>(ERAS[0].id);
   hudEraIdRef.current = hud.eraId;
-  const summaryEraIdRef = useRef<string | null>(summaryEraId);
-  summaryEraIdRef.current = summaryEraId;
 
   const commitSave = useCallback((updater: (prev: SaveProgress) => SaveProgress) => {
     const updated = updater(saveRef.current);
@@ -145,6 +144,10 @@ export default function App() {
     persistSaveProgress(updated);
     setHapticsEnabled(updated.hapticsEnabled);
     engineRef.current?.setFpSensitivity(updated.fpSensitivity);
+    engineRef.current?.setComfort({
+      shakeStrength: updated.shakeStrength,
+      reduceFlashes: updated.reduceFlashes,
+    });
     engineRef.current?.syncPlayerProfile({
       skinId: updated.selectedSkinId,
       difficulty: updated.difficulty,
@@ -287,6 +290,7 @@ export default function App() {
     engineRef.current = engine;
     engine.setGraphicsQuality(initial.graphicsQuality);
     engine.setFpSensitivity(initial.fpSensitivity);
+    engine.setComfort({ shakeStrength: initial.shakeStrength, reduceFlashes: initial.reduceFlashes });
     setHapticsEnabled(initial.hapticsEnabled);
 
     const params = new URLSearchParams(window.location.search);
@@ -311,9 +315,9 @@ export default function App() {
   useEffect(() => {
     let cleanup: (() => void) | undefined;
     void initNativeShell(() => {
-      if (summaryEraIdRef.current) {
-        setSummaryEraId(null);
-      } else if (phaseRef.current === 'playing') {
+      // Primero la ventana de arriba (ajustes, resumen, pausa…); si no hay, la pantalla.
+      if (closeTopOverlay()) return;
+      if (phaseRef.current === 'playing') {
         engineRef.current?.setPaused(true);
       } else if (phaseRef.current === 'paused') {
         engineRef.current?.setPaused(false);

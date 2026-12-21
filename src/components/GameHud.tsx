@@ -321,12 +321,12 @@ export function GameHud({
             <button
               type="button"
               onClick={() => setIntroToastEra(null)}
-              className="pointer-events-auto floating-glass px-3.5 py-1.5 rounded-xl border-amber-400/60 bg-slate-950/85 text-center shadow-xl max-w-md"
+              className="hud-mission-card pointer-events-auto floating-glass px-3.5 py-1.5 rounded-xl border-amber-400/60 bg-slate-950/85 text-center shadow-xl"
             >
-              <div className="text-[10px] font-black uppercase tracking-wider text-amber-300">
+              <div className="text-[12px] font-black uppercase tracking-wider text-amber-300">
                 {hud.eraTitle} · {hud.missionModeLabel}
               </div>
-              <div className="text-[11px] text-slate-100 leading-snug mt-0.5">
+              <div className="text-[12px] text-slate-100 leading-snug mt-0.5">
                 {hud.missionSummary}
               </div>
             </button>
@@ -337,14 +337,14 @@ export function GameHud({
               <button
                 type="button"
                 onClick={onExitFreeRoam}
-                className="pointer-events-auto floating-glass px-3 py-1 rounded-full text-[11px] font-black text-sky-300 border-sky-400/60"
+                className="pointer-events-auto floating-glass px-3 py-1 rounded-full text-[12px] font-black text-sky-300 border-sky-400/60"
               >
                 Turismo Libre · Salir
               </button>
             )}
             {hud.raceProgress !== null && (
               <div className="floating-glass px-3 py-1 rounded-full flex items-center gap-2">
-                <span className="text-[10px] font-black text-amber-300 tracking-wide whitespace-nowrap">
+                <span className="text-[12px] font-black text-amber-300 tracking-wide whitespace-nowrap">
                   {hud.raceLabel ?? 'META'}
                 </span>
                 <div className="w-20 sm:w-32 h-2 bg-slate-900 rounded-full overflow-hidden">
@@ -353,7 +353,7 @@ export function GameHud({
                     style={{ transform: `scaleX(${Math.max(0.03, hud.raceProgress)})` }}
                   />
                 </div>
-                <span className="font-mono-num text-[11px] font-bold text-white">
+                <span className="font-mono-num text-[12px] font-bold text-white">
                   {Math.round(hud.raceProgress * 100)}%
                 </span>
               </div>
@@ -384,7 +384,7 @@ export function GameHud({
             )}
 
             {hud.speedBoostActive && (
-              <div className="floating-glass px-2.5 py-0.5 rounded-full flex items-center gap-1 text-[11px] font-black text-cyan-300 border-cyan-400/60">
+              <div className="floating-glass px-2.5 py-0.5 rounded-full flex items-center gap-1 text-[12px] font-black text-cyan-300 border-cyan-400/60">
                 <Zap className="w-3 h-3 fill-current" />
                 <span>TURBO</span>
               </div>
@@ -394,7 +394,7 @@ export function GameHud({
           {hud.activeEventBanner && (
             <div
               key={hud.activeEventBanner.id}
-              className="floating-glass px-3.5 py-1 rounded-full text-[11px] font-extrabold tracking-wide shadow-lg"
+              className="floating-glass px-3.5 py-1 rounded-full text-[12px] font-extrabold tracking-wide shadow-lg"
               style={{ color: hud.activeEventBanner.color, borderColor: `${hud.activeEventBanner.color}88` }}
             >
               ★ {hud.activeEventBanner.title}
@@ -434,7 +434,7 @@ export function GameHud({
 
           {hud.zoneActive && hud.zoneLabel && (
             <div className="floating-glass px-3.5 py-1.5 rounded-full flex items-center gap-2.5">
-              <span className="text-[11px] font-bold text-amber-300 whitespace-nowrap">
+              <span className="text-[12px] font-bold text-amber-300 whitespace-nowrap">
                 {Math.round(hud.zoneProgress * 100)}%
               </span>
               <div className="w-28 sm:w-44 h-2 bg-slate-900 rounded-full overflow-hidden">
@@ -454,7 +454,7 @@ export function GameHud({
                   style={{ transform: `scaleX(${Math.max(0.02, hud.channelProgress)})` }}
                 />
               </div>
-              <span className="text-[11px] font-mono-num font-bold text-emerald-300">
+              <span className="text-[12px] font-mono-num font-bold text-emerald-300">
                 {Math.round(hud.channelProgress * 100)}%
               </span>
             </div>
@@ -470,7 +470,7 @@ export function GameHud({
               }}
               className="pointer-events-auto floating-glass px-4 py-2.5 rounded-2xl border-amber-400/60 flex flex-col items-center gap-1.5 shadow-2xl mt-2"
             >
-              <div className="flex items-center justify-between w-52 sm:w-64 text-[11px] font-bold">
+              <div className="flex items-center justify-between w-52 sm:w-64 text-[12px] font-bold">
                 <span className="text-amber-300 truncate">{hud.timingGame.label}</span>
                 <span className="font-mono-num text-emerald-300">
                   {hud.timingGame.hits}/{hud.timingGame.needed}
@@ -489,7 +489,7 @@ export function GameHud({
                   style={{ left: `${hud.timingGame.cursor * 100}%` }}
                 />
               </div>
-              <span className="text-[10px] font-bold uppercase tracking-widest text-white/85">
+              <span className="text-[12px] font-bold uppercase tracking-widest text-white/85">
                 Toca en la zona verde
               </span>
             </button>

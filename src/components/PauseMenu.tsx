@@ -19,7 +19,8 @@ import { ERAS } from '../game/eras';
 import { PORTRAIT_ASSETS } from '../game/portraits';
 import { DIFFICULTY_CONFIGS } from '../game/skinsAndShop';
 import type { CameraMode, DifficultyId, RunStats } from '../game/types';
-import { uiTick } from './ui';
+import { useRef } from 'react';
+import { uiTick, useOverlay } from './ui';
 
 interface PauseMenuProps {
   eraIndex: number;
@@ -89,6 +90,8 @@ export function PauseMenu({
   onToggleCamera,
   onPhotoMode,
 }: PauseMenuProps) {
+  const rootRef = useRef<HTMLDivElement>(null);
+  useOverlay(true, onResume, rootRef);
   const era = ERAS[eraIndex] || ERAS[0];
   const portrait = PORTRAIT_ASSETS[era.leaderPortrait];
   const diff = DIFFICULTY_CONFIGS[difficulty];
@@ -97,6 +100,7 @@ export function PauseMenu({
 
   return (
     <div
+      ref={rootRef}
       className="pause-backdrop fixed inset-0 z-40 flex items-center justify-center p-3 sm:p-5 safe-hud overflow-y-auto"
       role="dialog"
       aria-modal="true"
@@ -162,7 +166,7 @@ export function PauseMenu({
               className="pause-difficulty mt-3"
               aria-label={`Dificultad ${diff.label}. Cambiar en Ajustes`}
             >
-              <span className="text-[11px] font-bold uppercase tracking-widest text-[var(--ink)]/60">Dificultad</span>
+              <span className="text-[12px] font-bold uppercase tracking-widest text-[var(--ink)]/60">Dificultad</span>
               <span className="pause-diff-badge" style={{ backgroundColor: diff.badgeColor }}>
                 {diff.label}
               </span>

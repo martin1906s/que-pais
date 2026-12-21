@@ -22,6 +22,8 @@ export interface PlazaWorldHandles {
   updateEraVisuals: (era: EraDefinition, maxAnisotropy: number) => void;
   updateAmbient: (elapsed: number, isBlackoutDark: boolean, isRaining?: boolean, isCelebrating?: boolean) => void;
   setStadiumGoalScored: (scored: boolean, maxAnisotropy: number) => void;
+  /** Accesibilidad: sirenas y luces de apagón fijas en vez de parpadear. */
+  setReduceFlashes: (reduce: boolean) => void;
 }
 
 export function buildPlazaWorld(
@@ -268,6 +270,7 @@ export function buildPlazaWorld(
   let activeSignTextures: THREE.CanvasTexture[] = [];
   let sirenLights: THREE.Mesh[] = [];
   let flickeringFlames: THREE.Mesh[] = [];
+  let reduceFlashes = false;
   let stadiumCrowd: THREE.InstancedMesh | null = null;
   let stadiumCrowdHeads: THREE.InstancedMesh | null = null;
   let stadiumCrowdBase: Array<{ x: number; y: number; z: number; phase: number }> = [];
@@ -1716,11 +1719,19 @@ export function buildPlazaWorld(
       }
 
       if (sirenLights.length > 0) {
-        const flip = Math.sin(elapsed * 12) > 0;
-        sirenLights.forEach((mesh, idx) => {
-          const mat = mesh.material as THREE.MeshStandardMaterial;
-          mat.emissiveIntensity = (idx % 2 === 0 ? flip : !flip) ? 2.0 : 0.2;
-        });
+        if (reduceFlashes) {
+          // Brillo suave y lento, sin alternar rojo/azul.
+          const glow = 1.0 + Math.sin(elapsed * 1.6) * 0.25;
+          sirenLights.forEach((mesh) => {
+            (mesh.material as THREE.MeshStandardMaterial).emissiveIntensity = glow;
+          });
+        } else {
+          const flip = Math.sin(elapsed * 12) > 0;
+          sirenLights.forEach((mesh, idx) => {
+            const mat = mesh.material as THREE.MeshStandardMaterial;
+            mat.emissiveIntensity = (idx % 2 === 0 ? flip : !flip) ? 2.0 : 0.2;
+          });
+        }
       }
 
       if (flickeringFlames.length > 0) {
@@ -1730,9 +1741,14 @@ export function buildPlazaWorld(
       }
 
       mats.lampGlow.emissiveIntensity = isBlackoutDark
-        ? 0.08 + Math.max(0, Math.sin(elapsed * 14)) * 0.25
+        ? reduceFlashes
+          ? 0.2
+          : 0.08 + Math.max(0, Math.sin(elapsed * 14)) * 0.25
         : 0.72;
-      beaconLight.intensity = isBlackoutDark ? 3.4 + Math.sin(elapsed * 8) * 0.8 : 0;
+      beaconLight.intensity = isBlackoutDark ? (reduceFlashes ? 3.4 : 3.4 + Math.sin(elapsed * 8) * 0.8) : 0;
+    },
+    setReduceFlashes: (reduce: boolean) => {
+      reduceFlashes = reduce;
     },
     setStadiumGoalScored: (scored: boolean, aniso: number) => {
       if (!stadiumScoreMesh) return;

@@ -69,7 +69,7 @@ export function HowToPlayModal({ open, onClose }: HowToPlayModalProps) {
             <StepIcon className="w-5 h-5 text-[var(--ec-yellow)]" />
           </div>
           <div className="min-w-0">
-            <div className="text-[10px] font-bold uppercase tracking-widest text-[var(--ec-yellow)]">
+            <div className="text-[12px] font-bold uppercase tracking-widest text-[var(--ec-yellow)]">
               {current.badge}
             </div>
             <h3 className="font-headline text-lg sm:text-xl uppercase tracking-wide leading-tight text-white">

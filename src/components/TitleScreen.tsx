@@ -99,7 +99,7 @@ export function TitleScreen({
 
       {/* Portada: titular, frase y acciones */}
       <div className="h-full flex flex-col justify-center max-w-[380px] pointer-events-auto">
-        <div className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.18em] text-white/85">
+        <div className="flex items-center gap-2 text-[12px] font-bold uppercase tracking-[0.18em] text-white/85">
           <span className="bg-[var(--ec-red)] text-white px-1.5 py-0.5 rounded-sm">Aventura 3D</span>
           <span className="hud-shadow">
             {ERAS.length} lugares · {save.foundRelics.length} reliquias

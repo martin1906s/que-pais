@@ -126,7 +126,7 @@ export function TouchControls({
         aria-label="Joystick de movimiento"
       >
         {showTutorial && (
-          <span className="absolute -top-9 left-1/2 -translate-x-1/2 px-2.5 py-0.5 rounded-full bg-amber-400 text-slate-950 text-[10px] font-black whitespace-nowrap animate-bounce shadow-lg">
+          <span className="absolute -top-9 left-1/2 -translate-x-1/2 px-2.5 py-0.5 rounded-full bg-amber-400 text-slate-950 text-[12px] font-black whitespace-nowrap animate-bounce shadow-lg">
             Muévete aquí
           </span>
         )}
@@ -175,7 +175,7 @@ export function TouchControls({
               aria-label="Marcha"
             >
               <Users className="w-4 h-4" />
-              <span className="text-[9px] font-mono-num font-bold leading-none mt-0.5">
+              <span className="text-[11px] font-mono-num font-bold leading-none mt-0.5">
                 {marchCost}
               </span>
             </button>
@@ -194,7 +194,7 @@ export function TouchControls({
               aria-label="Cacerolazo"
             >
               <Flame className="w-4 h-4" />
-              <span className="text-[9px] font-mono-num font-bold leading-none mt-0.5">
+              <span className="text-[11px] font-mono-num font-bold leading-none mt-0.5">
                 {megaCost}
               </span>
             </button>
@@ -213,7 +213,7 @@ export function TouchControls({
               aria-label="Encebollado"
             >
               <Utensils className="w-4 h-4" />
-              <span className="text-[9px] font-mono-num font-bold leading-none mt-0.5">
+              <span className="text-[11px] font-mono-num font-bold leading-none mt-0.5">
                 {healCost}
               </span>
             </button>
@@ -275,12 +275,12 @@ export function TouchControls({
             aria-label="Acción"
           >
             {showTutorial && (
-              <span className="absolute -top-9 right-0 px-2.5 py-0.5 rounded-full bg-amber-400 text-slate-950 text-[10px] font-black whitespace-nowrap animate-bounce shadow-lg">
+              <span className="absolute -top-9 right-0 px-2.5 py-0.5 rounded-full bg-amber-400 text-slate-950 text-[12px] font-black whitespace-nowrap animate-bounce shadow-lg">
                 Acción / Usar
               </span>
             )}
             {hasPrompt ? <Hand className="w-8 h-8" /> : <Megaphone className="w-8 h-8" />}
-            <span className="text-[10px] font-black tracking-wider uppercase leading-none mt-0.5">
+            <span className="text-[12px] font-black tracking-wider uppercase leading-none mt-0.5">
               {hud.timingGame?.active
                 ? '¡YA!'
                 : isSoccerKick

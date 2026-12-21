@@ -446,6 +446,10 @@ export interface SaveProgress {
   dailyCompletedDate: string | null;
   hapticsEnabled: boolean;
   fpSensitivity: number; // 0.6 .. 2.0
+  /** Fuerza de la sacudida de cámara, 0 (nada) .. 1 (normal). */
+  shakeStrength: number;
+  /** Sirenas y luces fijas en vez de parpadear. */
+  reduceFlashes: boolean;
   showMinimap: boolean;
   tutorialSeen: boolean;
 }

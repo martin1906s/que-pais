@@ -1,7 +1,8 @@
 import { X, type LucideIcon } from 'lucide-react';
-import { useEffect, useId, type ReactNode } from 'react';
+import { useId, useRef, type ReactNode } from 'react';
 import { cx } from './cx';
 import { IconButton } from './IconButton';
+import { useOverlay } from './overlayStack';
 
 export interface ModalProps {
   open: boolean;
@@ -28,15 +29,9 @@ const SIZE_CLASS = {
  */
 export function Modal({ open, title, icon: Icon, meta, onClose, size = 'md', children, className }: ModalProps) {
   const titleId = useId();
-
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [open, onClose]);
+  const panelRef = useRef<HTMLDivElement>(null);
+  // Escape / botón atrás cierran solo esta ventana si está encima; foco atrapado dentro.
+  useOverlay(open, onClose, panelRef);
 
   if (!open) return null;
 
@@ -46,6 +41,7 @@ export function Modal({ open, title, icon: Icon, meta, onClose, size = 'md', chi
       onClick={onClose}
     >
       <div
+        ref={panelRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
