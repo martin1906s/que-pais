@@ -384,6 +384,7 @@ export interface HudSnapshot {
   relicFound: boolean;
   isEndless: boolean;
   isFreeRoam: boolean;
+  freeRoamVehicle?: 'foot' | 'bike' | 'kart';
   nearBall: boolean;
   soccerScoreText: string | null;
   raceProgress: number | null; // 0..1 for marcha_olimpica / ciclismo_cumbre / coches_madera
@@ -406,7 +407,7 @@ export interface HudSnapshot {
     target: { x: number; z: number } | null;
   } | null;
   cutscene: {
-    kind: 'tiktok' | 'gol_2001' | 'intro_dance' | 'story_pan' | 'memorial';
+    kind: 'tiktok' | 'gol_2001' | 'intro_dance' | 'story_pan' | 'memorial' | 'musicos_fp';
     shot?: 'player' | 'crowd';
     handle?: string;
     caption: string;

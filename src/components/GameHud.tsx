@@ -14,6 +14,7 @@ interface GameHudProps {
   showTutorial: boolean;
   onDismissTutorial: () => void;
   onExitFreeRoam: () => void;
+  onToggleFreeRoamVehicle?: () => void;
   unlockedUpgrades: ShopUpgradeId[];
   /** Sube cada vez que el menú de pausa pide el modo foto. */
   photoRequest: number;
@@ -143,6 +144,7 @@ export function GameHud({
   showTutorial,
   onDismissTutorial,
   onExitFreeRoam,
+  onToggleFreeRoamVehicle,
   unlockedUpgrades,
   photoRequest,
   onPause,
@@ -457,13 +459,26 @@ export function GameHud({
 
           <div className="flex items-center gap-1.5 flex-wrap justify-center">
             {hud.isFreeRoam && (
-              <button
-                type="button"
-                onClick={onExitFreeRoam}
-                className="pointer-events-auto floating-glass px-3 py-1 rounded-full text-[12px] font-black text-sky-300 border-sky-400/60"
-              >
-                Turismo Libre · Salir
-              </button>
+              <>
+                <button
+                  type="button"
+                  onClick={onToggleFreeRoamVehicle}
+                  className="pointer-events-auto floating-glass px-3 py-1 rounded-full text-[12px] font-black text-amber-300 border-amber-400/60"
+                >
+                  {hud.freeRoamVehicle === 'bike'
+                    ? '🚲 Bici (Cambiar)'
+                    : hud.freeRoamVehicle === 'kart'
+                      ? '🏎️ Coche (Cambiar)'
+                      : '🚶 A pie · Subir a Bici/Coche'}
+                </button>
+                <button
+                  type="button"
+                  onClick={onExitFreeRoam}
+                  className="pointer-events-auto floating-glass px-3 py-1 rounded-full text-[12px] font-black text-sky-300 border-sky-400/60"
+                >
+                  Turismo Libre · Salir
+                </button>
+              </>
             )}
             {hud.raceProgress !== null && (
               <div className="floating-glass px-3 py-1 rounded-full flex items-center gap-2">

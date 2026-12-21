@@ -503,6 +503,10 @@ export default function App() {
     engineRef.current?.startFreeRoam(eraIdx);
   }, []);
 
+  const handleToggleFreeRoamVehicle = useCallback(() => {
+    engineRef.current?.toggleFreeRoamVehicle();
+  }, []);
+
   const handleDismissTutorial = useCallback(() => {
     commitSave((prev) => (prev.tutorialSeen ? prev : { ...prev, tutorialSeen: true }));
   }, [commitSave]);
@@ -677,6 +681,7 @@ export default function App() {
           showTutorial={!save.tutorialSeen}
           onDismissTutorial={handleDismissTutorial}
           onExitFreeRoam={handleReturnTitle}
+          onToggleFreeRoamVehicle={handleToggleFreeRoamVehicle}
           unlockedUpgrades={save.unlockedUpgrades}
           photoRequest={photoRequest}
           onPause={handlePause}

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { getRegionalClimate } from '../rules';
+import { getRegionalClimate, getSafeOutdoorAnchor } from '../rules';
 import type { EraDefinition, VenueTheme } from '../types';
 import { createDiabloPillaroMask, createFoodStallMesh } from './glbExpansion';
 import { attachVenueLandmarkGlb } from './glbLandmarks';
@@ -2099,7 +2099,8 @@ export function buildPlazaWorld(
               ? 'Hornado'
               : 'Empanadas';
       const stall = createFoodStallMesh(dishLabel, climate === 'costa' ? 0xef4444 : 0xf59e0b);
-      stall.position.set(15.6, 0, 16.4);
+      const stallPos = getSafeOutdoorAnchor(v, 15.6, 16.4, 1.6);
+      stall.position.set(stallPos.x, 0, stallPos.z);
       stall.rotation.y = -Math.PI * 0.78;
       venueGroup.add(stall);
     }
