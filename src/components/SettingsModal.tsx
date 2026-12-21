@@ -1,158 +1,230 @@
-import { Activity, Gauge, Map as MapIcon, Music, Orbit, Play, RotateCcw, Settings, Square, SunDim, Vibrate } from 'lucide-react';
-import { useEffect, useState } from 'react';
-import { ECUADOR_TRACKS, historicalAudio, type AudioPlaybackState } from '../game/historicalAudio';
+import {
+  Activity,
+  ChevronRight,
+  Gamepad2,
+  Gauge,
+  HelpCircle,
+  Map as MapIcon,
+  Monitor,
+  MoreHorizontal,
+  Music,
+  Orbit,
+  RotateCcw,
+  Settings,
+  ShieldCheck,
+  Sliders,
+  SunDim,
+  Vibrate,
+  type LucideIcon,
+} from 'lucide-react';
+import { useState } from 'react';
 import { DIFFICULTY_CONFIGS } from '../game/skinsAndShop';
 import type { DifficultyId, SaveProgress } from '../game/types';
+import { CassettePlayer } from './CassettePlayer';
 import { HoldButton, Modal, SegmentedControl, Slider, Switch, uiTick } from './ui';
 
 const DIFFICULTIES: DifficultyId[] = ['facil', 'normal', 'dificil'];
+
+const QUALITY_OPTIONS: Array<{ value: SaveProgress['graphicsQuality']; label: string }> = [
+  { value: 'auto', label: 'Auto' },
+  { value: 'media', label: 'Media' },
+  { value: 'alta', label: 'Alta' },
+];
+
+type TabId = 'juego' | 'pantalla' | 'musica' | 'mas';
+
+const TABS: Array<{ id: TabId; label: string; icon: LucideIcon }> = [
+  { id: 'juego', label: 'Juego', icon: Gamepad2 },
+  { id: 'pantalla', label: 'Pantalla', icon: Monitor },
+  { id: 'musica', label: 'Música', icon: Music },
+  { id: 'mas', label: 'Más', icon: MoreHorizontal },
+];
 
 interface SettingsModalProps {
   open: boolean;
   save: SaveProgress;
   onUpdate: (patch: Partial<SaveProgress>) => void;
   onResetProgress: () => void;
+  onOpenHelp: () => void;
+  onOpenLegal: () => void;
   onClose: () => void;
 }
 
-export function SettingsModal({ open, save, onUpdate, onResetProgress, onClose }: SettingsModalProps) {
-  const [audioState, setAudioState] = useState<AudioPlaybackState>(() => historicalAudio.getState());
+function SectionTitle({ icon: Icon, children }: { icon: LucideIcon; children: string }) {
+  return (
+    <p className="flex items-center gap-1.5 text-[12px] font-bold uppercase tracking-widest text-[var(--ec-yellow)] mb-2">
+      <Icon className="w-4 h-4" aria-hidden="true" />
+      {children}
+    </p>
+  );
+}
 
-  useEffect(() => historicalAudio.subscribe(setAudioState), []);
+function LinkRow({ icon: Icon, label, description, onClick }: { icon: LucideIcon; label: string; description: string; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      className="settings-link"
+      onClick={() => {
+        uiTick();
+        onClick();
+      }}
+    >
+      <Icon className="w-6 h-6 shrink-0 text-[var(--ec-yellow)]" aria-hidden="true" />
+      <span className="flex-1 min-w-0">
+        <span className="block font-bold text-[15px] leading-tight">{label}</span>
+        <span className="block text-[12px] text-white/60 leading-snug">{description}</span>
+      </span>
+      <ChevronRight className="w-5 h-5 shrink-0 text-white/50" aria-hidden="true" />
+    </button>
+  );
+}
+
+export function SettingsModal({ open, save, onUpdate, onResetProgress, onOpenHelp, onOpenLegal, onClose }: SettingsModalProps) {
+  const [tab, setTab] = useState<TabId>('juego');
 
   return (
     <Modal open={open} onClose={onClose} title="Ajustes" icon={Settings} size="lg">
-      <div className="grid grid-cols-1 sm:grid-cols-[1.25fr_1fr] gap-2 p-2">
-      <div className="space-y-1">
-        <Switch
-          icon={Vibrate}
-          label="Vibración"
-          description="El celular vibra al tocar botones y en los golpes."
-          checked={save.hapticsEnabled}
-          onChange={(v) => onUpdate({ hapticsEnabled: v })}
-        />
-        <Switch
-          icon={MapIcon}
-          label="Minimapa"
-          description="Muestra el mapa circular mientras juegas."
-          checked={save.showMinimap}
-          onChange={(v) => onUpdate({ showMinimap: v })}
-        />
-        <Slider
-          icon={Orbit}
-          label="Sensibilidad de cámara"
-          description="Velocidad de giro en cámara libre 360° y 1.ª persona."
-          min={0.5}
-          max={2}
-          step={0.1}
-          value={save.fpSensitivity}
-          onChange={(v) => onUpdate({ fpSensitivity: v })}
-          format={(v) => `${v.toFixed(1)}×`}
-        />
-        <Slider
-          icon={Activity}
-          label="Sacudida de cámara"
-          description="Cuánto tiembla la pantalla en golpes y explosiones. 0% la apaga."
-          min={0}
-          max={1}
-          step={0.1}
-          value={save.shakeStrength}
-          onChange={(v) => onUpdate({ shakeStrength: v })}
-          format={(v) => `${Math.round(v * 100)}%`}
-        />
-        <Switch
-          icon={SunDim}
-          label="Reducir destellos"
-          description="Sirenas y luces fijas en vez de parpadear."
-          checked={save.reduceFlashes}
-          onChange={(v) => onUpdate({ reduceFlashes: v })}
-        />
+      <div className="settings-tabs" role="tablist" aria-label="Secciones de ajustes">
+        {TABS.map(({ id, label, icon: Icon }) => (
+          <button
+            key={id}
+            type="button"
+            role="tab"
+            id={`settings-tab-${id}`}
+            aria-selected={tab === id}
+            aria-controls={`settings-panel-${id}`}
+            className="settings-tab"
+            onClick={() => {
+              uiTick();
+              setTab(id);
+            }}
+          >
+            <Icon className="w-4 h-4 shrink-0" aria-hidden="true" />
+            <span className="truncate">{label}</span>
+          </button>
+        ))}
+      </div>
 
-        <section className="mx-2 mt-2 p-3 rounded-lg bg-white/5 border-2 border-white/10" aria-labelledby="settings-music">
-          <div className="flex items-center justify-between gap-2 mb-2">
-            <p id="settings-music" className="flex items-center gap-1.5 text-[12px] font-bold uppercase tracking-widest text-[var(--ec-yellow)]">
-              <Music className="w-4 h-4" aria-hidden="true" />
-              Música Ecuatoriana
-            </p>
-            <button
-              type="button"
-              onClick={() => {
-                uiTick();
-                historicalAudio.toggleAnthem();
-              }}
-              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded text-[11px] font-bold uppercase tracking-wider border transition ${
-                audioState.anthemPlaying
-                  ? 'bg-rose-600/90 border-rose-400 text-white'
-                  : 'bg-amber-400/20 border-amber-400/60 text-amber-200 hover:bg-amber-400/30'
-              }`}
-            >
-              {audioState.anthemPlaying ? <Square className="w-3 h-3" /> : <Play className="w-3 h-3" />}
-              {audioState.anthemPlaying ? 'Detener' : 'Reproducir'}
-            </button>
+      <div role="tabpanel" id={`settings-panel-${tab}`} aria-labelledby={`settings-tab-${tab}`} className="p-2">
+        {tab === 'juego' && (
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <section className="m-2 p-3 rounded-lg bg-white/5 border-2 border-white/10">
+              <SectionTitle icon={Gauge}>Dificultad</SectionTitle>
+              <SegmentedControl
+                label="Dificultad"
+                options={DIFFICULTIES.map((d) => ({ value: d, label: DIFFICULTY_CONFIGS[d].label }))}
+                value={save.difficulty}
+                onChange={(d) => {
+                  uiTick();
+                  onUpdate({ difficulty: d });
+                }}
+              />
+              <p className="text-[12px] text-white/70 mt-2 leading-snug min-h-[2.5em]">
+                {DIFFICULTY_CONFIGS[save.difficulty].subtitle}
+              </p>
+              <p className="text-[12px] text-white/45 mt-1">Se aplica al empezar o reintentar un nivel.</p>
+            </section>
+            <div className="space-y-1">
+              <Switch
+                icon={Vibrate}
+                label="Vibración"
+                description="El celular vibra al tocar botones y en los golpes."
+                checked={save.hapticsEnabled}
+                onChange={(v) => onUpdate({ hapticsEnabled: v })}
+              />
+              <Switch
+                icon={MapIcon}
+                label="Minimapa"
+                description="Muestra la brújula con el mapa mientras juegas."
+                checked={save.showMinimap}
+                onChange={(v) => onUpdate({ showMinimap: v })}
+              />
+            </div>
           </div>
-          <div className="grid grid-cols-2 gap-1.5">
-            {ECUADOR_TRACKS.map((track) => {
-              const selected = audioState.currentTrackId === track.id;
-              return (
-                <button
-                  key={track.id}
-                  type="button"
-                  onClick={() => {
+        )}
+
+        {tab === 'pantalla' && (
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <div>
+              <section className="m-2 p-3 rounded-lg bg-white/5 border-2 border-white/10">
+                <SectionTitle icon={Sliders}>Calidad 3D</SectionTitle>
+                <SegmentedControl
+                  label="Calidad 3D"
+                  options={QUALITY_OPTIONS}
+                  value={save.graphicsQuality}
+                  onChange={(q) => {
                     uiTick();
-                    void historicalAudio.playTrack(track.id);
+                    onUpdate({ graphicsQuality: q });
                   }}
-                  className={`text-left px-2.5 py-1.5 rounded-md border text-[11px] transition ${
-                    selected
-                      ? 'bg-[var(--ec-yellow)]/20 border-[var(--ec-yellow)] text-white'
-                      : 'bg-black/30 border-white/10 text-white/75 hover:border-white/30'
-                  }`}
-                >
-                  <div className="font-bold leading-tight truncate">{track.shortLabel}</div>
-                  <div className="text-[10px] text-white/55 truncate">{track.genre}</div>
-                </button>
-              );
-            })}
+                />
+                <p className="text-[12px] text-white/65 mt-2 leading-snug">
+                  Auto ajusta la calidad a tu celular. Baja a Media si el juego va lento.
+                </p>
+              </section>
+              <Switch
+                icon={SunDim}
+                label="Reducir destellos"
+                description="Sirenas y luces fijas en vez de parpadear."
+                checked={save.reduceFlashes}
+                onChange={(v) => onUpdate({ reduceFlashes: v })}
+              />
+            </div>
+            <div className="space-y-1">
+              <Slider
+                icon={Orbit}
+                label="Sensibilidad de cámara"
+                description="Velocidad de giro en cámara libre 360° y 1.ª persona."
+                min={0.5}
+                max={2}
+                step={0.1}
+                value={save.fpSensitivity}
+                onChange={(v) => onUpdate({ fpSensitivity: v })}
+                format={(v) => `${v.toFixed(1)}×`}
+              />
+              <Slider
+                icon={Activity}
+                label="Sacudida de cámara"
+                description="Cuánto tiembla la pantalla en golpes y explosiones. 0% la apaga."
+                min={0}
+                max={1}
+                step={0.1}
+                value={save.shakeStrength}
+                onChange={(v) => onUpdate({ shakeStrength: v })}
+                format={(v) => `${Math.round(v * 100)}%`}
+              />
+            </div>
           </div>
-        </section>
-      </div>
+        )}
 
-      <div className="flex flex-col">
-      <section className="m-2 p-3 rounded-lg bg-white/5 border-2 border-white/10" aria-labelledby="settings-difficulty">
-        <p id="settings-difficulty" className="flex items-center gap-1.5 text-[12px] font-bold uppercase tracking-widest text-[var(--ec-yellow)] mb-2">
-          <Gauge className="w-4 h-4" aria-hidden="true" />
-          Dificultad
-        </p>
-        <SegmentedControl
-          label="Dificultad"
-          options={DIFFICULTIES.map((d) => ({ value: d, label: DIFFICULTY_CONFIGS[d].label }))}
-          value={save.difficulty}
-          onChange={(d) => {
-            uiTick();
-            onUpdate({ difficulty: d });
-          }}
-        />
-        <p className="text-[12px] text-white/70 mt-2 leading-snug min-h-[2.5em]">
-          {DIFFICULTY_CONFIGS[save.difficulty].subtitle}
-        </p>
-        <p className="text-[12px] text-white/45 mt-1">Se aplica al empezar o reintentar un nivel.</p>
-      </section>
+        {tab === 'musica' && (
+          <div className="p-2">
+            <CassettePlayer />
+          </div>
+        )}
 
-      <div className="m-2 p-3 rounded-lg border-2 border-dashed border-[var(--ec-red)]/60 self-start">
-        <p className="text-[12px] font-bold uppercase tracking-widest text-[var(--ec-red)] mb-0.5">Zona de peligro</p>
-        <p className="text-[12px] text-white/65 mb-2">
-          Borra capítulos, platica, skins y logros. No se puede deshacer.
-        </p>
-        <HoldButton
-          icon={RotateCcw}
-          label="Mantén para reiniciar"
-          holdingLabel="Sigue presionando…"
-          onConfirm={() => {
-            onResetProgress();
-            onClose();
-          }}
-        />
-      </div>
-      </div>
+        {tab === 'mas' && (
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-2">
+            <div className="space-y-2">
+              <LinkRow icon={HelpCircle} label="Cómo jugar" description="Controles, metas y trucos." onClick={onOpenHelp} />
+              <LinkRow icon={ShieldCheck} label="Aviso legal" description="Sobre los personajes y hechos del juego." onClick={onOpenLegal} />
+            </div>
+            <div className="p-3 rounded-lg border-2 border-dashed border-[var(--ec-red)]/60 self-start">
+              <p className="text-[12px] font-bold uppercase tracking-widest text-[var(--ec-red)] mb-0.5">Zona de peligro</p>
+              <p className="text-[12px] text-white/65 mb-2">
+                Borra capítulos, platica, skins y logros. No se puede deshacer.
+              </p>
+              <HoldButton
+                icon={RotateCcw}
+                label="Mantén para reiniciar"
+                holdingLabel="Sigue presionando…"
+                onConfirm={() => {
+                  onResetProgress();
+                  onClose();
+                }}
+              />
+            </div>
+          </div>
+        )}
       </div>
     </Modal>
   );

@@ -1,7 +1,6 @@
-import { BookMarked, Calendar, Flame, Gamepad2, Gift, HelpCircle, IdCard, Layers, Music, Play, Settings, ShieldCheck, ShoppingBag, SkipForward, Sliders, Trophy } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { BookMarked, Calendar, Flame, Gamepad2, Gift, IdCard, Layers, Play, Settings, ShoppingBag, Trophy } from 'lucide-react';
+import { useState } from 'react';
 import { ERAS } from '../game/eras';
-import { historicalAudio, type AudioPlaybackState } from '../game/historicalAudio';
 import { getDailyStreakStatus } from '../game/rules';
 import { FUN_FACTS, pickTagline } from '../game/titleCopy';
 import type { SaveProgress } from '../game/types';
@@ -20,9 +19,6 @@ interface TitleScreenProps {
   onOpenStreak: () => void;
   onOpenAchievements: () => void;
   onOpenSettings: () => void;
-  onOpenHelp: () => void;
-  onCycleGraphics: () => void;
-  onOpenLegal: () => void;
 }
 
 export function TitleScreen({
@@ -38,25 +34,10 @@ export function TitleScreen({
   onOpenStreak,
   onOpenAchievements,
   onOpenSettings,
-  onOpenHelp,
-  onCycleGraphics,
-  onOpenLegal,
 }: TitleScreenProps) {
   const streakStatus = getDailyStreakStatus(save);
-  const [audioState, setAudioState] = useState<AudioPlaybackState>(() =>
-    historicalAudio.getState(),
-  );
   const [tagline] = useState(pickTagline);
   const continueIndex = Math.min(save.highestEraIndex, ERAS.length - 1);
-
-  useEffect(() => historicalAudio.subscribe(setAudioState), []);
-
-  const qualityLabel =
-    save.graphicsQuality === 'alta'
-      ? 'Alta'
-      : save.graphicsQuality === 'media'
-        ? 'Media'
-        : 'Auto';
 
   // La cinta se duplica para que el bucle de la animación no tenga saltos.
   const news = [...FUN_FACTS, ...FUN_FACTS];
@@ -75,34 +56,6 @@ export function TitleScreen({
       <div className="relative z-10 flex-1 min-w-0 min-h-0">
       {/* Utilidades arriba a la derecha (flotan: no restan altura a la portada) */}
       <div className="absolute top-0 right-0 flex items-center gap-2 pointer-events-auto">
-        <Button
-          variant="dark"
-          size="sm"
-          icon={Sliders}
-          iconClassName="text-[var(--ec-yellow)]"
-          onClick={onCycleGraphics}
-          aria-label="Calidad gráfica"
-        >
-          3D: {qualityLabel}
-        </Button>
-        <IconButton
-          icon={Music}
-          label={audioState.anthemPlaying ? `Detener: ${audioState.currentTrackTitle}` : `Reproducir: ${audioState.currentTrackTitle}`}
-          active={audioState.anthemPlaying}
-          onClick={() => historicalAudio.toggleAnthem()}
-        />
-        {audioState.anthemPlaying && (
-          <Button
-            variant="dark"
-            size="sm"
-            icon={SkipForward}
-            iconClassName="text-[var(--ec-yellow)]"
-            onClick={() => historicalAudio.nextTrack()}
-            aria-label="Siguiente canción ecuatoriana"
-          >
-            <span className="max-w-[110px] truncate">{audioState.currentTrackTitle}</span>
-          </Button>
-        )}
         <IconButton
           icon={Gift}
           label={streakStatus.canClaim ? 'Cobrar La Yapa del Día' : 'Racha Diaria'}
@@ -128,14 +81,7 @@ export function TitleScreen({
           iconClassName="text-[var(--ec-yellow)]"
           onClick={onOpenAchievements}
         />
-        <IconButton
-          icon={HelpCircle}
-          label="Cómo jugar"
-          iconClassName="text-[var(--ec-yellow)]"
-          onClick={onOpenHelp}
-        />
         <IconButton icon={Settings} label="Ajustes" onClick={onOpenSettings} />
-        <IconButton icon={ShieldCheck} label="Aviso legal" onClick={onOpenLegal} />
       </div>
 
       {/* Portada: titular, frase y acciones */}

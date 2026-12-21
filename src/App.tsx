@@ -529,14 +529,6 @@ export default function App() {
     engineRef.current?.previewSkin(skinId);
   }, []);
 
-  const handleCycleGraphics = useCallback(() => {
-    const order: Array<'auto' | 'alta' | 'media'> = ['auto', 'alta', 'media'];
-    commitSave((prev) => {
-      const next = order[(order.indexOf(prev.graphicsQuality) + 1) % order.length];
-      return { ...prev, graphicsQuality: next };
-    });
-  }, [commitSave]);
-
   const handleAcceptLegal = useCallback(() => {
     setLegalOpen(false);
     commitSave((prev) => ({ ...prev, disclaimerAccepted: true }));
@@ -642,9 +634,6 @@ export default function App() {
           onOpenStreak={() => setStreakOpen(true)}
           onOpenAchievements={() => setAchievementsOpen(true)}
           onOpenSettings={() => setSettingsOpen(true)}
-          onOpenHelp={() => setHowToPlayOpen(true)}
-          onCycleGraphics={handleCycleGraphics}
-          onOpenLegal={() => setLegalOpen(true)}
         />
       )}
 
@@ -773,6 +762,14 @@ export default function App() {
         save={save}
         onUpdate={(patch) => commitSave((prev) => ({ ...prev, ...patch }))}
         onResetProgress={handleResetProgress}
+        onOpenHelp={() => {
+          setSettingsOpen(false);
+          setHowToPlayOpen(true);
+        }}
+        onOpenLegal={() => {
+          setSettingsOpen(false);
+          setLegalOpen(true);
+        }}
         onClose={() => setSettingsOpen(false)}
       />
 
