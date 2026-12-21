@@ -1,4 +1,4 @@
-import { Calendar, Flame, Layers, Music, Play, Settings, ShieldCheck, ShoppingBag, Sliders, Trophy } from 'lucide-react';
+import { Calendar, Flame, HelpCircle, Layers, Music, Play, Settings, ShieldCheck, ShoppingBag, Sliders, Trophy } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { ERAS } from '../game/eras';
 import { historicalAudio, type AudioPlaybackState } from '../game/historicalAudio';
@@ -15,6 +15,7 @@ interface TitleScreenProps {
   onOpenShop: () => void;
   onOpenAchievements: () => void;
   onOpenSettings: () => void;
+  onOpenHelp: () => void;
   onCycleGraphics: () => void;
   onOpenLegal: () => void;
 }
@@ -28,6 +29,7 @@ export function TitleScreen({
   onOpenShop,
   onOpenAchievements,
   onOpenSettings,
+  onOpenHelp,
   onCycleGraphics,
   onOpenLegal,
 }: TitleScreenProps) {
@@ -84,6 +86,12 @@ export function TitleScreen({
           label="Logros"
           iconClassName="text-[var(--ec-yellow)]"
           onClick={onOpenAchievements}
+        />
+        <IconButton
+          icon={HelpCircle}
+          label="Cómo jugar"
+          iconClassName="text-[var(--ec-yellow)]"
+          onClick={onOpenHelp}
         />
         <IconButton icon={Settings} label="Ajustes" onClick={onOpenSettings} />
         <IconButton icon={ShieldCheck} label="Aviso legal" onClick={onOpenLegal} />

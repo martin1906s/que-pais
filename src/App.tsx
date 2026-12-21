@@ -5,6 +5,7 @@ import { ComicDialogueModal } from './components/ComicDialogueModal';
 import { EpisodeAccordionScreen } from './components/EpisodeAccordionScreen';
 import { GameHud } from './components/GameHud';
 import { HistoricalSummaryDrawer } from './components/HistoricalSummaryDrawer';
+import { HowToPlayModal } from './components/HowToPlayModal';
 import { LegalDisclaimerModal } from './components/LegalDisclaimerModal';
 import { DifficultyReminder } from './components/DifficultyReminder';
 import { SettingsModal } from './components/SettingsModal';
@@ -117,6 +118,15 @@ export default function App() {
   const [legalOpen, setLegalOpen] = useState<boolean>(() => !save.disclaimerAccepted);
   const [achievementsOpen, setAchievementsOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [howToPlayOpen, setHowToPlayOpen] = useState(false);
+
+  // Auto-open interactive 3-step tutorial once when a first-time player enters gameplay
+  useEffect(() => {
+    if (phase === 'playing' && !dialogue && !legalOpen && !save.tutorialSeen && !howToPlayOpen) {
+      engineRef.current?.setPaused(true);
+      setHowToPlayOpen(true);
+    }
+  }, [phase, dialogue, legalOpen, save.tutorialSeen, howToPlayOpen]);
   /** Cambia en cada partida con combate para volver a mostrar el recordatorio de dificultad. */
   const [reminderRun, setReminderRun] = useState(0);
   const phaseRef = useRef<GamePhase>(phase);
@@ -514,6 +524,7 @@ export default function App() {
           onOpenShop={handleOpenShop}
           onOpenAchievements={() => setAchievementsOpen(true)}
           onOpenSettings={() => setSettingsOpen(true)}
+          onOpenHelp={() => setHowToPlayOpen(true)}
           onCycleGraphics={handleCycleGraphics}
           onOpenLegal={() => setLegalOpen(true)}
         />
@@ -552,6 +563,10 @@ export default function App() {
           onToggleMute={handleToggleMute}
           onPause={handlePause}
           onOpenSummary={() => handleOpenSummary(hud.eraId)}
+          onOpenHelp={() => {
+            engineRef.current?.setPaused(true);
+            setHowToPlayOpen(true);
+          }}
           onInteract={handleInteract}
           onInteractHeld={handleInteractHeld}
           onJoystick={handleJoystick}
@@ -602,6 +617,14 @@ export default function App() {
       />
 
       <LegalDisclaimerModal open={legalOpen} onAccept={handleAcceptLegal} />
+      <HowToPlayModal
+        open={howToPlayOpen}
+        onClose={() => {
+          setHowToPlayOpen(false);
+          if (phase === 'playing') engineRef.current?.setPaused(false);
+          handleDismissTutorial();
+        }}
+      />
       <AchievementsModal open={achievementsOpen} save={save} onClose={() => setAchievementsOpen(false)} />
       <SettingsModal
         open={settingsOpen}

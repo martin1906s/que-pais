@@ -96,10 +96,8 @@ export function getVenueColliders(venue: VenueTheme): ColliderBox[] {
       ];
     case 'atlanta_1996':
     case 'giro_carapaz_2019':
-      return [
-        { minX: -22.5, maxX: -9.5, minZ: -8.0, maxZ: 21.5 },
-        { minX: 9.5, maxX: 22.5, minZ: -8.0, maxZ: 21.5 },
-      ];
+      // Open oval circuit across the full arena so players & rivals can race freely
+      return [];
     case 'galapagos_tortugas':
       return [
         { minX: -22.5, maxX: 22.5, minZ: 15.8, maxZ: 22.0 },

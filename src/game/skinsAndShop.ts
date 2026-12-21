@@ -269,6 +269,82 @@ export const ECUADOR_SKINS: SkinSpec[] = [
     },
   },
   {
+    id: 'futbolista_2001',
+    name: 'Futbolista Retro 2001',
+    region: 'Quito · Clasificación 2001',
+    description: 'Camiseta amarilla clásica, pantaloneta azul y garra tricolor de aquella tarde inolvidable.',
+    price: 180,
+    swatchHex: '#FACC15',
+    accentHex: '#1D4ED8',
+    look: {
+      skinColor: 0x8d5524,
+      coatColor: 0xfacc15,
+      shirtColor: 0xfacc15,
+      pantsColor: 0x1d4ed8,
+      accentColor: 0xdc2626,
+      hatStyle: 'none',
+      hatColor: 0x1d4ed8,
+      outfitStyle: 'guayabera',
+    },
+  },
+  {
+    id: 'ciclista_rosa',
+    name: 'Ciclista Rosa 2019',
+    region: 'Carchi · Gran Vuelta',
+    description: 'La histórica camiseta rosa de la montaña con gorra ligera para escalar cualquier cumbre.',
+    price: 220,
+    swatchHex: '#EC4899',
+    accentHex: '#111827',
+    look: {
+      skinColor: 0xc68652,
+      coatColor: 0xec4899,
+      shirtColor: 0xec4899,
+      pantsColor: 0x111827,
+      accentColor: 0xfacc15,
+      hatStyle: 'cap',
+      hatColor: 0xec4899,
+      outfitStyle: 'guayabera',
+    },
+  },
+  {
+    id: 'cientifico_galapagos',
+    name: 'Científico Galápagos',
+    region: 'Islas Galápagos · Conservación',
+    description: 'Chaqueta de campo color arena, pantalón oliva y sombrero de paja para explorar las islas.',
+    price: 200,
+    swatchHex: '#D6B88D',
+    accentHex: '#15803D',
+    look: {
+      skinColor: 0xd9a17b,
+      coatColor: 0xd6b88d,
+      shirtColor: 0xf4f4f0,
+      pantsColor: 0x3f6212,
+      accentColor: 0x15803d,
+      hatStyle: 'panama',
+      hatColor: 0xf0e4c8,
+      outfitStyle: 'jacket',
+    },
+  },
+  {
+    id: 'diablo_huma',
+    name: 'Diablo Huma',
+    region: 'Sierra Norte · Inti Raymi',
+    description: 'Traje festivo andino con la icónica máscara multicolor de doce puntas y espíritu danzante.',
+    price: 260,
+    swatchHex: '#DC2626',
+    accentHex: '#10B981',
+    look: {
+      skinColor: 0x1e1b4b,
+      coatColor: 0xdc2626,
+      shirtColor: 0xfacc15,
+      pantsColor: 0xf4f4f0,
+      accentColor: 0x10b981,
+      hatStyle: 'none',
+      hatColor: 0xdc2626,
+      outfitStyle: 'poncho',
+    },
+  },
+  {
     id: 'leyenda_tricolor',
     name: 'Leyenda Tricolor ★',
     region: 'Secreta · 10 Reliquias o 25 ★',
@@ -354,6 +430,14 @@ export function getSkinPassive(skinId: string): {
       return { label: '+12% velocidad', speedMult: 1.12, dashCdMult: 1.0, radiusMult: 1.0, bonusHp: 0, ultGainMult: 1.0 };
     case 'chola_cuencana':
       return { label: '+1 Aguante máx.', speedMult: 1.0, dashCdMult: 1.0, radiusMult: 1.0, bonusHp: 1, ultGainMult: 1.0 };
+    case 'futbolista_2001':
+      return { label: '+8% vel · Pique -25%', speedMult: 1.08, dashCdMult: 0.75, radiusMult: 1.0, bonusHp: 0, ultGainMult: 1.05 };
+    case 'ciclista_rosa':
+      return { label: '+14% velocidad', speedMult: 1.14, dashCdMult: 0.9, radiusMult: 1.0, bonusHp: 0, ultGainMult: 1.0 };
+    case 'cientifico_galapagos':
+      return { label: 'Voz +25% · Ulti +15%', speedMult: 1.0, dashCdMult: 1.0, radiusMult: 1.25, bonusHp: 0, ultGainMult: 1.15 };
+    case 'diablo_huma':
+      return { label: '+10% vel · Voz +15%', speedMult: 1.10, dashCdMult: 0.88, radiusMult: 1.15, bonusHp: 0, ultGainMult: 1.1 };
     case 'leyenda_tricolor':
       return { label: '+15% vel · +1 HP · +30% Ulti', speedMult: 1.15, dashCdMult: 0.78, radiusMult: 1.18, bonusHp: 1, ultGainMult: 1.3 };
     default:

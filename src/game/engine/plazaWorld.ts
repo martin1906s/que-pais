@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { EraDefinition, VenueTheme } from '../types';
+import { attachVenueLandmarkGlb } from './glbLandmarks';
 import {
   createAsphaltTextures,
   createColonialStuccoTextures,
@@ -316,6 +317,8 @@ export function buildPlazaWorld(
     );
     mesh.position.set(x, y, z);
     mesh.rotation.y = rotY;
+    backing.userData.isSignboard = true;
+    mesh.userData.isSignboard = true;
     venueGroup.add(backing, mesh);
   };
 
@@ -1361,65 +1364,123 @@ export function buildPlazaWorld(
       }
       addSignboard('ISLAS ENCANTADAS · 1959', 'PARQUE NACIONAL GALÁPAGOS', 0, 6.2, -10.5, 14, 1.9, 0, aniso);
       addInstancedTrees([[-19, 1], [19, 1], [-16, 13], [16, 13]], true, 0x228b22);
-    } else if (v === 'atlanta_1996') {
-      // PISTA OLÍMPICA PISTA DE ORO 1996 — JEFFERSON PÉREZ
-      plazaFloor.material = new THREE.MeshStandardMaterial({ color: 0xb5442e, roughness: 0.84, bumpMap: asphalt.bumpMap, bumpScale: 0.04 });
-      // White running lanes
-      for (let lx = -8; lx <= 8; lx += 2.66) {
-        const lane = new THREE.Mesh(new THREE.PlaneGeometry(0.16, 36), mats.whiteLine);
-        lane.rotation.x = -Math.PI / 2;
-        lane.position.set(lx, 0.03, 5);
-        venueGroup.add(lane);
-      }
-      // Olympic Finish Line Arch
-      const arch = new THREE.Mesh(new THREE.TorusGeometry(8.5, 0.45, 10, 24, Math.PI), mats.gold);
-      arch.position.set(0, 0.2, -6.5);
-      venueGroup.add(arch);
-      // Olympic Torch with flickering flame
-      const torch = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 0.4, 9, 12), mats.steel);
-      torch.position.set(0, 4.5, -13.5);
-      const flame = new THREE.Mesh(new THREE.ConeGeometry(1.3, 2.8, 10), mats.fireGlow);
-      flame.position.set(0, 10.4, -13.5);
-      flickeringFlames.push(flame);
-      venueGroup.add(torch, flame);
-      // Side stands
-      for (const sx of [-15.5, 15.5]) {
-        const stand = new THREE.Mesh(new THREE.BoxGeometry(8, 6, 36), mats.stone);
-        stand.position.set(sx, 3, 5);
-        venueGroup.add(stand);
-      }
-      addSignboard('26 JUL 1996 · 20 KM MARCHA', '1996 · ORO HISTÓRICO', 0, 10.5, -8.0, 14, 1.8, 0, aniso);
-    } else if (v === 'giro_carapaz_2019') {
-      // CUMBRE Y PÁRAMO — GIRO DE ITALIA 2019 (RICHARD CARAPAZ)
-      plazaFloor.material = mats.asphalt;
-      const pinkMat = new THREE.MeshStandardMaterial({ color: 0xec4899, roughness: 0.45, emissive: 0xbe185d, emissiveIntensity: 0.35 });
-      // Pink & tricolor summit banners along road edges
-      for (let z = -6; z <= 18; z += 4.5) {
-        for (const sx of [-9.4, 9.4]) {
-          const bar = new THREE.Mesh(new THREE.BoxGeometry(0.35, 1.15, 3.8), pinkMat);
-          bar.position.set(sx, 0.58, z);
-          venueGroup.add(bar);
+    } else if (v === 'atlanta_1996' || v === 'giro_carapaz_2019') {
+      const isBike = v === 'giro_carapaz_2019';
+      // Lush infield grass covering the full arena; oval track sits centered at (0, 7.0) with rx=16.5, rz=10.5
+      plazaFloor.material = mats.grassOuter;
+      const trackMat = isBike
+        ? mats.asphalt
+        : new THREE.MeshStandardMaterial({ color: 0xb5442e, roughness: 0.84, bumpMap: asphalt.bumpMap, bumpScale: 0.04 });
+
+      // Helper to build a closed flat oval ribbon via Shape + hole
+      const makeOvalRing = (rxIn: number, rzIn: number, rxOut: number, rzOut: number, mat: THREE.Material, y: number) => {
+        const outer = new THREE.Shape();
+        const segs = 48;
+        for (let i = 0; i <= segs; i++) {
+          const a = (i / segs) * Math.PI * 2;
+          const x = Math.cos(a) * rxOut;
+          const z = Math.sin(a) * rzOut;
+          if (i === 0) outer.moveTo(x, z);
+          else outer.lineTo(x, z);
         }
-      }
-      // Dashed yellow road centerline
-      for (let z = -5; z <= 18; z += 3.5) {
-        const dash = new THREE.Mesh(new THREE.PlaneGeometry(0.28, 1.8), mats.gold);
+        const hole = new THREE.Path();
+        for (let i = segs; i >= 0; i--) {
+          const a = (i / segs) * Math.PI * 2;
+          const x = Math.cos(a) * rxIn;
+          const z = Math.sin(a) * rzIn;
+          if (i === segs) hole.moveTo(x, z);
+          else hole.lineTo(x, z);
+        }
+        outer.holes.push(hole);
+        const geo = new THREE.ShapeGeometry(outer);
+        const m = new THREE.Mesh(geo, mat);
+        m.rotation.x = -Math.PI / 2;
+        m.position.set(0, y, 7.0);
+        m.receiveShadow = true;
+        return m;
+      };
+
+      // Main oval circuit surface + crisp inner/outer lane curbs
+      venueGroup.add(makeOvalRing(13.2, 7.2, 19.8, 13.8, trackMat, 0.025));
+      venueGroup.add(makeOvalRing(13.1, 7.1, 13.38, 7.38, mats.whiteLine, 0.038));
+      venueGroup.add(makeOvalRing(19.62, 13.62, 19.9, 13.9, mats.whiteLine, 0.038));
+
+      // Centerline dashes / extra lane lines
+      const dashMat = isBike ? mats.gold : mats.whiteLine;
+      const dashCount = 32;
+      for (let i = 0; i < dashCount; i++) {
+        const a = (i / dashCount) * Math.PI * 2;
+        const dx = Math.cos(a) * 16.5;
+        const dz = 7.0 + Math.sin(a) * 10.5;
+        const tx = -Math.sin(a) * 16.5;
+        const tz = Math.cos(a) * 10.5;
+        const dash = new THREE.Mesh(new THREE.PlaneGeometry(0.24, 1.5), dashMat);
         dash.rotation.x = -Math.PI / 2;
-        dash.position.set(0, 0.03, z);
+        dash.rotation.z = -Math.atan2(tx, tz);
+        dash.position.set(dx, 0.042, dz);
         venueGroup.add(dash);
       }
-      // Snowy Alpine/Andean peaks flanking the summit
-      for (const [mx, mz, mh, mr] of [[-22, -14, 24, 14], [22, -14, 26, 15], [0, -24, 30, 18]]) {
-        const peak = new THREE.Mesh(new THREE.ConeGeometry(mr, mh, 6), mats.stone);
-        peak.position.set(mx, mh / 2 - 2, mz);
-        const snow = new THREE.Mesh(new THREE.ConeGeometry(mr * 0.48, mh * 0.48, 6), mats.snow);
-        snow.position.set(mx, mh * 0.74 - 2, mz);
-        venueGroup.add(peak, snow);
+
+      // Checkered Start/Finish line at bottom straight (0, 17.5)
+      for (let r = 0; r < 2; r++) {
+        for (let c = 0; c < 8; c++) {
+          const sq = new THREE.Mesh(
+            new THREE.PlaneGeometry(0.7, 0.78),
+            (r + c) % 2 === 0 ? mats.whiteLine : mats.iron,
+          );
+          sq.rotation.x = -Math.PI / 2;
+          sq.position.set(-0.35 + r * 0.7, 0.048, 14.7 + c * 0.78);
+          venueGroup.add(sq);
+        }
       }
-      const finishArch = new THREE.Mesh(new THREE.TorusGeometry(8.5, 0.5, 10, 24, Math.PI), pinkMat);
-      finishArch.position.set(0, 0.2, -6.5);
-      venueGroup.add(finishArch);
-      addSignboard('2 JUN 2019 · CAMISETA ROSA', 'CUMBRE · CAMPEÓN DE LA GRAN VUELTA', 0, 10.5, -8.0, 14, 1.8, 0, aniso);
+
+      // Start/Finish Overhead Arch right over (0, 17.5)
+      const accentMat = isBike
+        ? new THREE.MeshStandardMaterial({ color: 0xec4899, roughness: 0.4, emissive: 0xbe185d, emissiveIntensity: 0.35 })
+        : mats.gold;
+      const startArch = new THREE.Mesh(new THREE.TorusGeometry(3.4, 0.28, 8, 20, Math.PI), accentMat);
+      startArch.rotation.y = Math.PI / 2;
+      startArch.position.set(0, 0.1, 17.5);
+      venueGroup.add(startArch);
+
+      // Decorative low barriers around outer oval edge
+      const barCount = 24;
+      for (let i = 0; i < barCount; i++) {
+        const a = (i / barCount) * Math.PI * 2;
+        const bx = Math.cos(a) * 20.6;
+        const bz = 7.0 + Math.sin(a) * 14.6;
+        if (bz > 20.8 || bz < -8.0) continue;
+        const tx = -Math.sin(a) * 20.6;
+        const tz = Math.cos(a) * 14.6;
+        const bar = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.75, 2.2), i % 2 === 0 ? accentMat : mats.whiteLine);
+        bar.position.set(bx, 0.38, bz);
+        bar.rotation.y = Math.atan2(tx, tz);
+        venueGroup.add(bar);
+      }
+
+      // Infield emblem: bright grass diamond/ring in center
+      venueGroup.add(makeOvalRing(0.1, 0.1, 12.6, 6.6, mats.grassField, 0.018));
+
+      if (!isBike) {
+        // Torch & rear stands for 1996 Golden Track
+        const torch = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 0.35, 7.5, 10), mats.steel);
+        torch.position.set(-14, 3.75, -10.5);
+        const flame = new THREE.Mesh(new THREE.ConeGeometry(1.0, 2.2, 8), mats.fireGlow);
+        flame.position.set(-14, 8.6, -10.5);
+        flickeringFlames.push(flame);
+        venueGroup.add(torch, flame);
+        addSignboard('26 JUL 1996 · 2 VUELTAS', 'PISTA DE ORO · MARCHA', 0, 10.5, -9.8, 14, 1.8, 0, aniso);
+      } else {
+        // Snowy Andean peaks framing the cycling summit circuit
+        for (const [mx, mz, mh, mr] of [[-24, -18, 24, 14], [24, -18, 26, 15], [0, -28, 30, 18]]) {
+          const peak = new THREE.Mesh(new THREE.ConeGeometry(mr, mh, 6), mats.stone);
+          peak.position.set(mx, mh / 2 - 2, mz);
+          const snow = new THREE.Mesh(new THREE.ConeGeometry(mr * 0.48, mh * 0.48, 6), mats.snow);
+          snow.position.set(mx, mh * 0.74 - 2, mz);
+          venueGroup.add(peak, snow);
+        }
+        addSignboard('2 JUN 2019 · 3 VUELTAS', 'CIRCUITO CUMBRE · GRAN VUELTA', 0, 10.5, -9.8, 15, 1.8, 0, aniso);
+      }
     } else if (v === 'mitad_del_mundo') {
       // MITAD DEL MUNDO — QUITO (MONUMENTO Y LÍNEA 0°00'00")
       plazaFloor.material = mats.cobble;
@@ -1564,6 +1625,9 @@ export function buildPlazaWorld(
       venueGroup.add(volc, vSnow);
       addSignboard('TUNGURAHUA · BAÑOS', 'LA CASA DEL ÁRBOL', -6.5, 5.2, -7.2, 11, 1.5, 0, aniso);
     }
+
+    // Upgrade iconic centerpiece with modular Spline GLB landmark when available
+    attachVenueLandmarkGlb(v, venueGroup, aniso);
   };
 
   return {

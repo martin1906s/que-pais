@@ -364,6 +364,7 @@ export interface HudSnapshot {
   nearBall: boolean;
   soccerScoreText: string | null;
   raceProgress: number | null; // 0..1 for marcha_olimpica / ciclismo_cumbre
+  raceLabel?: string | null; // e.g. "V2/3 · 1.º/4"
   minimap: {
     px: number;
     pz: number;

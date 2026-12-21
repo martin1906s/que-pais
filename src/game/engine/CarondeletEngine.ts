@@ -46,6 +46,7 @@ import {
   triggerCharacterHitFlash,
   type AnimatedCharacterRig,
 } from './characters';
+import { preloadChullaGlb, setRigCaneVisible } from './glbCharacter';
 import { buildPlazaWorld, type PlazaWorldHandles } from './plazaWorld';
 import { createContactShadowTexture, createSoccerBallTexture } from './textures';
 
@@ -372,6 +373,28 @@ export class CarondeletEngine {
   private ballStealCooldown = 0;
   private celebrationFans: AnimatedCharacterRig[] = [];
 
+  // Multi-lap oval circuit race state (marcha_olimpica 1996 & ciclismo_cumbre 2019)
+  private raceWaypoints: Array<{ x: number; z: number; angle: number; mesh: THREE.Mesh }> = [];
+  private raceGateIndex = 0; // 0 .. raceTotalGates - 1
+  private raceTotalLaps = 2;
+  private raceTotalGates = 16;
+  private raceFinished = false;
+  private racePlace = 1;
+  private raceSlowTimer = 0;
+  private raceSprintCd = 0;
+  private raceOffTrack = false;
+  private prevPlayerFacing = 0;
+  private bikeLean = 0;
+  private raceHazards: Array<{ mesh: THREE.Object3D; x: number; z: number; cd: number }> = [];
+  private raceRivals: Array<{
+    rig: AnimatedCharacterRig;
+    bike: THREE.Group | null;
+    progress: number; // continuous gate index (0 .. raceTotalGates)
+    speed: number; // gates per second
+    laneOffset: number;
+    walkPhase: number;
+  }> = [];
+
   // Short 3D story cutscene state (TikTok dance, Showman stage, 2001 2-shot celebration, story pans, memorials)
   private cutscene: {
     kind: 'tiktok' | 'gol_2001' | 'intro_dance' | 'story_pan' | 'memorial';
@@ -518,12 +541,15 @@ export class CarondeletEngine {
     this.world = buildPlazaWorld(this.scene, maxAniso);
     this.shadowTex = createContactShadowTexture();
 
-    // Build player rig with selected Ecuadorian skin!
+    // Build player rig with selected Ecuadorian skin (upgrades to modular Spline GLB once loaded)
+    preloadChullaGlb();
+    const initialLook = getSkinById(this.selectedSkinId).look;
     this.playerRig = buildAnimatedCharacter(
-      getSkinById(this.selectedSkinId).look,
+      initialLook,
       'hero',
       this.shadowTex,
       1.05,
+      this.selectedSkinId,
     );
     this.playerRig.root.position.set(this.px, 0, this.pz);
     this.playerRig.root.rotation.y = this.pFacing;
@@ -610,11 +636,13 @@ export class CarondeletEngine {
 
   private rebuildPlayerRig(skinId: string): void {
     this.scene.remove(this.playerRig.root);
+    const skinLook = getSkinById(skinId).look;
     this.playerRig = buildAnimatedCharacter(
-      getSkinById(skinId).look,
+      skinLook,
       'hero',
       this.shadowTex,
       1.05,
+      skinId,
     );
     this.playerRig.root.position.set(this.px, this.playerBike ? this.py + 0.35 : this.py, this.pz);
     this.playerRig.root.rotation.y = this.pFacing;
@@ -623,6 +651,8 @@ export class CarondeletEngine {
       this.playerBike.rotation.y = this.pFacing;
       this.playerBike.visible = this.cameraMode !== 'first' || this.phase !== 'playing';
     }
+    const mode = ERAS[this.eraIndex]?.missionMode;
+    setRigCaneVisible(this.playerRig, !this.playerBike && mode !== 'partido_gol_2001');
     this.playerRig.root.visible = this.cameraMode !== 'first' || this.phase !== 'playing';
     this.scene.add(this.playerRig.root);
   }
@@ -673,10 +703,10 @@ export class CarondeletEngine {
     }
     const label =
       modifier === 'first_person'
-        ? 'RETO DIARIO · 1ª PERSONA'
+        ? 'RETO DIARIO Â· 1Âª PERSONA'
         : modifier === 'rain'
-          ? 'RETO DIARIO · TORMENTA'
-          : 'RETO DIARIO · TURBO x2';
+          ? 'RETO DIARIO Â· TORMENTA'
+          : 'RETO DIARIO Â· TURBO x2';
     this.triggerEventBanner(label, '#FACC15');
     this.emitHud(true);
   }
@@ -851,7 +881,7 @@ export class CarondeletEngine {
         this.bvy = isHeader ? 4.8 : 2.5;
         if (isHeader) {
           this.slowMoTimer = 0.22;
-          this.showCallout('¡CABEZAZO!', '#FACC15');
+          this.showCallout('Â¡CABEZAZO!', '#FACC15');
         }
         this.audio.playDenuncia(1);
         void hapticTap('heavy');
@@ -886,7 +916,7 @@ export class CarondeletEngine {
         this.bvy = isHeader ? 4.8 : 2.5;
         if (isHeader) {
           this.slowMoTimer = 0.22;
-          this.showCallout('¡CABEZAZO!', '#FACC15');
+          this.showCallout('Â¡CABEZAZO!', '#FACC15');
         }
         this.audio.playDenuncia(1);
         void hapticTap('heavy');
@@ -961,7 +991,7 @@ export class CarondeletEngine {
     this.stats.score += 120;
     this.audio.playOnomatopoeia('boom');
     void hapticTap('heavy');
-    this.showCallout('¡FURIA TRICOLOR!', '#FACC15', '¡BOOM!');
+    this.showCallout('Â¡FURIA TRICOLOR!', '#FACC15', 'Â¡BOOM!');
     this.emitHud(true);
   }
 
@@ -1006,7 +1036,7 @@ export class CarondeletEngine {
     this.isEndless = true;
     const idx = ERAS.findIndex((e) => e.id === 'era_2010_30s');
     this.startNewGame(idx >= 0 ? idx : 0, true);
-    this.showCallout('¡PLAZA SIN FIN · OLEADA 1!', '#F59E0B');
+    this.showCallout('Â¡PLAZA SIN FIN Â· OLEADA 1!', '#F59E0B');
   }
 
   public startFreeRoam(eraIndex: number): void {
@@ -1027,7 +1057,7 @@ export class CarondeletEngine {
     if (this.extractionPortal) this.extractionPortal.visible = false;
     this.missionTimerSec = null;
     this.compassArrow.visible = false;
-    this.showCallout('TURISMO LIBRE · EXPLORA', '#38BDF8');
+    this.showCallout('TURISMO LIBRE Â· EXPLORA', '#38BDF8');
     this.emitHud(true);
   }
 
@@ -1193,6 +1223,16 @@ export class CarondeletEngine {
     this.ballStealCooldown = 0;
     this.celebrationFans = [];
     this.playerBike = null;
+    setRigCaneVisible(this.playerRig, true);
+    this.raceWaypoints = [];
+    this.raceGateIndex = 0;
+    this.raceFinished = false;
+    this.racePlace = 1;
+    this.raceSlowTimer = 0;
+    this.raceSprintCd = 0;
+    this.raceOffTrack = false;
+    this.raceHazards = [];
+    this.raceRivals = [];
     this.bossWaveRing = null;
     this.bossWaveActive = false;
     this.bossWaveCooldown = 4.2;
@@ -1339,48 +1379,176 @@ export class CarondeletEngine {
     }
 
     if (era.missionMode === 'marcha_olimpica' || era.missionMode === 'ciclismo_cumbre') {
+      const isBike = era.missionMode === 'ciclismo_cumbre';
       if (this.leaderRig) this.leaderRig.root.visible = false;
       if (this.leaderMarker) this.leaderMarker.visible = false;
       if (this.informantRig) this.informantRig.root.visible = false;
-      this.missionTimerSec = 28;
-      // 4 glowing turbo/water pads along the track
-      for (const [bx, bz] of [[-4, 12], [4, 7], [-3.5, 2], [3.5, -2]]) {
-        const pad = new THREE.Mesh(
-          new THREE.CylinderGeometry(1.35, 1.5, 0.1, 14),
+
+      // Helper to create a sleek road bike mesh with spoked spinning wheels (player & rivals)
+      const makeRoadBike = (frameHex: number): THREE.Group => {
+        const bike = new THREE.Group();
+        bike.rotation.order = 'YXZ';
+        const tireGeo = new THREE.TorusGeometry(0.36, 0.06, 8, 16);
+        const tireMat = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.7 });
+        const spokeGeo = new THREE.BoxGeometry(0.03, 0.64, 0.03);
+        const spokeMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.85, roughness: 0.2 });
+        const frameMat = new THREE.MeshStandardMaterial({ color: frameHex, metalness: 0.7, roughness: 0.25 });
+        const makeWheel = (zPos: number) => {
+          const wg = new THREE.Group();
+          const tire = new THREE.Mesh(tireGeo, tireMat);
+          tire.rotation.y = Math.PI / 2;
+          const s1 = new THREE.Mesh(spokeGeo, spokeMat);
+          const s2 = new THREE.Mesh(spokeGeo, spokeMat);
+          s2.rotation.x = Math.PI / 2;
+          wg.add(tire, s1, s2);
+          wg.position.set(0, 0.36, zPos);
+          return wg;
+        };
+        const wFront = makeWheel(0.62);
+        const wBack = makeWheel(-0.58);
+        const frame = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.18, 1.2), frameMat);
+        frame.position.set(0, 0.62, 0.02);
+        const seatPost = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.45, 8), frameMat);
+        seatPost.position.set(0, 0.82, -0.22);
+        const handle = new THREE.Mesh(new THREE.BoxGeometry(0.74, 0.08, 0.1), frameMat);
+        handle.position.set(0, 0.98, 0.56);
+        bike.add(wFront, wBack, frame, seatPost, handle);
+        bike.userData = { wFront, wBack };
+        return bike;
+      };
+
+      // Build 8-gate counterclockwise oval circuit centered at (0, 7.0), rx=16.5, rz=10.5
+      // Angle Math.PI/2 = (0, 17.5) bottom straight; decreasing angle goes right (+X) -> top -> left -> start
+      this.raceTotalLaps = isBike ? 3 : 2;
+      const gatesPerLap = 8;
+      this.raceTotalGates = this.raceTotalLaps * gatesPerLap;
+      this.raceGateIndex = 0;
+      this.raceFinished = false;
+      this.racePlace = 1;
+      this.raceSlowTimer = 0;
+      this.raceSprintCd = 0;
+      this.raceOffTrack = false;
+      this.missionTimerSec = isBike ? 38 : 30;
+
+      const accentHex = isBike ? 0xec4899 : 0xfacc15;
+      for (let i = 0; i < gatesPerLap; i++) {
+        // Gate 0 is first gate ahead of start line so player crosses 1, 2, ... and finishes at start line
+        const angle = Math.PI / 2 - ((i + 1) / gatesPerLap) * Math.PI * 2;
+        const gx = Math.cos(angle) * 16.5;
+        const gz = 7.0 + Math.sin(angle) * 10.5;
+        const tx = Math.sin(angle) * 16.5;
+        const tz = -Math.cos(angle) * 10.5;
+        const gateMesh = new THREE.Mesh(
+          new THREE.TorusGeometry(2.35, 0.18, 8, 22, Math.PI),
           new THREE.MeshBasicMaterial({
-            color: era.missionMode === 'ciclismo_cumbre' ? 0xec4899 : 0xfacc15,
+            color: i === gatesPerLap - 1 ? 0x22c55e : accentHex,
             transparent: true,
-            opacity: 0.72,
+            opacity: i === 0 ? 0.95 : 0.2,
             depthWrite: false,
           }),
         );
-        pad.position.set(bx, 0.06, bz);
+        gateMesh.position.set(gx, 0.1, gz);
+        gateMesh.rotation.y = Math.atan2(tx, tz) + Math.PI / 2;
+        this.eraActorsGroup.add(gateMesh);
+        this.raceWaypoints.push({ x: gx, z: gz, angle, mesh: gateMesh });
+      }
+
+      // 4 glowing turbo/hydration pads spaced on the oval corners
+      for (let i = 0; i < 4; i++) {
+        const angle = Math.PI / 2 - ((i * 2 + 0.5) / gatesPerLap) * Math.PI * 2;
+        const bx = Math.cos(angle) * 16.5;
+        const bz = 7.0 + Math.sin(angle) * 10.5;
+        const pad = new THREE.Mesh(
+          new THREE.CylinderGeometry(1.4, 1.55, 0.1, 14),
+          new THREE.MeshBasicMaterial({
+            color: accentHex,
+            transparent: true,
+            opacity: 0.78,
+            depthWrite: false,
+          }),
+        );
+        pad.position.set(bx, 0.07, bz);
         this.eraActorsGroup.add(pad);
         this.boostPads.push({ mesh: pad, x: bx, z: bz, cd: 0 });
       }
-      if (era.missionMode === 'ciclismo_cumbre') {
-        const bike = new THREE.Group();
-        const wheelGeo = new THREE.TorusGeometry(0.36, 0.06, 8, 16);
-        const wheelMat = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.7 });
-        const frameMat = new THREE.MeshStandardMaterial({ color: 0xec4899, metalness: 0.7, roughness: 0.25 });
-        const wFront = new THREE.Mesh(wheelGeo, wheelMat);
-        wFront.rotation.y = Math.PI / 2;
-        wFront.position.set(0, 0.36, 0.62);
-        const wBack = new THREE.Mesh(wheelGeo, wheelMat);
-        wBack.rotation.y = Math.PI / 2;
-        wBack.position.set(0, 0.36, -0.58);
-        const frame = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.18, 1.2), frameMat);
-        frame.position.set(0, 0.62, 0.02);
-        const handle = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.08, 0.1), frameMat);
-        handle.position.set(0, 0.98, 0.56);
-        bike.add(wFront, wBack, frame, handle);
+
+      // 6 visible track hazards (orange cones in marcha, slick puddles in ciclismo) forcing steering
+      for (let i = 0; i < 6; i++) {
+        const angle = Math.PI / 2 - ((i * 1.33 + 0.9) / gatesPerLap) * Math.PI * 2;
+        const laneOff = i % 2 === 0 ? -1.4 : 1.5;
+        const hx = Math.cos(angle) * (16.5 + laneOff);
+        const hz = 7.0 + Math.sin(angle) * (10.5 + laneOff);
+        let hMesh: THREE.Object3D;
+        if (isBike) {
+          hMesh = new THREE.Mesh(
+            new THREE.CylinderGeometry(1.15, 1.25, 0.06, 14),
+            new THREE.MeshBasicMaterial({ color: 0x0284c7, transparent: true, opacity: 0.78, depthWrite: false }),
+          );
+          hMesh.position.set(hx, 0.06, hz);
+        } else {
+          const cone = new THREE.Mesh(
+            new THREE.ConeGeometry(0.42, 0.95, 10),
+            new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.45, emissive: 0xea580c, emissiveIntensity: 0.25 }),
+          );
+          cone.position.set(hx, 0.48, hz);
+          cone.castShadow = true;
+          hMesh = cone;
+        }
+        this.eraActorsGroup.add(hMesh);
+        this.raceHazards.push({ mesh: hMesh, x: hx, z: hz, cd: 0 });
+      }
+
+      // Spawn 3 competitive AI racing rivals (paced against real 8.4â€“12.1 m/s player speed)
+      const rivalSpecs = [
+        { coat: 0x2563eb, accent: 0x60a5fa, bike: 0x3b82f6, lane: -1.45, spd: isBike ? 1.04 : 0.94 },
+        { coat: 0xdc2626, accent: 0xfca5a5, bike: 0xef4444, lane: 1.45, spd: isBike ? 0.96 : 0.87 },
+        { coat: 0x16a34a, accent: 0x86efac, bike: 0x22c55e, lane: 0.0, spd: isBike ? 0.88 : 0.80 },
+      ];
+      for (let r = 0; r < rivalSpecs.length; r++) {
+        const rs = rivalSpecs[r];
+        const rig = buildAnimatedCharacter(
+          {
+            skinColor: r === 1 ? 0x8d5524 : 0xe0ac69,
+            coatColor: rs.coat,
+            pantsColor: 0x111827,
+            accentColor: rs.accent,
+            hatStyle: 'cap',
+            hatColor: rs.coat,
+            outfitStyle: 'guayabera',
+          },
+          'ally',
+          this.shadowTex,
+          1.0,
+        );
+        const startProg = 0.08 + r * 0.06;
+        const a0 = Math.PI / 2 - (startProg / gatesPerLap) * Math.PI * 2;
+        const rx = Math.cos(a0) * (16.5 + rs.lane);
+        const rz = 7.0 + Math.sin(a0) * (10.5 + rs.lane);
+        rig.root.position.set(rx, isBike ? 0.35 : 0, rz);
+        rig.root.rotation.y = Math.PI / 2;
+        this.eraActorsGroup.add(rig.root);
+
+        let rBike: THREE.Group | null = null;
+        if (isBike) {
+          rBike = makeRoadBike(rs.bike);
+          rBike.position.set(rx, 0, rz);
+          rBike.rotation.y = Math.PI / 2;
+          this.eraActorsGroup.add(rBike);
+        }
+        this.raceRivals.push({ rig, bike: rBike, progress: startProg, speed: rs.spd, laneOffset: rs.lane, walkPhase: r * 1.4 });
+      }
+
+      if (isBike) {
+        const bike = makeRoadBike(0xec4899);
         this.eraActorsGroup.add(bike);
         this.playerBike = bike;
+        setRigCaneVisible(this.playerRig, false);
       }
     }
 
     if (era.missionMode === 'partido_gol_2001') {
-      // Hide leader/informant NPCs completely — pure soccer pitch!
+      setRigCaneVisible(this.playerRig, false);
+      // Hide leader/informant NPCs completely â€” pure soccer pitch!
       if (this.leaderRig) this.leaderRig.root.visible = false;
       if (this.leaderMarker) this.leaderMarker.visible = false;
       if (this.informantRig) this.informantRig.root.visible = false;
@@ -1520,13 +1688,14 @@ export class CarondeletEngine {
       }
     }
 
-    // Spawn Era-Specific Enemies + persistent CORRUPT consequence (extra scandal enforcers!)
-    const effectiveSpawns = [...era.enemies];
-    if (this.phase === 'playing' && this.stats.scandalEnforcersNextEra > 0) {
+    // Spawn Era-Specific Enemies (skip generic combat enemies during pure oval circuit races)
+    const isRaceMode = era.missionMode === 'marcha_olimpica' || era.missionMode === 'ciclismo_cumbre';
+    const effectiveSpawns = isRaceMode ? [] : [...era.enemies];
+    if (!isRaceMode && this.phase === 'playing' && this.stats.scandalEnforcersNextEra > 0) {
       for (let sIdx = 0; sIdx < this.stats.scandalEnforcersNextEra; sIdx++) {
         effectiveSpawns.push({
           archetype: 'contraloria',
-          name: 'Agente de Escándalo Público',
+          name: 'Agente de EscÃ¡ndalo PÃºblico',
           x: sIdx === 0 ? 0 : -12,
           z: 14.5,
           patrolRadius: 6.5,
@@ -1609,13 +1778,15 @@ export class CarondeletEngine {
     }
 
     if (era.missionMode === 'partido_gol_2001') {
+      setRigCaneVisible(this.playerRig, false);
       this.px = 0;
       this.pz = 11.5;
       this.pFacing = Math.PI;
     } else if (era.missionMode === 'marcha_olimpica' || era.missionMode === 'ciclismo_cumbre') {
-      this.px = 0;
+      // Start right behind checkered start/finish line on the bottom straight, facing +X (counterclockwise)
+      this.px = -1.2;
       this.pz = 17.5;
-      this.pFacing = Math.PI;
+      this.pFacing = Math.PI / 2;
     } else {
       this.px = PLAYER_SPAWN.x;
       this.pz = PLAYER_SPAWN.z;
@@ -1664,9 +1835,9 @@ export class CarondeletEngine {
     } else if (skipIntroComic) {
       this.setDialogue(null);
       this.showCallout(
-        `¡${era.yearLabel} · ${era.locationLabel.toUpperCase()}!`,
+        `Â¡${era.yearLabel} Â· ${era.locationLabel.toUpperCase()}!`,
         '#F4C430',
-        '¡ACCIÓN!',
+        'Â¡ACCIÃ“N!',
       );
     } else {
       this.openEraIntroComic(era);
@@ -1747,7 +1918,7 @@ export class CarondeletEngine {
         this.bvy = isHeader ? 4.8 : 2.5;
         if (isHeader) {
           this.slowMoTimer = 0.22;
-          this.showCallout('¡CABEZAZO!', '#FACC15');
+          this.showCallout('Â¡CABEZAZO!', '#FACC15');
         }
         this.audio.playDenuncia(1);
         void hapticTap('heavy');
@@ -1762,7 +1933,7 @@ export class CarondeletEngine {
       const cost = computeAdjustedActionCost(50, repCostMult);
       if (this.marchCooldown > 0) return;
       if (this.walletPlatica < cost) {
-        this.showCallout(`NECESITAS ${cost}$ EN BILLETERA`, '#D62828', '¡SIN PLATA!');
+        this.showCallout(`NECESITAS ${cost}$ EN BILLETERA`, '#D62828', 'Â¡SIN PLATA!');
         this.audio.playOnomatopoeia('chuta');
         return;
       }
@@ -1774,13 +1945,13 @@ export class CarondeletEngine {
       this.stats.popularidad = clamp(this.stats.popularidad + 12, 0, 200);
       this.audio.playOnomatopoeia('aplauso');
       this.spawnParticleBurst(this.px, 1.2, this.pz, 16, [0xf4c430, 0x1d4ed8, 0xd62828], 5.2);
-      this.showCallout('¡LLEGÓ EL APOYO DEL PUEBLO!', '#16A34A', '¡MARCHA!');
+      this.showCallout('Â¡LLEGÃ“ EL APOYO DEL PUEBLO!', '#16A34A', 'Â¡MARCHA!');
       this.emitHud(true);
     } else if (slot === 2) {
       const cost = computeAdjustedActionCost(65, repCostMult);
       if (this.megaCooldown > 0) return;
       if (this.walletPlatica < cost) {
-        this.showCallout(`NECESITAS ${cost}$ EN BILLETERA`, '#D62828', '¡SIN PLATA!');
+        this.showCallout(`NECESITAS ${cost}$ EN BILLETERA`, '#D62828', 'Â¡SIN PLATA!');
         this.audio.playOnomatopoeia('chuta');
         return;
       }
@@ -1792,11 +1963,11 @@ export class CarondeletEngine {
       const cost = computeAdjustedActionCost(40, this.stats.protestCostModifier);
       if (this.healCooldown > 0) return;
       if (this.stats.hp >= this.stats.maxHp) {
-        this.showCallout('¡TU AGUANTE ESTÁ AL MÁXIMO!', '#1D4ED8', '¡BIEN!');
+        this.showCallout('Â¡TU AGUANTE ESTÃ AL MÃXIMO!', '#1D4ED8', 'Â¡BIEN!');
         return;
       }
       if (this.walletPlatica < cost) {
-        this.showCallout(`NECESITAS ${cost}$ EN BILLETERA`, '#D62828', '¡SIN PLATA!');
+        this.showCallout(`NECESITAS ${cost}$ EN BILLETERA`, '#D62828', 'Â¡SIN PLATA!');
         this.audio.playOnomatopoeia('chuta');
         return;
       }
@@ -1806,7 +1977,7 @@ export class CarondeletEngine {
       this.stats.hp = Math.min(this.stats.maxHp, this.stats.hp + 2);
       this.audio.playOnomatopoeia('aplauso');
       this.spawnParticleBurst(this.px, 1.3, this.pz, 14, [0x22c55e, 0xf4c430, 0xffffff], 4.5);
-      this.showCallout('¡REMEDIO SOLIDARIO +2 HP!', '#16A34A', '¡RECUPERADO!');
+      this.showCallout('Â¡REMEDIO SOLIDARIO +2 HP!', '#16A34A', 'Â¡RECUPERADO!');
       this.emitHud(true);
     }
   }
@@ -1865,7 +2036,7 @@ export class CarondeletEngine {
 
     this.audio.playOnomatopoeia('boom');
     this.spawnParticleBurst(this.px, 1.2, this.pz, 24, [0xf4c430, 0xd62828, 0x1d4ed8], 6.5);
-    this.showCallout('¡CACEROLAZO MASIVO DEL PUEBLO!', '#F4C430', '¡CLANG!');
+    this.showCallout('Â¡CACEROLAZO MASIVO DEL PUEBLO!', '#F4C430', 'Â¡CLANG!');
     this.emitHud(true);
   }
 
@@ -1937,14 +2108,14 @@ export class CarondeletEngine {
       eraId: era.id,
       kind: 'era_result',
       title: choice.responseSpeaker,
-      subtitle: `${era.yearLabel} · Consecuencia y Reflexión`,
+      subtitle: `${era.yearLabel} Â· Consecuencia y ReflexiÃ³n`,
       yearTag: era.yearLabel,
       locationLabel: era.locationLabel,
       beats: [
         {
           side: 'left',
           speaker: choice.responseSpeaker,
-          role: `${era.yearLabel} · ${era.locationLabel}`,
+          role: `${era.yearLabel} Â· ${era.locationLabel}`,
           portraitId: choice.responsePortraitId,
           quote: choice.responseQuote,
           sfxLabel: choice.sfxLabel,
@@ -2003,15 +2174,15 @@ export class CarondeletEngine {
     const remaining = this.objectives.filter((o) => !o.collected).length;
     if (remaining === 0) {
       this.audio.playOnomatopoeia('aplauso');
-      this.showCallout(`¡HABLA CON ${era.leaderName.toUpperCase()}!`, '#16A34A', '¡LISTO!');
+      this.showCallout(`Â¡HABLA CON ${era.leaderName.toUpperCase()}!`, '#16A34A', 'Â¡LISTO!');
     } else if (era.missionMode === 'escolta_pueblo') {
-      this.showCallout(`¡${obj.spec.shortTag} SE UNIÓ A LA MARCHA!`, '#16A34A', '¡PRESENTE!');
+      this.showCallout(`Â¡${obj.spec.shortTag} SE UNIÃ“ A LA MARCHA!`, '#16A34A', 'Â¡PRESENTE!');
     } else if (era.missionMode === 'encender_protesta') {
-      this.showCallout(`¡${obj.spec.shortTag} ENCENDIDA!`, '#F4C430', '¡MEMORIA!');
+      this.showCallout(`Â¡${obj.spec.shortTag} ENCENDIDA!`, '#F4C430', 'Â¡MEMORIA!');
     } else if (era.missionMode === 'sabotaje_corrupcion') {
-      this.showCallout(`¡${obj.spec.shortTag} DESMANTELADA!`, '#F4C430', '¡CRACK!');
+      this.showCallout(`Â¡${obj.spec.shortTag} DESMANTELADA!`, '#F4C430', 'Â¡CRACK!');
     } else {
-      this.showCallout(`¡${obj.spec.shortTag} RECUPERADA!`, '#F4C430', '¡PLIN!');
+      this.showCallout(`Â¡${obj.spec.shortTag} RECUPERADA!`, '#F4C430', 'Â¡PLIN!');
     }
     this.emitHud(true);
   }
@@ -2024,7 +2195,7 @@ export class CarondeletEngine {
       this.completeObjective(obj);
     } else {
       this.audio.playOnomatopoeia('zas');
-      this.showCallout(`¡1 GOLPE MÁS A ${obj.spec.shortTag}!`, '#F4C430', '¡ZAS!');
+      this.showCallout(`Â¡1 GOLPE MÃS A ${obj.spec.shortTag}!`, '#F4C430', 'Â¡ZAS!');
     }
   }
 
@@ -2051,7 +2222,7 @@ export class CarondeletEngine {
         this.bvy = isHeader ? 4.8 : 2.5;
         if (isHeader) {
           this.slowMoTimer = 0.22;
-          this.showCallout('¡CABEZAZO!', '#FACC15');
+          this.showCallout('Â¡CABEZAZO!', '#FACC15');
         }
         this.audio.playDenuncia(1);
         void hapticTap('heavy');
@@ -2060,14 +2231,17 @@ export class CarondeletEngine {
       return;
     }
 
-    // -0.5. Rhythm sprint tap in marcha_olimpica / ciclismo_cumbre!
+    // -0.5. Timed rhythm sprint tap in marcha_olimpica / ciclismo_cumbre!
     if (
       ERAS[this.eraIndex]?.missionMode === 'marcha_olimpica' ||
       ERAS[this.eraIndex]?.missionMode === 'ciclismo_cumbre'
     ) {
-      this.speedBoostTimer = Math.max(this.speedBoostTimer, 0.72);
-      void hapticTap('light');
-      this.spawnParticleBurst(this.px, 0.5, this.pz, 4, [0xfacc15, 0xec4899], 2.6);
+      if (this.raceSprintCd <= 0 && this.raceSlowTimer <= 0) {
+        this.speedBoostTimer = Math.max(this.speedBoostTimer, 0.58);
+        this.raceSprintCd = 1.05;
+        void hapticTap('light');
+        this.spawnParticleBurst(this.px, 0.5, this.pz, 6, [0xfacc15, 0xec4899], 3.2);
+      }
       return;
     }
     if (this.timingGame) {
@@ -2138,7 +2312,7 @@ export class CarondeletEngine {
               role: era.leaderRole,
               portraitId: era.leaderPortrait,
               quote: era.leaderResolutionPrompt,
-              sfxLabel: '¡DECISIÓN!',
+              sfxLabel: 'Â¡DECISIÃ“N!',
               sfxType: 'justicia',
               accentHex: '#1D4ED8',
             },
@@ -2188,7 +2362,7 @@ export class CarondeletEngine {
       }
     }
 
-    // 4. Otherwise fire "¡DENUNCIA / CACEROLAZO!" shockwave (also smashes sabotage targets!)
+    // 4. Otherwise fire "Â¡DENUNCIA / CACEROLAZO!" shockwave (also smashes sabotage targets!)
     this.performDenuncia();
   }
 
@@ -2215,7 +2389,7 @@ export class CarondeletEngine {
         this.bvy = isHeader ? 4.8 : 2.5;
         if (isHeader) {
           this.slowMoTimer = 0.22;
-          this.showCallout('¡CABEZAZO!', '#FACC15');
+          this.showCallout('Â¡CABEZAZO!', '#FACC15');
         }
         this.audio.playDenuncia(1);
         void hapticTap('heavy');
@@ -2314,7 +2488,7 @@ export class CarondeletEngine {
       this.slowMoTimer = 0.26;
       this.callbacks.onAchievement?.('parry_master');
       void hapticTap('heavy');
-      this.showCallout('¡DEVUELTO!', '#38BDF8', '¡PARRY!');
+      this.showCallout('Â¡DEVUELTO!', '#38BDF8', 'Â¡PARRY!');
     }
 
     this.audio.playDenuncia(hitCount + (smashedObj ? 1 : 0));
@@ -2334,11 +2508,11 @@ export class CarondeletEngine {
       }
       this.hitstopTimer = 0.05;
       this.cameraTrauma = Math.min(1, this.cameraTrauma + 0.42);
-      const shouts = ['¡FUERA CORRUPTOS!', '¡EL PUEBLO MANDA!', '¡CACHADO!', '¡SIN IMPUNIDAD!'];
-      this.showCallout(shouts[this.calloutId % shouts.length], '#F4C430', '¡ZAS!');
+      const shouts = ['Â¡FUERA CORRUPTOS!', 'Â¡EL PUEBLO MANDA!', 'Â¡CACHADO!', 'Â¡SIN IMPUNIDAD!'];
+      this.showCallout(shouts[this.calloutId % shouts.length], '#F4C430', 'Â¡ZAS!');
     } else if (!smashedObj) {
       this.cameraTrauma = Math.min(1, this.cameraTrauma + 0.14);
-      this.showCallout('¡YA BASTA!', '#1D4ED8', '¡FUA!');
+      this.showCallout('Â¡YA BASTA!', '#1D4ED8', 'Â¡FUA!');
     }
     this.emitHud(true);
   }
@@ -2520,7 +2694,7 @@ export class CarondeletEngine {
         if (nextShot !== this.cutscene.shot) {
           this.cutscene.shot = nextShot;
           this.cutscene.caption =
-            nextShot === 'crowd' ? '¡EL ATAHUALPA EXPLOTA!' : '¡GOOOOOL! · 7 NOV 2001';
+            nextShot === 'crowd' ? 'Â¡EL ATAHUALPA EXPLOTA!' : 'Â¡GOOOOOL! Â· 7 NOV 2001';
           this.emitHud(true);
         }
 
@@ -2689,7 +2863,7 @@ export class CarondeletEngine {
       const nextDark = cyclePos > 3.5 && cyclePos < 9.5;
       if (nextDark && !this.blackoutDark) {
         this.audio.playOnomatopoeia('apagon');
-        this.showCallout('¡SE FUE LA LUZ!', '#F4C430', '¡BZZZT!');
+        this.showCallout('Â¡SE FUE LA LUZ!', '#F4C430', 'Â¡BZZZT!');
       }
       this.blackoutDark = nextDark;
       const targetSun = this.blackoutDark ? 0.52 : era.sunIntensity;
@@ -2745,6 +2919,19 @@ export class CarondeletEngine {
       // Transform input vector relative to first-person yaw
       const sinY = Math.sin(this.fpYaw);
       const cosY = Math.cos(this.fpYaw);
+      const forward = -iz;
+      const right = ix;
+      ix = forward * sinY - right * cosY;
+      iz = forward * cosY + right * sinY;
+    } else if (
+      this.phase === 'playing' &&
+      (ERAS[this.eraIndex]?.missionMode === 'marcha_olimpica' ||
+        ERAS[this.eraIndex]?.missionMode === 'ciclismo_cumbre')
+    ) {
+      // Transform joystick input relative to the live chase camera's forward/right axes
+      const camYaw = Math.atan2(this.camLook.x - this.camPos.x, this.camLook.z - this.camPos.z);
+      const sinY = Math.sin(camYaw);
+      const cosY = Math.cos(camYaw);
       const forward = -iz;
       const right = ix;
       ix = forward * sinY - right * cosY;
@@ -2807,10 +2994,11 @@ export class CarondeletEngine {
     if (this.dashTimer > 0) {
       this.dashTimer = Math.max(0, this.dashTimer - dt);
     } else {
-      const boostMult = this.speedBoostTimer > 0 ? 1.44 : 1.0;
+      const boostMult = this.speedBoostTimer > 0 ? 1.42 : 1.0;
       const dailyMult = this.dailyModifier === 'double_speed' ? 1.38 : 1.0;
+      const racePenalty = (this.raceSlowTimer > 0 ? 0.52 : 1.0) * (this.raceOffTrack ? 0.58 : 1.0);
       const passive = getSkinPassive(this.selectedSkinId);
-      const moveSpeed = 8.4 * mods.moveSpeedMult * passive.speedMult * boostMult * dailyMult;
+      const moveSpeed = 8.4 * mods.moveSpeedMult * passive.speedMult * boostMult * dailyMult * racePenalty;
       const targetVx = ix * moveSpeed;
       const targetVz = iz * moveSpeed;
       const accel = 1 - Math.exp(-15 * dt);
@@ -2858,10 +3046,27 @@ export class CarondeletEngine {
     this.playerRig.root.position.set(this.px, this.playerBike ? this.py + 0.35 : this.py, this.pz);
     this.playerRig.root.rotation.y = this.pFacing;
     if (this.playerBike) {
+      let dYaw = this.pFacing - this.prevPlayerFacing;
+      while (dYaw > Math.PI) dYaw -= Math.PI * 2;
+      while (dYaw < -Math.PI) dYaw += Math.PI * 2;
+      const targetLean = clamp((-dYaw / Math.max(0.016, dt)) * 0.11, -0.34, 0.34);
+      this.bikeLean += (targetLean - this.bikeLean) * (1 - Math.exp(-10 * dt));
+      const hSpd = Math.hypot(this.pvx, this.pvz);
+      const { wFront, wBack } = this.playerBike.userData as { wFront?: THREE.Object3D; wBack?: THREE.Object3D };
+      if (wFront && wBack && hSpd > 0.2) {
+        const spin = (hSpd * dt) / 0.36;
+        wFront.rotation.x += spin;
+        wBack.rotation.x += spin;
+      }
       this.playerBike.position.set(this.px, this.py, this.pz);
       this.playerBike.rotation.y = this.pFacing;
+      this.playerBike.rotation.z = this.bikeLean;
+      this.playerRig.root.rotation.z = this.bikeLean * 0.85;
       this.playerBike.visible = this.cameraMode !== 'first' || this.phase !== 'playing';
+    } else {
+      this.playerRig.root.rotation.z = 0;
     }
+    this.prevPlayerFacing = this.pFacing;
     this.playerRig.shadowMesh.position.y = 0.018 - this.py;
     this.playerRig.shadowMesh.scale.setScalar(clamp(1 - this.py * 0.14, 0.45, 1.05));
 
@@ -2973,7 +3178,7 @@ export class CarondeletEngine {
       if ((era.missionMode === 'marcha_recoleccion' || era.missionMode === 'sigilo_archivo') && dist < 2.05) {
         if (era.missionMode === 'sigilo_archivo' && this.stealthAlertRatio < 0.25) {
           this.addCombo(2);
-          this.showCallout('¡SIGILO PERFECTO!', '#10B981');
+          this.showCallout('Â¡SIGILO PERFECTO!', '#10B981');
         }
         this.completeObjective(obj);
       } else if (era.missionMode === 'escolta_pueblo' && dist < 2.3) {
@@ -3216,7 +3421,7 @@ export class CarondeletEngine {
             coneMat.opacity = 0.38;
             if (this.stealthAlertRatio >= 0.99 && e.state === 'patrol') {
               e.state = 'chase';
-              this.showCallout('¡DESCUBIERTO!', '#EF4444', '¡ALERTA!');
+              this.showCallout('Â¡DESCUBIERTO!', '#EF4444', 'Â¡ALERTA!');
               void hapticTap('heavy');
             }
           } else {
@@ -3334,7 +3539,7 @@ export class CarondeletEngine {
     this.audio.playHurt();
     this.audio.playOnomatopoeia('chuta');
     this.spawnParticleBurst(this.px, 1.2, this.pz, 14, [0xd62828, 0xf4c430, 0xffffff], 5.2);
-    this.showCallout('¡TE QUITARON AGUANTE!', '#D62828', '¡CHUTA!');
+    this.showCallout('Â¡TE QUITARON AGUANTE!', '#D62828', 'Â¡CHUTA!');
 
     const { nextStats, defeated } = applyPlayerDamage(this.stats, damage, platicaLoss);
     this.stats = nextStats;
@@ -3449,6 +3654,29 @@ export class CarondeletEngine {
         eyeY + Math.sin(this.fpPitch) * lookDist,
         this.pz + Math.cos(this.fpYaw) * cosP * lookDist,
       );
+    } else if (
+      this.phase === 'playing' &&
+      (ERAS[this.eraIndex]?.missionMode === 'marcha_olimpica' ||
+        ERAS[this.eraIndex]?.missionMode === 'ciclismo_cumbre')
+    ) {
+      // Rock-steady chase camera following the oval track tangent counterclockwise (no twitch/spin on steer!)
+      const chaseDist = 9.4;
+      const chaseHeight = 5.8 + this.py * 0.35;
+      const theta = Math.atan2((this.pz - 7.0) / 10.5, this.px / 16.5);
+      const rawFx = Math.sin(theta) * 16.5;
+      const rawFz = -Math.cos(theta) * 10.5;
+      const fLen = Math.hypot(rawFx, rawFz) || 1;
+      const fx = rawFx / fLen;
+      const fz = rawFz / fLen;
+      _v1.set(
+        clamp(this.px - fx * chaseDist, -26, 26),
+        chaseHeight,
+        clamp(this.pz - fz * chaseDist, -14, 29),
+      );
+      _v2.set(this.px + fx * 6.0, 1.65 + this.py * 0.3, this.pz + fz * 6.0);
+      const chaseDamp = 1 - Math.exp(-5.5 * dt);
+      this.camPos.lerp(_v1, chaseDamp);
+      this.camLook.lerp(_v2, chaseDamp);
     } else {
       let targetCamX = clamp(this.px * 0.9, -21, 21);
       let targetCamZ = clamp(this.pz + 10.6, 0.5, 27.5);
@@ -3473,8 +3701,14 @@ export class CarondeletEngine {
     const sx = shake > 0.002 ? (Math.random() - 0.5) * shake : 0;
     const sy = shake > 0.002 ? (Math.random() - 0.5) * shake : 0;
 
-    const baseFov = this.phase === 'shop' ? 38 : this.cameraMode === 'first' ? 66 : 46;
-    const targetFov = this.dashTimer > 0 || this.speedBoostTimer > 0 ? baseFov + 7 : baseFov;
+    const isRaceCam =
+      this.phase === 'playing' &&
+      !this.cutscene &&
+      this.cameraMode !== 'first' &&
+      (ERAS[this.eraIndex]?.missionMode === 'marcha_olimpica' ||
+        ERAS[this.eraIndex]?.missionMode === 'ciclismo_cumbre');
+    const baseFov = this.phase === 'shop' ? 38 : this.cameraMode === 'first' ? 66 : isRaceCam ? 54 : 46;
+    const targetFov = this.dashTimer > 0 || this.speedBoostTimer > 0 ? baseFov + (isRaceCam ? 9 : 7) : baseFov;
     if (Math.abs(this.camera.fov - targetFov) > 0.05) {
       this.camera.fov += (targetFov - this.camera.fov) * (1 - Math.exp(-10 * dt));
       this.camera.updateProjectionMatrix();
@@ -3504,7 +3738,7 @@ export class CarondeletEngine {
       },
       {
         kind: 'musico',
-        label: 'Músico (Turbo)',
+        label: 'MÃºsico (Turbo)',
         color: 0xfacc15,
         x: -9.5,
         z: 13.8,
@@ -3556,20 +3790,20 @@ export class CarondeletEngine {
 
     if (npc.kind === 'vendedor') {
       this.stats.hp = Math.min(this.stats.maxHp, this.stats.hp + 1);
-      this.showCallout('+1 AGUANTE · ¡BUEN PROVECHO!', '#10B981');
+      this.showCallout('+1 AGUANTE Â· Â¡BUEN PROVECHO!', '#10B981');
     } else if (npc.kind === 'reportero') {
       this.stats.popularidad += 25;
       this.addCombo(1);
-      this.showCallout('¡PORTADA! +25 PUEBLO', '#38BDF8', '¡FLASH!');
+      this.showCallout('Â¡PORTADA! +25 PUEBLO', '#38BDF8', 'Â¡FLASH!');
     } else if (npc.kind === 'musico') {
       this.speedBoostTimer = 7.5;
       this.dashCooldown = 0;
-      this.showCallout('¡RITMO ANDINO! TURBO', '#FACC15', '¡ARRIBA!');
+      this.showCallout('Â¡RITMO ANDINO! TURBO', '#FACC15', 'Â¡ARRIBA!');
     } else {
       if (!era.isMemorial) {
         this.walletPlatica += 20;
         this.callbacks.onWalletChange(20);
-        this.showCallout('¡APOYO VECINAL! +$20', '#F4C430');
+        this.showCallout('Â¡APOYO VECINAL! +$20', '#F4C430');
       } else {
         this.stats.popularidad += 15;
         this.showCallout('Unidos en memoria', '#C084FC');
@@ -3665,7 +3899,7 @@ export class CarondeletEngine {
         this.callbacks.onWalletChange(25);
         this.addCombo(1);
         this.audio.playPickup();
-        this.showCallout('¡VOLANTE DORADO! +$25', '#FACC15');
+        this.showCallout('Â¡VOLANTE DORADO! +$25', '#FACC15');
       } else if (b.life <= 0) {
         b.collected = true;
         b.mesh.visible = false;
@@ -3679,7 +3913,7 @@ export class CarondeletEngine {
       era.missionMode === 'ciclismo_cumbre'
     ) return;
 
-    // Trigger dynamic world event every ~19–24 seconds
+    // Trigger dynamic world event every ~19â€“24 seconds
     this.eventCooldown -= dt;
     if (this.eventCooldown <= 0) {
       this.eventCooldown = 20 + Math.random() * 6;
@@ -3691,7 +3925,7 @@ export class CarondeletEngine {
         this.triggerEventBanner('Llovizna andina en la plaza', '#38BDF8');
       } else if (roll === 1) {
         this.spawnAlly(this.px + (Math.random() > 0.5 ? 2.5 : -2.5), this.pz + 1.5, false, this.allies.length % 3);
-        this.triggerEventBanner('¡Llegó un aliado voluntario!', '#10B981');
+        this.triggerEventBanner('Â¡LlegÃ³ un aliado voluntario!', '#10B981');
       } else if (roll === 2) {
         for (let i = 0; i < 3; i++) {
           const px = (Math.random() - 0.5) * 26;
@@ -3705,10 +3939,10 @@ export class CarondeletEngine {
           this.eraActorsGroup.add(mesh);
           this.bonusPickups.push({ mesh, x: safe.x, z: safe.z, collected: false, life: 14 });
         }
-        this.triggerEventBanner('¡Lluvia de volantes dorados!', '#FACC15');
+        this.triggerEventBanner('Â¡Lluvia de volantes dorados!', '#FACC15');
       } else {
         this.spawnDynamicEnemy(1.05, 'Patrulla de Refuerzo');
-        this.triggerEventBanner('¡Alerta! Patrulla de refuerzo', '#EF4444');
+        this.triggerEventBanner('Â¡Alerta! Patrulla de refuerzo', '#EF4444');
       }
     }
   }
@@ -3729,7 +3963,7 @@ export class CarondeletEngine {
     }
     this.audio.playOnomatopoeia('aplauso');
     void hapticTap('heavy');
-    this.showCallout(calloutText, '#10B981', '¡LOGRADO!');
+    this.showCallout(calloutText, '#10B981', 'Â¡LOGRADO!');
     this.emitHud(true);
   }
 
@@ -3740,7 +3974,7 @@ export class CarondeletEngine {
     if (this.waveDefeated >= this.waveNeeded) {
       if (!this.isEndless && this.waveCurrent >= 3) {
         this.slowMoTimer = 0.32;
-        this.completeAllMissionObjectives(`¡OLEADAS SUPERADAS! HABLA CON ${era.leaderName.toUpperCase()}`);
+        this.completeAllMissionObjectives(`Â¡OLEADAS SUPERADAS! HABLA CON ${era.leaderName.toUpperCase()}`);
       } else {
         this.waveCurrent += 1;
         this.waveDefeated = 0;
@@ -3752,10 +3986,10 @@ export class CarondeletEngine {
         this.spawnDynamicEnemy(1.05, 'Refuerzo de Oleada');
         if (this.waveCurrent % 3 === 0) {
           this.spawnDynamicEnemy(1.48, 'Jefe de Operaciones');
-          this.triggerEventBanner(`¡OLEADA ${this.waveCurrent} · MINI-JEFE!`, '#EF4444');
+          this.triggerEventBanner(`Â¡OLEADA ${this.waveCurrent} Â· MINI-JEFE!`, '#EF4444');
         } else {
           this.triggerEventBanner(
-            this.isEndless ? `¡OLEADA ${this.waveCurrent}!` : `¡OLEADA ${this.waveCurrent}/3!`,
+            this.isEndless ? `Â¡OLEADA ${this.waveCurrent}!` : `Â¡OLEADA ${this.waveCurrent}/3!`,
             '#F59E0B',
           );
         }
@@ -3772,43 +4006,161 @@ export class CarondeletEngine {
     if (this.missionTimerSec !== null) {
       this.missionTimerSec = Math.max(0, this.missionTimerSec - dt);
       if (this.missionTimerSec <= 0) {
+        if (era.missionMode === 'marcha_olimpica' || era.missionMode === 'ciclismo_cumbre') {
+          this.raceFinished = true;
+          this.missionTimerSec = 0;
+          this.showCallout('Â¡TIEMPO AGOTADO!', '#EF4444');
+          this.phase = 'gameover';
+          this.outcome = 'defeat';
+          this.callbacks.onPhaseChange('gameover', 'defeat', { ...this.stats }, this.eraIndex);
+          return;
+        }
         this.damagePlayer(1, 0, this.px, this.pz - 1);
         this.missionTimerSec = 12;
-        this.showCallout('¡TIEMPO EXTRA +12s!', '#EF4444');
+        this.showCallout('Â¡TIEMPO EXTRA +12s!', '#EF4444');
       }
     }
 
     if (era.missionMode === 'marcha_olimpica' || era.missionMode === 'ciclismo_cumbre') {
-      for (const pad of this.boostPads) {
-        if (pad.cd > 0) pad.cd = Math.max(0, pad.cd - dt);
-        pad.mesh.scale.setScalar(1 + Math.sin(this.elapsed * 6 + pad.x) * 0.08);
-        if (pad.cd <= 0 && Math.hypot(this.px - pad.x, this.pz - pad.z) < 1.9) {
-          pad.cd = 3.0;
-          this.speedBoostTimer = 2.6;
-          this.audio.playDash();
-          void hapticTap('medium');
-          this.spawnParticleBurst(pad.x, 0.5, pad.z, 10, [0xfacc15, 0xec4899], 4.5);
+      const gatesPerLap = this.raceWaypoints.length || 8;
+      const isBike = era.missionMode === 'ciclismo_cumbre';
+
+      if (this.raceSlowTimer > 0) this.raceSlowTimer = Math.max(0, this.raceSlowTimer - dt);
+      if (this.raceSprintCd > 0) this.raceSprintCd = Math.max(0, this.raceSprintCd - dt);
+
+      // Off-track grass drag (prevents cutting across the oval infield)
+      const normR = Math.hypot(this.px / 16.5, (this.pz - 7.0) / 10.5);
+      this.raceOffTrack = normR < 0.76 || normR > 1.24;
+
+      // Track hazards (cones / slick puddles)
+      for (const h of this.raceHazards) {
+        if (h.cd > 0) h.cd = Math.max(0, h.cd - dt);
+        if (h.cd <= 0 && Math.hypot(this.px - h.x, this.pz - h.z) < 1.35) {
+          h.cd = 2.4;
+          this.speedBoostTimer = 0;
+          this.raceSlowTimer = 1.25;
+          void hapticTap('heavy');
+          this.showCallout(isBike ? 'Â¡CHARCO!' : 'Â¡CONO!', '#F97316');
+          this.spawnParticleBurst(h.x, 0.5, h.z, 10, isBike ? [0x38bdf8, 0xffffff] : [0xf97316, 0xfef08a], 4.0);
         }
       }
-      if (this.pz <= -5.2) {
-        this.slowMoTimer = 0.3;
-        this.audio.playStadiumGoalRoar();
-        this.spawnParticleBurst(this.px, 2.0, this.pz, 36, [0xfacc15, 0x1d4ed8, 0xdc2626], 7.0);
-        this.objectives.forEach((o) => { o.collected = true; });
-        this.missionTimerSec = null;
-        this.callbacks.onProgressUnlock(this.eraIndex, this.stats.score + 250, 3);
-        this.callbacks.onAchievement?.('first_era');
-        this.setDialogue({
-          eraId: era.id,
-          kind: 'era_decision',
-          title: era.title,
-          subtitle: era.subtitle,
-          yearTag: era.yearLabel,
-          locationLabel: era.locationLabel,
-          beats: [{ side: 'left', speaker: era.leaderName, role: era.leaderRole, portraitId: era.leaderPortrait, quote: era.leaderResolutionPrompt, accentHex: '#FACC15' }],
-          choices: era.choices,
-        });
-        this.emitHud(true);
+
+      // 1. Boost pads
+      for (const pad of this.boostPads) {
+        if (pad.cd > 0) pad.cd = Math.max(0, pad.cd - dt);
+        pad.mesh.scale.setScalar(1 + Math.sin(this.elapsed * 6 + pad.x) * 0.09);
+        if (pad.cd <= 0 && Math.hypot(this.px - pad.x, this.pz - pad.z) < 2.2) {
+          pad.cd = 3.2;
+          this.speedBoostTimer = 2.8;
+          this.audio.playDash();
+          void hapticTap('medium');
+          this.spawnParticleBurst(pad.x, 0.5, pad.z, 12, [0xfacc15, 0xec4899], 4.8);
+        }
+      }
+
+      // 2. Move & animate 3 AI racing rivals around the oval circuit
+      const playerContinuous = this.raceGateIndex;
+      let aheadCount = 0;
+      for (const r of this.raceRivals) {
+        if (!this.raceFinished && r.progress < this.raceTotalGates) {
+          // Competitive rubber-banding + final-lap sprint surge
+          const gap = playerContinuous - r.progress;
+          const rubber = clamp(1 + gap * 0.11, 0.94, 1.34);
+          const onFinalLap = r.progress >= (this.raceTotalLaps - 1) * gatesPerLap;
+          r.progress += r.speed * rubber * (onFinalLap ? 1.12 : 1.0) * dt;
+        }
+        const a = Math.PI / 2 - (r.progress / gatesPerLap) * Math.PI * 2;
+        const rx = Math.cos(a) * (16.5 + r.laneOffset);
+        const rz = 7.0 + Math.sin(a) * (10.5 + r.laneOffset);
+        const tx = Math.sin(a) * (16.5 + r.laneOffset);
+        const tz = -Math.cos(a) * (10.5 + r.laneOffset);
+        const facing = Math.atan2(tx, tz);
+        r.rig.root.position.set(rx, isBike ? 0.35 : 0, rz);
+        r.rig.root.rotation.y = facing;
+        r.walkPhase += dt * (isBike ? 13 : 11);
+        animateCharacterRig(r.rig, dt, this.elapsed, isBike ? 6.5 : 5.8, r.walkPhase, { baseScale: 1.0 });
+        if (r.bike) {
+          r.bike.position.set(rx, 0, rz);
+          r.bike.rotation.y = facing;
+          r.bike.rotation.z = 0.2;
+          r.rig.root.rotation.z = 0.18;
+          const { wFront, wBack } = r.bike.userData as { wFront?: THREE.Object3D; wBack?: THREE.Object3D };
+          if (wFront && wBack) {
+            const spin = 24 * dt;
+            wFront.rotation.x += spin;
+            wBack.rotation.x += spin;
+          }
+        }
+        // Soft lateral bump (no HP damage)
+        const dist = Math.hypot(this.px - rx, this.pz - rz);
+        if (dist < 1.15 && dist > 0.01) {
+          this.px += ((this.px - rx) / dist) * 0.14;
+          this.pz += ((this.pz - rz) / dist) * 0.14;
+        }
+        if (r.progress > playerContinuous + 0.15) aheadCount++;
+      }
+      this.racePlace = 1 + aheadCount;
+
+      // 3. Pulse active checkpoint gate & check player crossing
+      if (!this.raceFinished && this.raceWaypoints.length > 0) {
+        const activeSlot = this.raceGateIndex % gatesPerLap;
+        for (let i = 0; i < this.raceWaypoints.length; i++) {
+          const wp = this.raceWaypoints[i];
+          const mat = wp.mesh.material as THREE.MeshBasicMaterial;
+          if (i === activeSlot) {
+            mat.opacity = 0.8 + Math.sin(this.elapsed * 8) * 0.18;
+            wp.mesh.scale.setScalar(1 + Math.sin(this.elapsed * 6) * 0.07);
+          } else {
+            mat.opacity = i === (activeSlot + 1) % gatesPerLap ? 0.34 : 0.1;
+            wp.mesh.scale.setScalar(0.92);
+          }
+        }
+        const target = this.raceWaypoints[activeSlot];
+        if (Math.hypot(this.px - target.x, this.pz - target.z) < 2.95) {
+          this.raceGateIndex++;
+          this.audio.playPickup();
+          void hapticTap('light');
+          this.spawnParticleBurst(target.x, 1.6, target.z, 10, [isBike ? 0xec4899 : 0xfacc15, 0x38bdf8], 4.2);
+
+          if (this.raceGateIndex >= this.raceTotalGates) {
+            this.raceFinished = true;
+            this.missionTimerSec = null;
+            if (this.racePlace >= 4) {
+              this.showCallout('Â¡4.Âº Â· FUERA DEL PODIO!', '#EF4444');
+              void hapticTap('heavy');
+              this.phase = 'gameover';
+              this.outcome = 'defeat';
+              this.callbacks.onPhaseChange('gameover', 'defeat', { ...this.stats }, this.eraIndex);
+              this.emitHud(true);
+              return;
+            }
+            this.slowMoTimer = 0.35;
+            this.audio.playStadiumGoalRoar();
+            this.spawnParticleBurst(this.px, 2.2, this.pz, 40, [0xfacc15, 0x1d4ed8, 0xdc2626], 7.5);
+            const placeTag = this.racePlace === 1 ? 'Â¡1.Âº LUGAR Â· ORO!' : this.racePlace === 2 ? 'Â¡2.Âº LUGAR Â· PLATA!' : 'Â¡3.Âº LUGAR Â· BRONCE!';
+            this.showCallout(placeTag, '#FACC15');
+            const stars = this.racePlace === 1 ? 3 : this.racePlace === 2 ? 2 : 1;
+            this.objectives.forEach((o) => { o.collected = true; });
+            this.missionTimerSec = null;
+            this.callbacks.onProgressUnlock(this.eraIndex, this.stats.score + (400 - (this.racePlace - 1) * 75), stars);
+            this.callbacks.onAchievement?.('first_era');
+            this.setDialogue({
+              eraId: era.id,
+              kind: 'era_decision',
+              title: era.title,
+              subtitle: era.subtitle,
+              yearTag: era.yearLabel,
+              locationLabel: era.locationLabel,
+              beats: [{ side: 'left', speaker: era.leaderName, role: era.leaderRole, portraitId: era.leaderPortrait, quote: `${placeTag} ${era.leaderResolutionPrompt}`, accentHex: '#FACC15' }],
+              choices: era.choices,
+            });
+          } else if (this.raceGateIndex % gatesPerLap === 0) {
+            const nextLap = Math.floor(this.raceGateIndex / gatesPerLap) + 1;
+            this.showCallout(nextLap === this.raceTotalLaps ? 'Â¡ÃšLTIMA VUELTA!' : `Â¡VUELTA ${nextLap}/${this.raceTotalLaps}!`, '#FACC15');
+            this.audio.playDash();
+          }
+          this.emitHud(true);
+        }
       }
       return;
     }
@@ -3846,7 +4198,7 @@ export class CarondeletEngine {
             this.damagePlayer(1, 0, this.bossWaveOriginX, this.bossWaveOriginZ);
           } else {
             this.addCombo(1);
-            this.showCallout('¡SALTADO!', '#38BDF8');
+            this.showCallout('Â¡SALTADO!', '#38BDF8');
           }
         }
         if (this.bossWaveRadius >= 14.5) {
@@ -3866,13 +4218,13 @@ export class CarondeletEngine {
           this.audio.playDash();
           void hapticTap('medium');
           this.spawnParticleBurst(pad.x, 0.4, pad.z, 12, [0x06b6d4, 0xffffff], 5.0);
-          this.showCallout('¡TURBO!', '#06B6D4');
+          this.showCallout('Â¡TURBO!', '#06B6D4');
         }
       }
       if (this.extractionPortal) {
         this.extractionPortal.children[0].scale.setScalar(1 + Math.sin(this.elapsed * 5) * 0.05);
         if (Math.hypot(this.px - 0, this.pz - 19.2) < 2.8) {
-          this.completeAllMissionObjectives(`¡ESCAPE EXITOSO! HABLA CON ${era.leaderName.toUpperCase()}`);
+          this.completeAllMissionObjectives(`Â¡ESCAPE EXITOSO! HABLA CON ${era.leaderName.toUpperCase()}`);
         }
       }
     } else if (era.missionMode === 'relevo_mensajero' && this.relayRing) {
@@ -3886,13 +4238,13 @@ export class CarondeletEngine {
           void hapticTap('medium');
           this.spawnParticleBurst(wp.x, 1.8, wp.z, 14, [0xfacc15, 0xffffff], 5.2);
           if (this.relayIndex >= this.relayWaypoints.length) {
-            this.completeAllMissionObjectives(`¡POSTA COMPLETA! HABLA CON ${era.leaderName.toUpperCase()}`);
+            this.completeAllMissionObjectives(`Â¡POSTA COMPLETA! HABLA CON ${era.leaderName.toUpperCase()}`);
           } else {
             const next = this.relayWaypoints[this.relayIndex];
             this.relayRing.position.set(next.x, 1.8, next.z);
             if (this.missionTimerSec !== null) this.missionTimerSec += 6;
             this.addCombo(1);
-            this.showCallout(`ANILLO ${this.relayIndex}/${this.relayWaypoints.length} · +6s`, '#FACC15');
+            this.showCallout(`ANILLO ${this.relayIndex}/${this.relayWaypoints.length} Â· +6s`, '#FACC15');
           }
         }
       }
@@ -3927,7 +4279,7 @@ export class CarondeletEngine {
         this.audio.playPickup();
         void hapticTap('heavy');
         this.spawnParticleBurst(this.relicMesh.position.x, 1.2, this.relicMesh.position.z, 20, [0xfacc15, 0xffffff], 5.5);
-        this.showCallout('¡RELIQUIA OCULTA! +200', '#FACC15');
+        this.showCallout('Â¡RELIQUIA OCULTA! +200', '#FACC15');
       }
     }
 
@@ -3966,7 +4318,7 @@ export class CarondeletEngine {
             def.stateTimer = 1.1;
             this.audio.playLand();
             void hapticTap('medium');
-            this.showCallout('¡TE LA QUITARON!', '#38BDF8');
+            this.showCallout('Â¡TE LA QUITARON!', '#38BDF8');
             break;
           }
         }
@@ -3994,7 +4346,7 @@ export class CarondeletEngine {
           this.bvz = Math.abs(this.bvz) * 0.7;
           this.bvx = (Math.random() - 0.5) * 10;
           this.audio.playLand();
-          this.showCallout('¡ATAJADA!', '#38BDF8');
+          this.showCallout('Â¡ATAJADA!', '#38BDF8');
         }
       }
 
@@ -4043,8 +4395,8 @@ export class CarondeletEngine {
           kind: 'gol_2001',
           timer: 7.5,
           shot: 'player',
-          caption: '¡GOOOOOL! · 7 NOV 2001',
-          subtext: 'ECUADOR 1 - 1 URUGUAY · ¡CLASIFICADOS AL MUNDIAL!',
+          caption: 'Â¡GOOOOOL! Â· 7 NOV 2001',
+          subtext: 'ECUADOR 1 - 1 URUGUAY Â· Â¡CLASIFICADOS AL MUNDIAL!',
         };
         this.emitHud(true);
         return;
@@ -4070,7 +4422,8 @@ export class CarondeletEngine {
     let tx: number | null = null;
     let tz: number | null = null;
     if (era.missionMode === 'marcha_olimpica' || era.missionMode === 'ciclismo_cumbre') {
-      tx = 0; tz = -6.2;
+      const wp = this.raceWaypoints[this.raceGateIndex % (this.raceWaypoints.length || 1)];
+      if (wp) { tx = wp.x; tz = wp.z; }
     } else if (era.missionMode === 'partido_gol_2001' && !this.goalScored2001) {
       if (!this.playerHasBall) {
         tx = this.bx; tz = this.bz;
@@ -4110,22 +4463,22 @@ export class CarondeletEngine {
 
   private launchEraIntroCutscene(era: EraDefinition): void {
     this.clearInputs();
-    // 4 solemn, name-free commemorative intros for Memoria Cívica chapters
+    // 4 solemn, name-free commemorative intros for Memoria CÃ­vica chapters
     const memorials: Record<string, { caption: string; subtext: string }> = {
       era_1988_yambo_restrepo: {
         caption: 'En memoria de quienes buscaron la verdad',
-        subtext: 'La persistencia ciudadana es más fuerte que el silencio.',
+        subtext: 'La persistencia ciudadana es mÃ¡s fuerte que el silencio.',
       },
       era_2018_nos_faltan_3: {
         caption: 'Que la voz libre nunca se apague',
-        subtext: 'En homenaje a quienes informan con valentía.',
+        subtext: 'En homenaje a quienes informan con valentÃ­a.',
       },
       era_2022_pusuqui: {
-        caption: 'Justicia, dignidad y no repetición',
+        caption: 'Justicia, dignidad y no repeticiÃ³n',
         subtext: 'Que ninguna vida vuelva a ser silenciada.',
       },
       era_2024_malvinas: {
-        caption: 'Cuidar la niñez es cuidar el futuro',
+        caption: 'Cuidar la niÃ±ez es cuidar el futuro',
         subtext: 'Unidos en respeto, memoria y esperanza.',
       },
     };
@@ -4142,29 +4495,29 @@ export class CarondeletEngine {
       this.cutscene = {
         kind: 'tiktok',
         timer: 5.8,
-        handle: '@DaniloNobita · Parodia',
+        handle: '@DaniloNobita Â· Parodia',
         caption: 'Danilo Nobita: cuando se va la luz pero toca subir trend',
-        subtext: '♪ Sonido original — Apagón Remix (Parodia)',
+        subtext: 'â™ª Sonido original â€” ApagÃ³n Remix (Parodia)',
       };
     } else if (era.id === 'era_1996_abdala') {
       this.cutscene = {
         kind: 'intro_dance',
         timer: 3.8,
-        caption: '¡Abdalón Búcaro prende la tarima!',
-        subtext: 'Luces, micrófono y promesas en el malecón',
+        caption: 'Â¡AbdalÃ³n BÃºcaro prende la tarima!',
+        subtext: 'Luces, micrÃ³fono y promesas en el malecÃ³n',
       };
     } else if (era.id === 'era_2001_clasificacion') {
       this.cutscene = {
         kind: 'story_pan',
         timer: 3.0,
-        caption: '7 DE NOVIEMBRE DE 2001 · ATAHUALPA',
-        subtext: 'Minuto 72 · Ecuador 0 - 1 Uruguay · ¡Un gol al Mundial!',
+        caption: '7 DE NOVIEMBRE DE 2001 Â· ATAHUALPA',
+        subtext: 'Minuto 72 Â· Ecuador 0 - 1 Uruguay Â· Â¡Un gol al Mundial!',
       };
     } else {
       this.cutscene = {
         kind: 'story_pan',
         timer: 2.7,
-        caption: `${era.yearLabel} · ${era.title.toUpperCase()}`,
+        caption: `${era.yearLabel} Â· ${era.title.toUpperCase()}`,
         subtext: era.missionModeLabel,
       };
     }
@@ -4183,19 +4536,19 @@ export class CarondeletEngine {
     if (era.missionMode === 'encender_protesta') {
       for (const obj of this.objectives) {
         if (!obj.collected && Math.hypot(this.px - obj.spec.x, this.pz - obj.spec.z) < 3.0) {
-          return `Mantén · ${obj.spec.label}`;
+          return `MantÃ©n Â· ${obj.spec.label}`;
         }
       }
     } else if (era.missionMode === 'transmision_ritmo') {
       for (const obj of this.objectives) {
         if (!obj.collected && Math.hypot(this.px - obj.spec.x, this.pz - obj.spec.z) < 3.2) {
-          return `Calibrar · ${obj.spec.label}`;
+          return `Calibrar Â· ${obj.spec.label}`;
         }
       }
     } else if (era.missionMode === 'sabotaje_corrupcion') {
       for (const obj of this.objectives) {
         if (!obj.collected && Math.hypot(this.px - obj.spec.x, this.pz - obj.spec.z) < 3.6) {
-          return `Desmantelar · ${obj.spec.label} (${obj.hp})`;
+          return `Desmantelar Â· ${obj.spec.label} (${obj.hp})`;
         }
       }
     }
@@ -4203,11 +4556,11 @@ export class CarondeletEngine {
     const distLeader = Math.hypot(this.px - LEADER_POS.x, this.pz - LEADER_POS.z);
     if (distLeader < 3.6) {
       const done = this.objectives.every((o) => o.collected);
-      return done ? `Decidir · ${era.leaderName}` : `Hablar · ${era.leaderName}`;
+      return done ? `Decidir Â· ${era.leaderName}` : `Hablar Â· ${era.leaderName}`;
     }
     const distInformant = Math.hypot(this.px - INFORMANT_POS.x, this.pz - INFORMANT_POS.z);
     if (distInformant < 3.3) {
-      return `Hablar · ${era.informantName}`;
+      return `Hablar Â· ${era.informantName}`;
     }
     for (const npc of this.roleNpcs) {
       if (npc.cooldown <= 0 && Math.hypot(this.px - npc.x, this.pz - npc.z) < 2.8) {
@@ -4239,7 +4592,7 @@ export class CarondeletEngine {
       currencyUnit: era.currencyUnit,
       missionSummary:
         collected >= this.objectives.length
-          ? `Objetivo cumplido. Regresa con ${era.leaderName} para tomar tu decisión.`
+          ? `Objetivo cumplido. Regresa con ${era.leaderName} para tomar tu decisiÃ³n.`
           : era.missionSummary,
       objectivesCollected: collected,
       objectivesTotal: this.objectives.length,
@@ -4286,7 +4639,11 @@ export class CarondeletEngine {
           : null,
       raceProgress:
         era.missionMode === 'marcha_olimpica' || era.missionMode === 'ciclismo_cumbre'
-          ? clamp((17.5 - this.pz) / (17.5 - -5.2), 0, 1)
+          ? clamp(this.raceGateIndex / Math.max(1, this.raceTotalGates), 0, 1)
+          : null,
+      raceLabel:
+        era.missionMode === 'marcha_olimpica' || era.missionMode === 'ciclismo_cumbre'
+          ? `V${Math.min(this.raceTotalLaps, Math.floor(this.raceGateIndex / Math.max(1, this.raceWaypoints.length)) + 1)}/${this.raceTotalLaps} Â· ${this.racePlace}.Âº/4`
           : null,
       minimap:
         this.phase === 'playing' && !this.activeDialogue && !this.cutscene

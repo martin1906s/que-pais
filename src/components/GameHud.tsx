@@ -1,5 +1,5 @@
-import { BookOpen, Camera, Clock, Eye, FastForward, Heart, MessageCircle, Music, Pause, Share2, Swords, Video, Volume2, VolumeX, Zap } from 'lucide-react';
-import { useMemo, useRef, useState } from 'react';
+import { BookOpen, Camera, Clock, Eye, FastForward, Heart, HelpCircle, MessageCircle, Music, Pause, Share2, Swords, Target, Video, Volume2, VolumeX, Zap } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { isTouchDevice } from '../game/native';
 import { computeAdjustedActionCost } from '../game/rules';
 import { getPlayerUpgradeModifiers } from '../game/skinsAndShop';
@@ -17,6 +17,7 @@ interface GameHudProps {
   onToggleMute: () => void;
   onPause: () => void;
   onOpenSummary: () => void;
+  onOpenHelp: () => void;
   onInteract: () => void;
   onInteractHeld: (held: boolean) => void;
   onJoystick: (x: number, y: number) => void;
@@ -43,6 +44,66 @@ function HeartIcon({ filled }: { filled: boolean }) {
   );
 }
 
+function getLiveMissionHint(hud: HudSnapshot): string {
+  if (hud.isFreeRoam) return 'Turismo Libre · Explora el lugar o toma fotos';
+  if (hud.isEndless) return 'Sobrevive oleadas · Usa VOZ, PIQUE y tu ULTI';
+
+  const done = hud.objectivesTotal > 0 && hud.objectivesCollected >= hud.objectivesTotal;
+  const count = hud.objectivesTotal > 0 ? ` (${hud.objectivesCollected}/${hud.objectivesTotal})` : '';
+
+  switch (hud.missionMode) {
+    case 'partido_gol_2001':
+      if (hud.soccerScoreText?.includes('1 - 1')) return '¡GOL HISTÓRICO! Disfruta la celebración';
+      return hud.nearBall
+        ? '¡Balón pegado! Apunta al arco y toca PATEAR'
+        : 'Corre hacia el balón y llévalo al arco rival';
+    case 'marcha_olimpica':
+      return 'Cruza los arcos en orden · Esquiva conos · Toca RITMO';
+    case 'ciclismo_cumbre':
+      return 'Sigue los arcos · Esquiva charcos · Usa turbos rosa';
+    case 'defender_zona':
+      return hud.zoneProgress >= 1
+        ? '¡Zona asegurada! Habla con el líder (diamante dorado)'
+        : `Quédate dentro del círculo y repele guardias (${Math.round(hud.zoneProgress * 100)}%)`;
+    case 'escolta_pueblo':
+      return done
+        ? '¡Marcha completada! Habla con el líder'
+        : `Acércate a los ciudadanos y toca USAR${count}`;
+    case 'sabotaje_corrupcion':
+      return done
+        ? '¡Misión lista! Habla con el líder'
+        : `Desmantela los puntos corruptos con VOZ / USAR${count}`;
+    case 'sigilo_archivo':
+      return done
+        ? '¡Archivos listos! Habla con el líder'
+        : `Evita los conos rojos · Recoge archivos${count}`;
+    case 'transmision_ritmo':
+      return done
+        ? '¡Reto superado! Habla con el líder'
+        : `Ve a cada punto y toca justo en la zona verde${count}`;
+    case 'escape_ciudad':
+      return 'Pisa los turbos y llega al portal antes de que acabe el tiempo';
+    case 'oleada_resistencia':
+    case 'infinito_plaza':
+      return hud.waveInfo
+        ? `Aturde enemigos con VOZ · Salta la onda roja (Oleada ${hud.waveInfo.current}/${hud.waveInfo.total})`
+        : 'Aturde a los enemigos con VOZ y salta la onda roja';
+    case 'relevo_mensajero':
+      return done
+        ? '¡Relevo completo! Habla con el líder'
+        : `Atraviesa los aros luminosos siguiendo la flecha${count}`;
+    case 'encender_protesta':
+      return done
+        ? '¡Listo! Habla con el líder (diamante dorado)'
+        : `Acércate y mantén pulsado USAR en cada punto${count}`;
+    case 'marcha_recoleccion':
+    default:
+      return done
+        ? '¡Objetivo listo! Habla con el líder (diamante dorado)'
+        : `Sigue la flecha amarilla y recoge objetivos${count}`;
+  }
+}
+
 export function GameHud({
   hud,
   showMinimap,
@@ -54,6 +115,7 @@ export function GameHud({
   onToggleMute,
   onPause,
   onOpenSummary,
+  onOpenHelp,
   onInteract,
   onInteractHeld,
   onJoystick,
@@ -69,6 +131,16 @@ export function GameHud({
   const showTouch = useMemo(() => isTouchDevice(), []);
   const lookPointerRef = useRef<{ id: number; x: number; y: number } | null>(null);
   const [photoMode, setPhotoMode] = useState(false);
+  const [introToastEra, setIntroToastEra] = useState<number | null>(null);
+
+  useEffect(() => {
+    if (hud.cutscene || hud.isFreeRoam) return;
+    setIntroToastEra(hud.eraIndex);
+    const t = window.setTimeout(() => setIntroToastEra(null), 3800);
+    return () => window.clearTimeout(t);
+  }, [hud.eraIndex, hud.isFreeRoam, Boolean(hud.cutscene)]);
+
+  const liveHint = useMemo(() => getLiveMissionHint(hud), [hud]);
 
   if (photoMode) {
     return (
@@ -284,7 +356,29 @@ export function GameHud({
         </div>
 
         {/* Top-Center: Dynamic Floating Objective / Timer / Wave / Event / Combo / Minigame */}
-        <div className="flex flex-col items-center gap-1.5 max-w-[48vw]">
+        <div className="flex flex-col items-center gap-1.5 max-w-[54vw]">
+          <div className="floating-glass px-3 py-1 rounded-full flex items-center gap-1.5 border-amber-400/45 shadow-md max-w-full">
+            <Target className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+            <span className="text-[11px] sm:text-xs font-extrabold text-white truncate">
+              {liveHint}
+            </span>
+          </div>
+
+          {introToastEra === hud.eraIndex && hud.missionSummary && (
+            <button
+              type="button"
+              onClick={() => setIntroToastEra(null)}
+              className="pointer-events-auto floating-glass px-3.5 py-1.5 rounded-xl border-amber-400/60 bg-slate-950/85 text-center shadow-xl max-w-md"
+            >
+              <div className="text-[10px] font-black uppercase tracking-wider text-amber-300">
+                {hud.eraTitle} · {hud.missionModeLabel}
+              </div>
+              <div className="text-[11px] text-slate-100 leading-snug mt-0.5">
+                {hud.missionSummary}
+              </div>
+            </button>
+          )}
+
           <div className="flex items-center gap-1.5 flex-wrap justify-center">
             {hud.isFreeRoam && (
               <button
@@ -297,8 +391,10 @@ export function GameHud({
             )}
             {hud.raceProgress !== null && (
               <div className="floating-glass px-3 py-1 rounded-full flex items-center gap-2">
-                <span className="text-[10px] font-black text-amber-300">META</span>
-                <div className="w-24 sm:w-36 h-2 bg-slate-900 rounded-full overflow-hidden">
+                <span className="text-[10px] font-black text-amber-300 tracking-wide whitespace-nowrap">
+                  {hud.raceLabel ?? 'META'}
+                </span>
+                <div className="w-20 sm:w-32 h-2 bg-slate-900 rounded-full overflow-hidden">
                   <div
                     className="h-full bg-gradient-to-r from-amber-400 to-emerald-400 origin-left"
                     style={{ transform: `scaleX(${Math.max(0.03, hud.raceProgress)})` }}
@@ -504,6 +600,15 @@ export function GameHud({
               ) : (
                 <Video className="w-4 h-4 text-amber-300" />
               )}
+            </button>
+            <button
+              type="button"
+              onClick={onOpenHelp}
+              className="game-btn game-btn-dark w-8 h-8 sm:w-9 sm:h-9 p-0"
+              aria-label="Cómo jugar"
+              title="Cómo jugar"
+            >
+              <HelpCircle className="w-4 h-4 text-amber-300" />
             </button>
             <button
               type="button"

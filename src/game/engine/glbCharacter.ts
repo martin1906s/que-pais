@@ -1,0 +1,554 @@
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import type { CharacterLook } from '../types';
+import type { AnimatedCharacterRig } from './characters';
+
+const CHULLA_GLB_URL = new URL('../../assets/models/chulla_quiteno.glb', import.meta.url).href;
+const OUTFITS_GLB_URL = new URL('../../assets/models/pack_outfits_hats.glb', import.meta.url).href;
+const EXTRA_SKINS_GLB_URL = new URL('../../assets/models/pack_skins_extra.glb', import.meta.url).href;
+
+export type CharacterRole = 'hero' | 'leader' | 'informant' | 'enemy' | 'ally';
+
+interface GlbAssets {
+  heroTemplate: THREE.Object3D;
+  outfitsRoot: THREE.Object3D | null;
+  extraSkinsRoot: THREE.Object3D | null;
+}
+
+let cachedAssets: GlbAssets | null = null;
+let loadPromise: Promise<GlbAssets | null> | null = null;
+
+function loadOne(loader: GLTFLoader, url: string): Promise<THREE.Object3D | null> {
+  return new Promise((resolve) => {
+    loader.load(
+      url,
+      (gltf) => {
+        gltf.scene.updateMatrixWorld(true);
+        resolve(gltf.scene);
+      },
+      undefined,
+      (err) => {
+        console.warn(`[glbCharacter] Could not load ${url}:`, err);
+        resolve(null);
+      },
+    );
+  });
+}
+
+function loadAssets(): Promise<GlbAssets | null> {
+  if (cachedAssets) return Promise.resolve(cachedAssets);
+  if (!loadPromise) {
+    const loader = new GLTFLoader();
+    loadPromise = Promise.all([
+      loadOne(loader, CHULLA_GLB_URL),
+      loadOne(loader, OUTFITS_GLB_URL),
+      loadOne(loader, EXTRA_SKINS_GLB_URL),
+    ]).then(([heroScene, outfitsScene, extraScene]) => {
+      if (!heroScene) return null;
+      const heroTemplate = heroScene.getObjectByName('Chulla_Quiteno') ?? heroScene;
+      const outfitsRoot = outfitsScene
+        ? (outfitsScene.getObjectByName('Pack_Outfits_Hats') ?? outfitsScene)
+        : null;
+      const extraSkinsRoot = extraScene
+        ? (extraScene.getObjectByName('Pack_Skins_Extra') ?? extraScene)
+        : null;
+      cachedAssets = { heroTemplate, outfitsRoot, extraSkinsRoot };
+      return cachedAssets;
+    });
+  }
+  return loadPromise;
+}
+
+export function preloadChullaGlb(): void {
+  void loadAssets();
+}
+
+export function supportsChullaGlb(_look: CharacterLook): boolean {
+  return true;
+}
+
+function darkenHex(hex: number, factor: number): number {
+  const c = new THREE.Color(hex);
+  c.multiplyScalar(factor);
+  return c.getHex();
+}
+
+function clearChildrenExcept(group: THREE.Object3D, keep: Set<THREE.Object3D>): void {
+  for (let i = group.children.length - 1; i >= 0; i--) {
+    const child = group.children[i];
+    if (!keep.has(child)) group.remove(child);
+  }
+}
+
+// Shared material pool for non-flashing static/crowd actors (saves GPU memory on mobile)
+const sharedMatPool = new Map<string, THREE.MeshStandardMaterial>();
+
+function buildPaletteMaterials(
+  look: CharacterLook,
+  fabricBump: THREE.CanvasTexture | null,
+  skinBump: THREE.CanvasTexture | null,
+  uniqueForFlash: boolean,
+) {
+  const make = (
+    color: number,
+    roughness: number,
+    metalness = 0.02,
+    bumpKind: 'none' | 'fabric' | 'skin' = 'none',
+    bumpScale = 0.008,
+    emissive = 0x000000,
+    emissiveIntensity = 0,
+  ) => {
+    const key = `${color}_${roughness}_${metalness}_${bumpKind}_${emissive}`;
+    if (!uniqueForFlash) {
+      const hit = sharedMatPool.get(key);
+      if (hit) return hit;
+    }
+    const bumpMap = bumpKind === 'fabric' ? fabricBump : bumpKind === 'skin' ? skinBump : null;
+    const mat = new THREE.MeshStandardMaterial({
+      color,
+      roughness,
+      metalness,
+      ...(bumpMap ? { bumpMap, bumpScale } : {}),
+      ...(emissive ? { emissive, emissiveIntensity } : {}),
+    });
+    if (!uniqueForFlash) sharedMatPool.set(key, mat);
+    return mat;
+  };
+
+  const coat = make(look.coatColor, 0.72, 0.03, 'fabric', 0.008);
+  const coatDark = make(darkenHex(look.coatColor, 0.68), 0.76, 0.03, 'fabric', 0.008);
+  const shirt = make(look.shirtColor ?? 0xf4f4f0, 0.80, 0.0, 'fabric', 0.005);
+  const accent = make(look.accentColor, 0.56, 0.04, 'fabric', 0.006);
+  const pants = make(look.pantsColor, 0.78, 0.02, 'fabric', 0.008);
+  const shoe = make(0x3a2214, 0.34, 0.08);
+  const sole = make(0x181210, 0.86, 0.0);
+  const gold = make(0xe6b422, 0.24, 0.85);
+  const silver = make(0xcbd5e1, 0.22, 0.86);
+  const hat = make(look.hatColor, 0.84, 0.0, 'fabric', 0.009);
+  const hatBand = make(
+    look.accentColor === 0xfacc15 ? 0x14264f : darkenHex(look.accentColor, 0.65),
+    0.66,
+    0.03,
+  );
+  const skin = make(look.skinColor, 0.58, 0.0, 'skin', 0.004);
+  const hair = make(look.hairColor ?? 0x1f1916, 0.72, 0.02);
+  const hairGray = make(0x94a3b8, 0.68, 0.02);
+  const dark = make(0x1e222b, 0.58, 0.05);
+  const brown = make(0x4a2f1d, 0.65, 0.04);
+  const white = make(0xf4f4f0, 0.78, 0.0);
+  const eyeWhite = make(0xffffff, 0.14, 0.0);
+  const eyeDark = make(0x1a120d, 0.08, 0.05);
+  const mouth = make(0x7a3b2e, 0.65, 0.0);
+  const red = make(0xcc2929, 0.55, 0.05);
+  const blue = make(0x1546a0, 0.55, 0.05);
+  const yellow = make(0xf7c41f, 0.48, 0.06);
+  const cyan = make(0x0ea5e9, 0.52, 0.04);
+  const caneWood = make(0x26140b, 0.24, 0.12);
+  const flame = make(0xffb703, 0.15, 0.0, 'none', 0, 0xff9f1c, 2.2);
+  const navy = make(0x1e1b4b, 0.72, 0.04);
+  const green = make(0x10b981, 0.55, 0.04);
+  const pink = make(0xec4899, 0.34, 0.16);
+  const orange = make(0xf97316, 0.55, 0.04);
+  const khaki = make(0xa68a64, 0.80, 0.02, 'fabric', 0.008);
+
+  return {
+    coat,
+    coatDark,
+    shirt,
+    accent,
+    pants,
+    shoe,
+    sole,
+    gold,
+    silver,
+    hat,
+    hatBand,
+    skin,
+    hair,
+    hairGray,
+    dark,
+    brown,
+    white,
+    eyeWhite,
+    eyeDark,
+    mouth,
+    red,
+    blue,
+    yellow,
+    cyan,
+    caneWood,
+    flame,
+    navy,
+    green,
+    pink,
+    orange,
+    khaki,
+    pollera: make(look.outfitStyle === 'pollera' ? look.pantsColor : look.coatColor, 0.62, 0.04, 'fabric', 0.008),
+    flashList: uniqueForFlash ? [coat, coatDark, shirt, accent, pants, hat, skin, hair] : [],
+  };
+}
+
+type Palette = ReturnType<typeof buildPaletteMaterials>;
+
+function assignPackMaterial(name: string, mats: Palette): THREE.MeshStandardMaterial {
+  if (/OUT_Poncho_Main/.test(name)) return mats.coat;
+  if (/OUT_Poncho_Accent_0/.test(name)) return mats.accent;
+  if (/OUT_Poncho_Accent_1/.test(name)) return mats.gold;
+  if (/OUT_Poncho_Collar/.test(name)) return mats.white;
+
+  if (/OUT_Pollera_Main/.test(name)) return mats.pollera;
+  if (/OUT_Pollera_Accent/.test(name)) return mats.gold;
+  if (/OUT_Pollera_Trim/.test(name)) return mats.white;
+  if (/OUT_Pollera_Shawl/.test(name)) return mats.accent;
+
+  if (/OUT_Tunic_Main/.test(name)) return mats.coat;
+  if (/OUT_Tunic_Accent/.test(name)) return mats.accent;
+  if (/OUT_Tunic_Collar/.test(name)) return mats.gold;
+
+  if (/OUT_Sash_Yellow/.test(name)) return mats.yellow;
+  if (/OUT_Sash_Blue/.test(name)) return mats.blue;
+  if (/OUT_Sash_Red/.test(name)) return mats.red;
+
+  if (/OUT_Vest_Accent/.test(name)) return mats.gold;
+  if (/OUT_Vest_/.test(name)) return mats.dark;
+
+  if (/HAT_Bicorne_Accent/.test(name)) return mats.gold;
+  if (/HAT_Bicorne_Cockade/.test(name)) return mats.red;
+  if (/HAT_.*_Main/.test(name)) return mats.hat;
+  if (/HAT_.*_Band/.test(name)) return mats.hatBand;
+  if (/HAT_.*_Visor/.test(name)) return name.startsWith('HAT_Cap_') ? mats.hat : mats.dark;
+  if (/HAT_PoliceCap_Accent/.test(name)) return mats.silver;
+  if (/HAT_.*_Accent/.test(name)) return mats.gold;
+  if (/HAT_FeatherBand_F_(\d+)/.test(name)) {
+    const idx = Number(name.split('_').pop() ?? 0);
+    return idx % 3 === 0 ? mats.red : idx % 3 === 1 ? mats.yellow : mats.cyan;
+  }
+
+  if (/HAIR_Banker/.test(name)) return mats.hairGray;
+  if (/HAIR_Braids_Ribbon/.test(name)) return mats.accent;
+  if (/HAIR_OtavaloBraid_Tie/.test(name)) return mats.coat;
+  if (/HAIR_/.test(name)) return mats.hair;
+
+  if (/PROP_Megaphone_Main/.test(name)) return mats.white;
+  if (/PROP_Megaphone_Handle/.test(name)) return mats.red;
+  if (/PROP_Mic_Head/.test(name)) return mats.silver;
+  if (/PROP_Mic_Handle/.test(name)) return mats.dark;
+  if (/PROP_Briefcase_Main/.test(name)) return mats.brown;
+  if (/PROP_Briefcase_Handle/.test(name)) return mats.dark;
+  if (/PROP_Briefcase_Clasp/.test(name)) return mats.gold;
+  if (/PROP_Baton/.test(name)) return mats.dark;
+  if (/PROP_Candle_Wax/.test(name)) return mats.white;
+  if (/PROP_Candle_Flame/.test(name)) return mats.flame;
+
+  if (/SKIN_.*_Navy/.test(name)) return mats.navy;
+  if (/SKIN_.*_Red/.test(name)) return mats.red;
+  if (/SKIN_.*_Yellow/.test(name)) return mats.yellow;
+  if (/SKIN_.*_Green/.test(name)) return mats.green;
+  if (/SKIN_.*_Blue/.test(name)) return mats.blue;
+  if (/SKIN_.*_Pink/.test(name)) return mats.pink;
+  if (/SKIN_.*_Orange/.test(name)) return mats.orange;
+  if (/SKIN_.*_Khaki/.test(name)) return mats.khaki;
+  if (/SKIN_.*_Brown/.test(name)) return mats.brown;
+  if (/SKIN_.*_Dark/.test(name)) return mats.dark;
+  if (/SKIN_.*_Gold/.test(name)) return mats.gold;
+  if (/SKIN_.*_White/.test(name)) return mats.white;
+
+  return mats.coat;
+}
+
+/**
+ * Clones a modular piece from pack_outfits_hats.glb, strips its Spline showcase gallery offset
+ * (centering X/Z and grounding bottom Y to 0), scales it by `s` (~0.01), and mounts it at `localPos`.
+ */
+function attachPackPiece(
+  outfitsRoot: THREE.Object3D | null,
+  pieceName: string,
+  parent: THREE.Object3D,
+  mats: Palette,
+  s: number,
+  localPos: [number, number, number],
+  localRot: [number, number, number] = [0, 0, 0],
+  extraScale: [number, number, number] = [1, 1, 1],
+): THREE.Group | null {
+  if (!outfitsRoot) return null;
+  const src = outfitsRoot.getObjectByName(pieceName);
+  if (!src) return null;
+
+  const clone = src.clone(true);
+  clone.position.set(0, 0, 0);
+  const holder = new THREE.Group();
+  holder.name = pieceName;
+  const inner = new THREE.Group();
+  inner.add(clone);
+  holder.add(inner);
+  holder.updateMatrixWorld(true);
+
+  const box = new THREE.Box3().setFromObject(inner);
+  const center = new THREE.Vector3();
+  box.getCenter(center);
+
+  inner.scale.set(s * extraScale[0], s * extraScale[1], s * extraScale[2]);
+  inner.position.set(
+    -center.x * s * extraScale[0],
+    -box.min.y * s * extraScale[1],
+    -center.z * s * extraScale[2],
+  );
+
+  clone.traverse((obj) => {
+    if ((obj as THREE.Mesh).isMesh) {
+      const m = obj as THREE.Mesh;
+      m.material = assignPackMaterial(m.name || pieceName, mats);
+      m.castShadow = true;
+      m.receiveShadow = true;
+    }
+  });
+
+  holder.position.set(localPos[0], localPos[1], localPos[2]);
+  holder.rotation.set(localRot[0], localRot[1], localRot[2]);
+  parent.add(holder);
+  return holder;
+}
+
+function mountGlbOntoRig(
+  assets: GlbAssets,
+  rig: AnimatedCharacterRig,
+  look: CharacterLook,
+  role: CharacterRole,
+  skinId: string | undefined,
+  fabricBump: THREE.CanvasTexture | null,
+  skinBump: THREE.CanvasTexture | null,
+): void {
+  const { heroTemplate, outfitsRoot, extraSkinsRoot } = assets;
+  const clone = heroTemplate.clone(true);
+
+  // Preserve clone's own Spline pivot offset (e.g. y=95.3) via wrapper so soles land strictly on y=0.
+  const stage = new THREE.Group();
+  const wrapper = new THREE.Group();
+  wrapper.add(clone);
+  stage.add(wrapper);
+  stage.updateMatrixWorld(true);
+
+  const rawBox = new THREE.Box3().setFromObject(wrapper);
+  const rawSize = new THREE.Vector3();
+  const rawCenter = new THREE.Vector3();
+  rawBox.getSize(rawSize);
+  rawBox.getCenter(rawCenter);
+  const targetHeight = 1.88;
+  const s = rawSize.y > 0.001 ? targetHeight / rawSize.y : 0.01;
+
+  wrapper.scale.setScalar(s);
+  wrapper.position.set(-rawCenter.x * s, -rawBox.min.y * s, -rawCenter.z * s);
+  stage.updateMatrixWorld(true);
+
+  const meshes: THREE.Mesh[] = [];
+  clone.traverse((obj) => {
+    if ((obj as THREE.Mesh).isMesh) meshes.push(obj as THREE.Mesh);
+  });
+
+  const uniqueForFlash = role === 'hero' || role === 'enemy';
+  const mats = buildPaletteMaterials(look, fabricBump, skinBump, uniqueForFlash);
+  const outfit = look.outfitStyle ?? 'jacket';
+  const isPoncho = outfit === 'poncho';
+  const isPollera = outfit === 'pollera';
+  const isTunic = outfit === 'tunic';
+  const isGuayabera = outfit === 'guayabera';
+
+  const useBasePanama = look.hatStyle === 'panama';
+  const showScarf =
+    Boolean(look.hasScarf) ||
+    skinId === 'chulla_quiteno' ||
+    skinId === 'leyenda_tricolor';
+  const showCane =
+    role === 'hero' &&
+    (skinId === 'chulla_quiteno' || skinId === 'leyenda_tricolor' || skinId === 'alfarista_gala');
+
+  const keepPivots = new Set<THREE.Object3D>([
+    rig.headGroup,
+    rig.leftArm,
+    rig.rightArm,
+    rig.leftLeg,
+    rig.rightLeg,
+  ]);
+  rig.bodyPivot.position.set(0, 0, 0);
+  rig.bodyPivot.rotation.set(0, 0, 0);
+  clearChildrenExcept(rig.bodyPivot, keepPivots);
+  for (const p of keepPivots) {
+    clearChildrenExcept(p, new Set());
+    p.rotation.set(0, 0, 0);
+  }
+
+  rig.headGroup.position.set(0, 1.40, 0);
+  rig.leftArm.position.set(-0.26, 1.26, 0);
+  rig.rightArm.position.set(0.26, 1.26, 0);
+  rig.leftLeg.position.set(-0.125, 0.78, 0);
+  rig.rightLeg.position.set(0.125, 0.78, 0);
+
+  const prevParent = rig.bodyPivot.parent;
+  stage.add(rig.bodyPivot);
+  stage.updateMatrixWorld(true);
+
+  const canePivot = new THREE.Group();
+  canePivot.name = 'Prop_Cane';
+  rig.rightArm.add(canePivot);
+  canePivot.updateMatrixWorld(true);
+
+  for (const m of meshes) {
+    const n = m.name || '';
+    m.castShadow = true;
+    m.receiveShadow = true;
+
+    // 1. Toggle modular base slots
+    if (/^CQ_Hat/.test(n) && !useBasePanama) continue;
+    if (/^CQ_Scarf/.test(n) && (!showScarf || isPoncho || isPollera || isTunic)) continue;
+    if (/^CQ_(Lapel_|PocketSq_|Button_)/.test(n) && (isGuayabera || isPoncho || isPollera || isTunic)) continue;
+    if (/^CQ_(Belt|BeltBuckle)/.test(n) && (isPoncho || isPollera || isTunic)) continue;
+    if (/^CQ_HairCap/.test(n) && (look.hatStyle === 'hood' || look.hatStyle === 'beanie' || skinId === 'diablo_huma' || skinId === 'ciclista_rosa')) continue;
+
+    // 2. Assign PBR material
+    if (/^CQ_(Head|Neck|Ear_|Nose|Hand_|Thumb_)/.test(n)) m.material = mats.skin;
+    else if (/^CQ_(HairCap|Sideburn_|Brow_)/.test(n)) m.material = mats.hair;
+    else if (/^CQ_(EyeWhite_|EyeSpark_)/.test(n)) m.material = mats.eyeWhite;
+    else if (/^CQ_EyeIris_/.test(n)) m.material = mats.eyeDark;
+    else if (n === 'CQ_Smile') m.material = mats.mouth;
+    else if (n === 'CQ_HatBody') m.material = mats.hat;
+    else if (n === 'CQ_HatBand') m.material = mats.hatBand;
+    else if (/^CQ_(Torso_Blazer|Shoulder_|Sleeve_)/.test(n)) {
+      m.material = isPollera ? mats.shirt : isTunic ? mats.skin : mats.coat;
+    } else if (/^CQ_Lapel_/.test(n)) m.material = mats.coatDark;
+    else if (/^CQ_(ShirtInset|Cuff_)/.test(n)) m.material = mats.shirt;
+    else if (/^CQ_Scarf/.test(n)) m.material = mats.accent;
+    else if (/^CQ_(Button_|BeltBuckle|Cane_Tip|Cane_Collar|Cane_Handle)/.test(n)) m.material = mats.gold;
+    else if (n === 'CQ_Cane_Shaft') m.material = mats.caneWood;
+    else if (n === 'CQ_PocketSq_1') m.material = mats.yellow;
+    else if (n === 'CQ_PocketSq_2') m.material = mats.blue;
+    else if (n === 'CQ_PocketSq_3') m.material = mats.red;
+    else if (/^CQ_(Leg_|Pelvis)/.test(n)) m.material = isPoncho ? mats.white : isPollera ? mats.skin : mats.pants;
+    else if (/^CQ_(Shoe_|Belt)/.test(n)) m.material = isPoncho ? mats.white : mats.shoe;
+    else if (/^CQ_Sole_/.test(n)) m.material = mats.sole;
+    else m.material = mats.coat;
+
+    // 3. Reparent into animated limb pivots
+    if (/^CQ_(Head|Ear_|Nose|Eye|Brow_|Smile|HairCap|Sideburn_|Hat)/.test(n)) {
+      rig.headGroup.attach(m);
+    } else if (/^CQ_(Shoulder_L|Sleeve_L|Cuff_L|Hand_L|Thumb_L)/.test(n)) {
+      rig.leftArm.attach(m);
+    } else if (/^CQ_(Shoulder_R|Sleeve_R|Cuff_R|Hand_R|Thumb_R)/.test(n)) {
+      rig.rightArm.attach(m);
+    } else if (/^CQ_Cane_/.test(n)) {
+      canePivot.attach(m);
+    } else if (/^CQ_(Leg_L|Shoe_L|Sole_L)/.test(n)) {
+      rig.leftLeg.attach(m);
+    } else if (/^CQ_(Leg_R|Shoe_R|Sole_R)/.test(n)) {
+      rig.rightLeg.attach(m);
+    } else {
+      rig.bodyPivot.attach(m);
+    }
+  }
+
+  // 4. Mount modular Pack 1 outfits onto bodyPivot
+  if (isPoncho) {
+    attachPackPiece(outfitsRoot, 'OUT_Poncho', rig.bodyPivot, mats, s, [0, 0.74, 0]);
+    attachPackPiece(outfitsRoot, 'HAIR_OtavaloBraid', rig.headGroup, mats, s, [0, -0.05, -0.17]);
+  } else if (isPollera) {
+    attachPackPiece(outfitsRoot, 'OUT_Pollera', rig.bodyPivot, mats, s, [0, 0.34, 0]);
+    attachPackPiece(outfitsRoot, 'HAIR_Braids', rig.headGroup, mats, s, [0, -0.10, 0.02]);
+  } else if (isTunic) {
+    attachPackPiece(outfitsRoot, 'OUT_Tunic', rig.bodyPivot, mats, s, [0, 0.66, 0]);
+  }
+
+  if (look.hasSash) {
+    attachPackPiece(outfitsRoot, 'OUT_Sash', rig.bodyPivot, mats, s, [0, 0.86, 0]);
+  }
+  if (role === 'enemy' && (look.hatStyle === 'police_cap' || look.hatStyle === 'military_cap')) {
+    attachPackPiece(outfitsRoot, 'OUT_Vest', rig.bodyPivot, mats, s, [0, 0.90, 0]);
+  }
+
+  // 5. Mount modular Pack 1 hats & hairstyles onto headGroup (headGroup pivot is y=1.40, top ~y=0.37)
+  const hs = look.hatStyle;
+  if (hs === 'bicorne') {
+    attachPackPiece(outfitsRoot, 'HAT_Bicorne', rig.headGroup, mats, s, [0, 0.28, -0.01]);
+  } else if (hs === 'sombrero_alfaro') {
+    attachPackPiece(outfitsRoot, 'HAT_SombreroAlfaro', rig.headGroup, mats, s, [0, 0.25, -0.01], [-0.08, 0, 0]);
+  } else if (hs === 'military_cap') {
+    attachPackPiece(outfitsRoot, 'HAT_MilitaryCap', rig.headGroup, mats, s, [0, 0.28, 0.04]);
+  } else if (hs === 'police_cap') {
+    attachPackPiece(outfitsRoot, 'HAT_PoliceCap', rig.headGroup, mats, s, [0, 0.28, 0.04]);
+  } else if (hs === 'andino') {
+    attachPackPiece(outfitsRoot, 'HAT_Andino', rig.headGroup, mats, s, [0, 0.28, -0.01]);
+  } else if (hs === 'cap' && skinId !== 'ciclista_rosa') {
+    attachPackPiece(outfitsRoot, 'HAT_Cap', rig.headGroup, mats, s, [0, 0.26, 0.05]);
+  } else if (hs === 'beanie') {
+    attachPackPiece(outfitsRoot, 'HAT_Beanie', rig.headGroup, mats, s, [0, 0.24, -0.01]);
+  } else if (hs === 'feather_band') {
+    attachPackPiece(outfitsRoot, 'HAT_FeatherBand', rig.headGroup, mats, s, [0, 0.28, -0.02]);
+  } else if (hs === 'hood') {
+    attachPackPiece(outfitsRoot, 'HAT_Hood', rig.headGroup, mats, s, [0, 0.06, -0.04]);
+  } else if (hs === 'banker_hair') {
+    attachPackPiece(outfitsRoot, 'HAIR_Banker', rig.headGroup, mats, s, [0, 0.24, -0.01]);
+  } else if (hs === 'sabatina_hair') {
+    attachPackPiece(outfitsRoot, 'HAIR_Sabatina', rig.headGroup, mats, s, [0, 0.23, 0.02]);
+  }
+
+  if (look.hairStyle === 'braids' && !isPollera) {
+    attachPackPiece(outfitsRoot, 'HAIR_Braids', rig.headGroup, mats, s, [0, -0.10, 0.02]);
+  } else if (look.hairStyle === 'long') {
+    attachPackPiece(outfitsRoot, 'HAIR_Long', rig.headGroup, mats, s, [0, 0.02, -0.08]);
+  }
+
+  // Dedicated Spline GLB accessories from pack_skins_extra.glb for the 4 iconic bonus skins
+  if (skinId === 'diablo_huma') {
+    attachPackPiece(extraSkinsRoot, 'SKIN_DiabloHuma', rig.headGroup, mats, s, [0, 0.03, 0]);
+  } else if (skinId === 'ciclista_rosa') {
+    attachPackPiece(extraSkinsRoot, 'SKIN_CiclistaHelmet', rig.headGroup, mats, s, [0, 0.16, 0.02]);
+  } else if (skinId === 'cientifico_galapagos') {
+    attachPackPiece(extraSkinsRoot, 'SKIN_CientificoPack', rig.bodyPivot, mats, s, [0, 0.86, -0.22]);
+  } else if (skinId === 'futbolista_2001') {
+    attachPackPiece(extraSkinsRoot, 'SKIN_FutbolistaTrim', rig.bodyPivot, mats, s, [0, 0.96, 0]);
+  }
+
+  // 6. Contextual hand props (rightArm pivot at +0.26, 1.26, 0; hand at local +0.26, -0.48, 0.03)
+  if (role === 'enemy' && look.hatStyle === 'police_cap') {
+    attachPackPiece(outfitsRoot, 'PROP_Baton', rig.rightArm, mats, s, [0.26, -0.62, 0.14], [1.1, 0, 0]);
+  } else if (role === 'enemy' && look.hatStyle === 'banker_hair') {
+    attachPackPiece(outfitsRoot, 'PROP_Briefcase', rig.rightArm, mats, s, [0.29, -0.72, 0.04]);
+  } else if (role === 'informant') {
+    attachPackPiece(outfitsRoot, 'PROP_Mic', rig.rightArm, mats, s, [0.25, -0.52, 0.10], [0.55, 0, 0]);
+  }
+
+  rig.root.userData._hasCane = showCane;
+  canePivot.visible = showCane && rig.root.userData._caneAllowed !== false;
+  rig.root.userData.caneGroup = canePivot;
+  rig.baseMaterials = mats.flashList;
+
+  if (prevParent) {
+    prevParent.add(rig.bodyPivot);
+  }
+}
+
+export function setRigCaneVisible(rig: AnimatedCharacterRig, allowed: boolean): void {
+  rig.root.userData._caneAllowed = allowed;
+  const cane = rig.root.userData.caneGroup as THREE.Object3D | undefined;
+  if (cane) cane.visible = allowed && Boolean(rig.root.userData._hasCane);
+}
+
+export function attachChullaGlbAsync(
+  rig: AnimatedCharacterRig,
+  look: CharacterLook,
+  skinId: string | undefined,
+  fabricBump: THREE.CanvasTexture | null,
+  skinBump: THREE.CanvasTexture | null,
+  role: CharacterRole = 'hero',
+): void {
+  if (cachedAssets) {
+    mountGlbOntoRig(cachedAssets, rig, look, role, skinId, fabricBump, skinBump);
+    return;
+  }
+  const token = Symbol('glbMount');
+  rig.root.userData._glbToken = token;
+  void loadAssets().then((assets) => {
+    if (!assets) return;
+    if (rig.root.userData._glbToken !== token) return;
+    if (!rig.root.parent) return;
+    mountGlbOntoRig(assets, rig, look, role, skinId, fabricBump, skinBump);
+  });
+}

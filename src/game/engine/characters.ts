@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { CharacterLook } from '../types';
+import { attachChullaGlbAsync } from './glbCharacter';
 import { createFabricBumpTexture, createSkinBumpTexture } from './textures';
 
 let _fabricBump: THREE.CanvasTexture | null = null;
@@ -11,6 +12,13 @@ function getFabricBump(): THREE.CanvasTexture {
 function getSkinBump(): THREE.CanvasTexture {
   if (!_skinBump) _skinBump = createSkinBumpTexture();
   return _skinBump;
+}
+
+export function getSharedCharacterBumpMaps(): {
+  fabric: THREE.CanvasTexture;
+  skin: THREE.CanvasTexture;
+} {
+  return { fabric: getFabricBump(), skin: getSkinBump() };
 }
 
 // Sculpted anatomical torso using LatheGeometry (natural chest, tapered waist, flared jacket hem)
@@ -150,6 +158,7 @@ export function buildAnimatedCharacter(
   role: 'hero' | 'leader' | 'informant' | 'enemy' | 'ally',
   shadowTex: THREE.CanvasTexture,
   scale = 1.0,
+  skinId?: string,
 ): AnimatedCharacterRig {
   const root = new THREE.Group();
   root.scale.setScalar(scale);
@@ -669,7 +678,7 @@ export function buildAnimatedCharacter(
     headGroup.add(dome);
   }
 
-  return {
+  const rig: AnimatedCharacterRig = {
     root,
     bodyPivot,
     headGroup,
@@ -684,6 +693,8 @@ export function buildAnimatedCharacter(
     scaleY: 1,
     scaleZ: 1,
   };
+  attachChullaGlbAsync(rig, look, skinId, fabricBump, skinBump, role);
+  return rig;
 }
 
 export function triggerCharacterHitFlash(rig: AnimatedCharacterRig, duration = 0.1): void {
