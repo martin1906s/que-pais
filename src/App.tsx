@@ -10,6 +10,7 @@ import { HistoricalSummaryDrawer } from './components/HistoricalSummaryDrawer';
 import { HowToPlayModal } from './components/HowToPlayModal';
 import { LegalDisclaimerModal } from './components/LegalDisclaimerModal';
 import { PassportModal } from './components/PassportModal';
+import { PassportSetupModal } from './components/PassportSetupModal';
 import { SettingsModal } from './components/SettingsModal';
 import { ShopWardrobeScreen } from './components/ShopWardrobeScreen';
 import { StampAlbumModal } from './components/StampAlbumModal';
@@ -130,6 +131,10 @@ export default function App() {
   const [arcadeTutorialMode, setArcadeTutorialMode] = useState<'ecuavoley' | 'coches' | null>(null);
   const [albumOpen, setAlbumOpen] = useState(false);
   const [passportOpen, setPassportOpen] = useState(false);
+  /** «Crea tu pasaporte»: al empezar un juego nuevo (tras el aviso legal) o al editar. */
+  const [passportSetup, setPassportSetup] = useState<'create' | 'edit' | null>(() =>
+    save.disclaimerAccepted && !save.passportCreated ? 'create' : null,
+  );
   const [streakOpen, setStreakOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [howToPlayOpen, setHowToPlayOpen] = useState(false);
@@ -532,6 +537,7 @@ export default function App() {
   const handleAcceptLegal = useCallback(() => {
     setLegalOpen(false);
     commitSave((prev) => ({ ...prev, disclaimerAccepted: true }));
+    if (!saveRef.current.passportCreated) setPassportSetup('create');
   }, [commitSave]);
 
   const handleProtestAction = useCallback((slot: 1 | 2 | 3) => {
@@ -750,7 +756,19 @@ export default function App() {
         onClose={() => setArcadeOpen(false)}
       />
       <StampAlbumModal open={albumOpen} save={save} onClose={() => setAlbumOpen(false)} />
-      <PassportModal open={passportOpen} save={save} onClose={() => setPassportOpen(false)} />
+      <PassportModal
+        open={passportOpen}
+        save={save}
+        onEdit={() => setPassportSetup('edit')}
+        onClose={() => setPassportOpen(false)}
+      />
+      <PassportSetupModal
+        open={passportSetup !== null}
+        mode={passportSetup ?? 'edit'}
+        save={save}
+        onSave={(patch) => commitSave((prev) => ({ ...prev, ...patch }))}
+        onClose={() => setPassportSetup(null)}
+      />
       <DailyStreakModal
         open={streakOpen}
         save={save}

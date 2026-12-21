@@ -492,6 +492,14 @@ export interface SaveProgress {
   kartColor: string;
   kartNumber: number;
   ecuavoleyTeamName: string;
+  /** Nombre que el jugador escribe en su pasaporte ('' = aún sin nombre). */
+  playerName: string;
+  /** Provincia de origen del pasaporte. */
+  playerProvince: string;
+  /** Color de fondo de la foto del pasaporte. */
+  photoBg: string;
+  /** Ya pasó por «Crea tu pasaporte» (o lo dejó para luego). */
+  passportCreated: boolean;
   loginStreak: number;
   lastStreakClaimDate: string | null;
 }

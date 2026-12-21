@@ -76,7 +76,7 @@ export function TitleScreen({
           </svg>
           <span className="passport-btn-text">
             <span className="passport-btn-title">Pasaporte</span>
-            <span className="passport-btn-rank">{rank.title}</span>
+            <span className="passport-btn-rank">{save.playerName || rank.title}</span>
           </span>
         </button>
         <IconButton

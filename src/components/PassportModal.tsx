@@ -1,6 +1,7 @@
-import { BookMarked, Car, Flame, Gem, IdCard, Star, Trophy, Volleyball, type LucideIcon } from 'lucide-react';
+import { BookMarked, Car, Flame, Gem, IdCard, Pencil, Star, Trophy, Volleyball, type LucideIcon } from 'lucide-react';
 import { ACHIEVEMENTS } from '../game/achievements';
 import { ERAS } from '../game/eras';
+import { getPlayerName } from '../game/rules';
 import { ECUADOR_PETS, getSkinById } from '../game/skinsAndShop';
 import type { SaveProgress, SkinSpec } from '../game/types';
 import { Modal } from './ui';
@@ -8,6 +9,7 @@ import { Modal } from './ui';
 interface PassportModalProps {
   open: boolean;
   save: SaveProgress;
+  onEdit: () => void;
   onClose: () => void;
 }
 
@@ -32,7 +34,7 @@ const hex = (n: number | undefined, fallback: string) =>
   n === undefined ? fallback : `#${n.toString(16).padStart(6, '0')}`;
 
 /** Foto carné del personaje equipado, dibujada en bloques como el juego. */
-function PassportPhoto({ skin }: { skin: SkinSpec }) {
+export function PassportPhoto({ skin, bg = '#dfe8f2' }: { skin: SkinSpec; bg?: string }) {
   const look = skin.look;
   const skinTone = hex(look.skinColor, '#dea982');
   const coat = hex(look.coatColor, skin.swatchHex);
@@ -41,7 +43,7 @@ function PassportPhoto({ skin }: { skin: SkinSpec }) {
   const brim = look.hatStyle === 'panama' || look.hatStyle === 'sombrero_alfaro' || look.hatStyle === 'andino';
   return (
     <svg viewBox="0 0 60 76" className="pp-photo-svg" aria-hidden="true">
-      <rect width="60" height="76" fill="#dfe8f2" />
+      <rect width="60" height="76" fill={bg} />
       <rect x="8" y="52" width="44" height="24" fill={coat} />
       <path d="M24 52 L30 62 L36 52 Z" fill={shirt} />
       <rect x="26" y="46" width="8" height="7" fill={skinTone} />
@@ -75,13 +77,14 @@ interface StampDef {
 }
 
 /** Pasaporte del jugador: tapa que se abre, hoja de datos y página de sellos. */
-export function PassportModal({ open, save, onClose }: PassportModalProps) {
+export function PassportModal({ open, save, onEdit, onClose }: PassportModalProps) {
   const completedCount = save.completedEras.length;
   const totalStars = Object.values(save.eraStars).reduce((a, b) => a + b, 0);
   const maxStars = ERAS.length * 3;
   const rank = getEcuadorRank(completedCount, totalStars);
   const skin = getSkinById(save.selectedSkinId);
   const pet = ECUADOR_PETS.find((p) => p.id === save.selectedPetId);
+  const name = getPlayerName(save);
   const docNumber = `QP${String(100000 + completedCount * 3571 + totalStars * 97 + save.bestScore).slice(-7)}`;
 
   const stamps: StampDef[] = [
@@ -94,8 +97,9 @@ export function PassportModal({ open, save, onClose }: PassportModalProps) {
   ];
 
   const fields: Array<[string, string, boolean?]> = [
-    ['Nombre', skin.name],
-    ['Origen', skin.region],
+    ['Nombre', name],
+    ['Provincia', save.playerProvince],
+    ['Traje', skin.name],
     ['Nacionalidad', 'Ecuatoriana de corazón', true],
     ['Mascota', pet ? pet.name : 'Ninguna'],
     ['Coche', `N.º ${save.kartNumber}`],
@@ -129,9 +133,14 @@ export function PassportModal({ open, save, onClose }: PassportModalProps) {
           </header>
 
           <div className="pp-data-body">
-            <div className="pp-photo">
-              <PassportPhoto skin={skin} />
-              <span className="pp-holo" aria-hidden="true" />
+            <div className="flex flex-col items-center gap-2 shrink-0">
+              <div className="pp-photo">
+                <PassportPhoto skin={skin} bg={save.photoBg} />
+                <span className="pp-holo" aria-hidden="true" />
+              </div>
+              <button type="button" className="pp-edit" onClick={onEdit}>
+                <Pencil className="w-3.5 h-3.5" aria-hidden="true" /> Editar
+              </button>
             </div>
             <dl className="pp-fields">
               <div className="pp-rank pp-wide">
@@ -148,12 +157,12 @@ export function PassportModal({ open, save, onClose }: PassportModalProps) {
           </div>
 
           <p className="pp-signature">
-            <span className="pp-signature-ink">{skin.name}</span>
+            <span className="pp-signature-ink">{name}</span>
             <span className="pp-signature-label">Firma del titular · No válido para viajar 😉</span>
           </p>
 
           <div className="pp-mrz" aria-hidden="true">
-            <span>{mrz(`P<ECU${skin.name}<<${rank.title}`, 40)}</span>
+            <span>{mrz(`P<ECU${name}<<${save.playerProvince}`, 40)}</span>
             <span>{mrz(`${docNumber}ECU${completedCount}E${totalStars}S${save.foundRelics.length}R`, 40)}</span>
           </div>
         </section>
