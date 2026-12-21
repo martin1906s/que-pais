@@ -1,9 +1,10 @@
-import { BookOpen, Camera, Clock, Eye, FastForward, Heart, HelpCircle, MessageCircle, Music, Pause, Share2, Swords, Target, Video, Volume2, VolumeX, Zap } from 'lucide-react';
+import { BookOpen, Camera, Clock, Eye, FastForward, Heart, HelpCircle, MessageCircle, Music, Orbit, Pause, Share2, Smile, Swords, Target, Video, Volume2, VolumeX, Zap } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { historicalAudio, type AudioPlaybackState } from '../game/historicalAudio';
 import { isTouchDevice } from '../game/native';
 import { computeAdjustedActionCost } from '../game/rules';
 import { getPlayerUpgradeModifiers } from '../game/skinsAndShop';
-import type { HudSnapshot, ShopUpgradeId } from '../game/types';
+import type { HudSnapshot, PostcardPose, QuickEmoteId, ShopUpgradeId } from '../game/types';
 import { TouchControls } from './TouchControls';
 
 interface GameHudProps {
@@ -28,7 +29,14 @@ interface GameHudProps {
   onSkipCutscene: () => void;
   onToggleCamera: () => void;
   onRotateCamera: (dx: number, dy: number) => void;
+  onSetPostcardPose?: (pose: PostcardPose | null) => void;
+  onQuickEmote?: (emote: QuickEmoteId) => void;
   onProtestAction: (slot: 1 | 2 | 3) => void;
+  onEcuavoleyAssist?: () => void;
+  onEcuavoleyAttack?: (isSpike: boolean) => void;
+  onKartAction?: (kind: 'turbo' | 'brake' | 'shove') => void;
+  arcadeTutorialMode?: 'ecuavoley' | 'coches' | null;
+  onDismissArcadeTutorial?: () => void;
 }
 
 function HeartIcon({ filled }: { filled: boolean }) {
@@ -77,6 +85,28 @@ function getLiveMissionHint(hud: HudSnapshot): string {
       return done
         ? '¡Archivos listos! Habla con el líder'
         : `Evita los conos rojos · Recoge archivos${count}`;
+    case 'tertulia_vasija_1950': {
+      if (done) return '¡Estreno en la madrugada! Habla con Oswaldo Guayasamín';
+      const stepLabels = [
+        '1/6 · Acércate al caballete «El Origen» y toca USAR',
+        '2/6 · Ve a la biblioteca (Jorge Carrera Andrade) y escribe la Estrofa I',
+        '3/6 · Mesa bohemia (Hugo Alemán) · Inspira la Estrofa II',
+        '4/6 · Rincón del barro (Jaime Valencia) · Inspira la Estrofa III',
+        '5/6 · Ventanal a la Basílica (Jorge E. Adoum) · Inspira la Estrofa IV',
+        '6/6 · Frente a la Vasija · Marca el ritmo del Danzante con guitarra',
+      ];
+      return stepLabels[Math.min(hud.objectivesCollected, stepLabels.length - 1)];
+    }
+    case 'diablada_ritmo':
+      return done
+        ? '¡Comparsas encendidas! Habla con el Maestro Caretero'
+        : `Esquiva a los diablos y marca el ritmo en los altares${count}`;
+    case 'ecuavoley_arcade':
+      return hud.arcadeScoreText
+        ? `${hud.arcadeScoreText} · Ve al aro y toca USAR o SALTAR`
+        : 'Muévete al aro de caída y toca USAR para colocar la bola';
+    case 'coches_madera':
+      return 'Pisa las rampas doradas de turbo y llega en el podio (Top 3)';
     case 'transmision_ritmo':
       return done
         ? '¡Reto superado! Habla con el líder'
@@ -126,12 +156,42 @@ export function GameHud({
   onSkipCutscene,
   onToggleCamera,
   onRotateCamera,
+  onSetPostcardPose,
+  onQuickEmote,
   onProtestAction,
+  onEcuavoleyAssist,
+  onEcuavoleyAttack,
+  onKartAction,
+  arcadeTutorialMode,
+  onDismissArcadeTutorial,
 }: GameHudProps) {
   const showTouch = useMemo(() => isTouchDevice(), []);
   const lookPointerRef = useRef<{ id: number; x: number; y: number } | null>(null);
   const [photoMode, setPhotoMode] = useState(false);
   const [introToastEra, setIntroToastEra] = useState<number | null>(null);
+  const [audioState, setAudioState] = useState<AudioPlaybackState>(() => historicalAudio.getState());
+  const [radioToast, setRadioToast] = useState<string | null>(null);
+  const emoteIdxRef = useRef(0);
+
+  useEffect(() => historicalAudio.subscribe(setAudioState), []);
+
+  const handleCycleRadio = () => {
+    if (!audioState.anthemPlaying) {
+      historicalAudio.toggleAnthem();
+    } else {
+      historicalAudio.nextTrack();
+    }
+    const nextTitle = historicalAudio.getState().currentTrackTitle;
+    setRadioToast(`♪ ${nextTitle}`);
+    window.setTimeout(() => setRadioToast((prev) => (prev === `♪ ${nextTitle}` ? null : prev)), 2600);
+  };
+
+  const handleTapEmote = () => {
+    const order: QuickEmoteId[] = ['saludo', 'baile', 'bandera'];
+    const emote = order[emoteIdxRef.current % order.length];
+    emoteIdxRef.current += 1;
+    onQuickEmote?.(emote);
+  };
 
   useEffect(() => {
     if (hud.cutscene || hud.isFreeRoam) return;
@@ -145,10 +205,62 @@ export function GameHud({
   if (photoMode) {
     return (
       <div
-        className="fixed inset-0 z-50 pointer-events-auto"
-        onPointerDown={() => setPhotoMode(false)}
-        aria-label="Salir de modo foto"
-      />
+        className="fixed inset-0 z-50 pointer-events-auto flex flex-col justify-between p-4 sm:p-6"
+        onClick={() => setPhotoMode(false)}
+        aria-label="Salir de modo postal"
+      >
+        {/* B4 — Marco Postal del Ecuador */}
+        <div className="pointer-events-none fixed inset-3 sm:inset-5 border-[6px] border-[#fef3c7] rounded-xl shadow-[0_0_0_2px_rgba(15,23,42,0.85),inset_0_0_24px_rgba(0,0,0,0.45)]" />
+        <div className="relative z-10 flex items-start justify-between px-3 pt-2">
+          <div className="bg-[#fef3c7] text-slate-950 px-3 py-1.5 rounded border-2 border-slate-900 shadow -rotate-1">
+            <div className="text-[10px] font-bold uppercase tracking-widest text-rose-700">
+              Postal del Ecuador · {hud.yearLabel}
+            </div>
+            <div className="font-headline uppercase text-lg leading-tight">{hud.locationLabel}</div>
+          </div>
+          <div className="w-12 h-14 rounded bg-[#fef3c7] border-2 border-dashed border-slate-900 flex flex-col items-center justify-center shadow rotate-2">
+            <div className="w-8 h-1.5 bg-yellow-400" />
+            <div className="w-8 h-1 bg-blue-700" />
+            <div className="w-8 h-1 bg-red-600" />
+            <span className="text-[8px] font-black text-slate-900 mt-1">ECU</span>
+          </div>
+        </div>
+
+        {/* Selector de poses ecuatorianas (no cierra el modo postal al tocar) */}
+        <div
+          className="relative z-10 self-center mb-3 flex items-center gap-1.5 bg-slate-950/80 backdrop-blur px-2.5 py-1.5 rounded-full border border-amber-400/50"
+          onClick={(e) => e.stopPropagation()}
+        >
+          {(
+            [
+              ['saludo', 'Saludo'],
+              ['guitarra', 'Guitarra'],
+              ['gol', '¡Gol!'],
+              ['baile', 'Baile'],
+            ] as Array<[PostcardPose, string]>
+          ).map(([pose, label]) => (
+            <button
+              key={pose}
+              type="button"
+              onClick={() => onSetPostcardPose?.(hud.postcardPose === pose ? null : pose)}
+              className={`px-2.5 py-1 rounded-full text-[11px] font-bold transition ${
+                hud.postcardPose === pose
+                  ? 'bg-amber-400 text-slate-950'
+                  : 'bg-white/10 text-white hover:bg-white/20'
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+          <button
+            type="button"
+            onClick={() => setPhotoMode(false)}
+            className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-rose-600 text-white ml-1"
+          >
+            Salir
+          </button>
+        </div>
+      </div>
     );
   }
   const mods = getPlayerUpgradeModifiers(unlockedUpgrades);
@@ -264,8 +376,8 @@ export function GameHud({
         />
       )}
 
-      {/* First-person touch/mouse swipe-to-look layer (right half, behind buttons) */}
-      {hud.cameraMode === 'first' && (
+      {/* Touch/mouse swipe-to-look layer for First-Person AND 360° Free Orbit camera */}
+      {(hud.cameraMode === 'first' || hud.cameraMode === 'free') && (
         <div
           className="fixed inset-y-0 right-0 left-[32%] z-0 pointer-events-auto touch-none"
           onPointerDown={(e) => {
@@ -542,6 +654,11 @@ export function GameHud({
             </button>
           )}
 
+          {radioToast && (
+            <div className="floating-glass px-3 py-0.5 rounded-full text-[11px] font-bold text-amber-300 border-amber-400/60">
+              {radioToast}
+            </div>
+          )}
           {hud.activeCallout && (
             <div key={hud.activeCallout.id} className="flex items-center gap-2 mt-1">
               {hud.activeCallout.sfxLabel && (
@@ -579,6 +696,30 @@ export function GameHud({
           <div className="pointer-events-auto flex items-center gap-1">
             <button
               type="button"
+              onClick={handleCycleRadio}
+              className={`game-btn w-8 h-8 sm:w-9 sm:h-9 p-0 ${
+                audioState.anthemPlaying ? 'game-btn-gold' : 'game-btn-dark'
+              }`}
+              aria-label="Radio Ecuatoriana"
+              title={
+                audioState.anthemPlaying
+                  ? `Radio: ${audioState.currentTrackTitle} (toca para cambiar)`
+                  : 'Encender Radio Ecuatoriana'
+              }
+            >
+              <Music className={`w-3.5 h-3.5 ${audioState.anthemPlaying ? 'text-slate-950' : 'text-amber-300'}`} />
+            </button>
+            <button
+              type="button"
+              onClick={handleTapEmote}
+              className="game-btn game-btn-dark w-8 h-8 sm:w-9 sm:h-9 p-0"
+              aria-label="Gesto o baile rápido"
+              title="Saludo / Baile / Bandera Tricolor"
+            >
+              <Smile className="w-3.5 h-3.5 text-pink-300" />
+            </button>
+            <button
+              type="button"
               onClick={() => setPhotoMode(true)}
               className="game-btn game-btn-dark w-8 h-8 sm:w-9 sm:h-9 p-0"
               aria-label="Modo foto"
@@ -590,13 +731,25 @@ export function GameHud({
               type="button"
               onClick={onToggleCamera}
               className={`game-btn w-8 h-8 sm:w-9 sm:h-9 p-0 ${
-                hud.cameraMode === 'first' ? 'game-btn-blue' : 'game-btn-dark'
+                hud.cameraMode === 'first'
+                  ? 'game-btn-blue'
+                  : hud.cameraMode === 'free'
+                    ? 'game-btn-emerald'
+                    : 'game-btn-dark'
               }`}
               aria-label="Cambiar cámara"
-              title={hud.cameraMode === 'first' ? 'Primera persona' : 'Tercera persona'}
+              title={
+                hud.cameraMode === 'first'
+                  ? 'Primera persona'
+                  : hud.cameraMode === 'free'
+                    ? 'Cámara libre 360°'
+                    : 'Tercera persona'
+              }
             >
               {hud.cameraMode === 'first' ? (
                 <Eye className="w-4 h-4 text-white" />
+              ) : hud.cameraMode === 'free' ? (
+                <Orbit className="w-4 h-4 text-white" />
               ) : (
                 <Video className="w-4 h-4 text-amber-300" />
               )}
@@ -690,6 +843,42 @@ export function GameHud({
         )}
       </div>
 
+      {/* TUTORIAL PREVIO OBLIGATORIO POR MINIJUEGO ARCADE */}
+      {arcadeTutorialMode && (
+        <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4 pointer-events-auto">
+          <div className="w-full max-w-md rounded-2xl border-2 border-amber-400/70 bg-slate-900 p-4 sm:p-5 shadow-2xl">
+            <div className="text-[11px] font-bold uppercase tracking-widest text-amber-300">
+              Tutorial del Minijuego
+            </div>
+            <h3 className="font-headline uppercase text-2xl text-white mt-0.5">
+              {arcadeTutorialMode === 'ecuavoley' ? 'Ecuavóley 3D · 3 vs 3 Oficial' : 'Coches de Madera · Calles de Quito'}
+            </h3>
+            {arcadeTutorialMode === 'ecuavoley' ? (
+              <ul className="mt-3 space-y-1.5 text-xs text-slate-200 leading-snug">
+                <li>• <strong>Equipo 3 vs 3:</strong> tú eres el Colocador; tu Servidor y Volador IA también reciben, te alzan y rematan.</li>
+                <li>• <strong>Botón ALZAR (azul):</strong> da una asistencia alta a tu compañero para que ataque.</li>
+                <li>• <strong>Botón COLOCAR (verde) / GANCHO (dorado):</strong> cruza la bola sobre la red alta (2,85 m).</li>
+                <li>• <strong>Reglas oficiales:</strong> máximo <strong>3 toques</strong> por lado, bola fuera es falta, solo quien saca anota <strong>PUNTO</strong> (si gana el receptor es <strong>¡CAMBIO!</strong>). Gana quien llegue a <strong>12 puntos</strong>.</li>
+              </ul>
+            ) : (
+              <ul className="mt-3 space-y-1.5 text-xs text-slate-200 leading-snug">
+                <li>• <strong>Circuito urbano real:</strong> recorre las calles en S y L de Quito sin chocar contra las casas coloniales.</li>
+                <li>• <strong>Botón TURBO (dorado):</strong> aceleración en rectas · <strong>FRENO (azul):</strong> derrapa en curvas cerradas.</li>
+                <li>• <strong>Botón EMPUJE (rojo):</strong> choca lateralmente a los rivales; ellos también cometen errores y chocan entre sí o contra casas.</li>
+                <li>• <strong>Meta:</strong> cruza los aros en orden por <strong>2 vueltas</strong> y sube al podio.</li>
+              </ul>
+            )}
+            <button
+              type="button"
+              onClick={onDismissArcadeTutorial}
+              className="mt-4 w-full game-btn game-btn-gold text-sm py-2.5 font-black uppercase tracking-wider"
+            >
+              ¡Entendido · Empezar!
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* TOUCH CONTROLS (Phones & Tablets) */}
       {showTouch && (
         <TouchControls
@@ -705,6 +894,9 @@ export function GameHud({
           onInteractHeld={onInteractHeld}
           onUltimate={onUltimate}
           onProtestAction={onProtestAction}
+          onEcuavoleyAssist={onEcuavoleyAssist}
+          onEcuavoleyAttack={onEcuavoleyAttack}
+          onKartAction={onKartAction}
         />
       )}
     </div>

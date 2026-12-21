@@ -1,15 +1,19 @@
 import { RotateCw } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AchievementsModal } from './components/AchievementsModal';
+import { ArcadeModal } from './components/ArcadeModal';
 import { ComicDialogueModal } from './components/ComicDialogueModal';
+import { DailyStreakModal } from './components/DailyStreakModal';
 import { EpisodeAccordionScreen } from './components/EpisodeAccordionScreen';
 import { GameHud } from './components/GameHud';
 import { HistoricalSummaryDrawer } from './components/HistoricalSummaryDrawer';
 import { HowToPlayModal } from './components/HowToPlayModal';
 import { LegalDisclaimerModal } from './components/LegalDisclaimerModal';
 import { DifficultyReminder } from './components/DifficultyReminder';
+import { PassportModal } from './components/PassportModal';
 import { SettingsModal } from './components/SettingsModal';
 import { ShopWardrobeScreen } from './components/ShopWardrobeScreen';
+import { StampAlbumModal } from './components/StampAlbumModal';
 import { StatusModal } from './components/StatusModal';
 import { TitleScreen } from './components/TitleScreen';
 import { ACHIEVEMENTS } from './game/achievements';
@@ -20,10 +24,12 @@ import { exitNativeApp, initNativeShell, setHapticsEnabled } from './game/native
 import {
   createDefaultSave,
   createInitialRunStats,
+  getDailyStreakStatus,
+  getTodayIsoDate,
   loadSaveProgress,
   persistSaveProgress,
 } from './game/rules';
-import { purchaseSkin, purchaseUpgrade } from './game/skinsAndShop';
+import { purchasePet, purchaseSkin, purchaseUpgrade } from './game/skinsAndShop';
 import type {
   ActiveDialogue,
   DifficultyId,
@@ -31,7 +37,10 @@ import type {
   GamePhase,
   HudSnapshot,
   OnomatopoeiaSfx,
+  PetId,
   PoliticalChoice,
+  PostcardPose,
+  QuickEmoteId,
   RunStats,
   SaveProgress,
   ShopUpgradeId,
@@ -117,16 +126,16 @@ export default function App() {
   const [summaryEraId, setSummaryEraId] = useState<string | null>(null);
   const [legalOpen, setLegalOpen] = useState<boolean>(() => !save.disclaimerAccepted);
   const [achievementsOpen, setAchievementsOpen] = useState(false);
+  const [arcadeOpen, setArcadeOpen] = useState(false);
+  const [arcadeTutorialMode, setArcadeTutorialMode] = useState<'ecuavoley' | 'coches' | null>(null);
+  const [albumOpen, setAlbumOpen] = useState(false);
+  const [passportOpen, setPassportOpen] = useState(false);
+  const [streakOpen, setStreakOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [howToPlayOpen, setHowToPlayOpen] = useState(false);
 
-  // Auto-open interactive 3-step tutorial once when a first-time player enters gameplay
-  useEffect(() => {
-    if (phase === 'playing' && !dialogue && !legalOpen && !save.tutorialSeen && !howToPlayOpen) {
-      engineRef.current?.setPaused(true);
-      setHowToPlayOpen(true);
-    }
-  }, [phase, dialogue, legalOpen, save.tutorialSeen, howToPlayOpen]);
+  // 5.1 Fast 10-second first impression: don't block gameplay with a forced tutorial modal on first tap.
+  // Players can still open HowToPlayModal anytime via the '?' button in TitleScreen or GameHud.
   /** Cambia en cada partida con combate para volver a mostrar el recordatorio de dificultad. */
   const [reminderRun, setReminderRun] = useState(0);
   const phaseRef = useRef<GamePhase>(phase);
@@ -146,6 +155,11 @@ export default function App() {
     persistSaveProgress(updated);
     setHapticsEnabled(updated.hapticsEnabled);
     engineRef.current?.setFpSensitivity(updated.fpSensitivity);
+    engineRef.current?.setArcadeCustomization(
+      updated.kartColor,
+      updated.kartNumber,
+      updated.ecuavoleyTeamName,
+    );
     engineRef.current?.syncPlayerProfile({
       skinId: updated.selectedSkinId,
       difficulty: updated.difficulty,
@@ -275,6 +289,22 @@ export default function App() {
         onToggleSummary: () => {
           setSummaryEraId((prev) => (prev ? null : hudEraIdRef.current));
         },
+        onArcadeComplete: (mode, won, place) => {
+          const prev = saveRef.current;
+          const updated: SaveProgress = {
+            ...prev,
+            ecuavoleyWins: mode === 'ecuavoley' && won ? prev.ecuavoleyWins + 1 : prev.ecuavoleyWins,
+            cochesBestPlace:
+              mode === 'coches' && typeof place === 'number'
+                ? prev.cochesBestPlace === null
+                  ? place
+                  : Math.min(prev.cochesBestPlace, place)
+                : prev.cochesBestPlace,
+          };
+          saveRef.current = updated;
+          setSave(updated);
+          persistSaveProgress(updated);
+        },
       },
       {
         muted: initial.muted,
@@ -288,6 +318,8 @@ export default function App() {
     engineRef.current = engine;
     engine.setGraphicsQuality(initial.graphicsQuality);
     engine.setFpSensitivity(initial.fpSensitivity);
+    engine.setPet(initial.selectedPetId);
+    engine.setArcadeCustomization(initial.kartColor, initial.kartNumber, initial.ecuavoleyTeamName);
     setHapticsEnabled(initial.hapticsEnabled);
 
     const params = new URLSearchParams(window.location.search);
@@ -311,19 +343,28 @@ export default function App() {
   // Initialize native Android shell (landscape lock, immersive fullscreen, hardware back button)
   useEffect(() => {
     let cleanup: (() => void) | undefined;
-    void initNativeShell(() => {
-      if (summaryEraIdRef.current) {
-        setSummaryEraId(null);
-      } else if (phaseRef.current === 'playing') {
-        engineRef.current?.setPaused(true);
-      } else if (phaseRef.current === 'paused') {
-        engineRef.current?.setPaused(false);
-      } else if (phaseRef.current === 'episodes' || phaseRef.current === 'shop') {
-        engineRef.current?.returnToTitle();
-      } else if (phaseRef.current === 'title') {
-        exitNativeApp();
-      }
-    }).then((fn) => {
+    void initNativeShell(
+      () => {
+        if (summaryEraIdRef.current) {
+          setSummaryEraId(null);
+        } else if (phaseRef.current === 'playing') {
+          engineRef.current?.setPaused(true);
+        } else if (phaseRef.current === 'paused') {
+          engineRef.current?.setPaused(false);
+        } else if (phaseRef.current === 'episodes' || phaseRef.current === 'shop') {
+          engineRef.current?.returnToTitle();
+        } else if (phaseRef.current === 'title') {
+          exitNativeApp();
+        }
+      },
+      () => {
+        // Stop music/narration & pause game cleanly when app goes to background
+        historicalAudio.stopAll();
+        if (phaseRef.current === 'playing') {
+          engineRef.current?.setPaused(true);
+        }
+      },
+    ).then((fn) => {
       cleanup = fn;
     });
     return () => cleanup?.();
@@ -333,7 +374,8 @@ export default function App() {
     setSummaryEraId(null);
     setReminderRun((n) => n + 1);
     document.body.dataset.state = 'playing';
-    engineRef.current?.startNewGame(startEra, false);
+    // 5.1 Fast 10-second first impression: drop straight into the live 3D plaza with a punchy callout
+    engineRef.current?.startNewGame(startEra, true);
   }, []);
 
   const handleRestart = useCallback(() => {
@@ -509,6 +551,79 @@ export default function App() {
     engineRef.current?.playOnomatopoeia(sfx);
   }, []);
 
+  const handleSelectOrBuyPet = useCallback(
+    (petId: PetId) => {
+      commitSave((prev) => {
+        const next = purchasePet(prev, petId);
+        engineRef.current?.setPet(next.selectedPetId);
+        return next;
+      });
+    },
+    [commitSave],
+  );
+
+  const handlePreviewPet = useCallback((petId: PetId) => {
+    engineRef.current?.setPet(petId);
+  }, []);
+
+  const handlePreviewUpgrade = useCallback((upgradeId: ShopUpgradeId | null) => {
+    engineRef.current?.previewUpgrade(upgradeId);
+  }, []);
+
+  const handleStartArcade = useCallback((mode: 'ecuavoley' | 'coches') => {
+    setSummaryEraId(null);
+    document.body.dataset.state = 'playing';
+    engineRef.current?.setArcadeCustomization(
+      saveRef.current.kartColor,
+      saveRef.current.kartNumber,
+      saveRef.current.ecuavoleyTeamName,
+    );
+    engineRef.current?.startArcadeMode(mode);
+    engineRef.current?.setPaused(true);
+    setArcadeTutorialMode(mode);
+  }, []);
+
+  const handleDismissArcadeTutorial = useCallback(() => {
+    setArcadeTutorialMode(null);
+    engineRef.current?.setPaused(false);
+  }, []);
+
+  const handleEcuavoleyAssist = useCallback(() => {
+    engineRef.current?.triggerEcuavoleyAssist();
+  }, []);
+
+  const handleEcuavoleyAttack = useCallback((isSpike: boolean) => {
+    engineRef.current?.triggerEcuavoleyAttack(isSpike);
+  }, []);
+
+  const handleKartAction = useCallback((kind: 'turbo' | 'brake' | 'shove') => {
+    engineRef.current?.triggerKartAction(kind);
+  }, []);
+
+  const handleSetPostcardPose = useCallback((pose: PostcardPose | null) => {
+    engineRef.current?.setPostcardPose(pose);
+  }, []);
+
+  const handleQuickEmote = useCallback((emote: QuickEmoteId) => {
+    engineRef.current?.triggerQuickEmote(emote);
+  }, []);
+
+  const handleClaimDailyStreak = useCallback(() => {
+    commitSave((prev) => {
+      const status = getDailyStreakStatus(prev);
+      if (!status.canClaim) return prev;
+      const yesterday = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
+      const nextStreak = prev.lastStreakClaimDate === yesterday ? prev.loginStreak + 1 : 1;
+      return {
+        ...prev,
+        walletPlatica: prev.walletPlatica + status.reward,
+        loginStreak: nextStreak,
+        lastStreakClaimDate: getTodayIsoDate(),
+      };
+    });
+    engineRef.current?.playOnomatopoeia('billete');
+  }, [commitSave]);
+
   return (
     <main className="relative w-full h-full overflow-hidden bg-[#14161f]">
       {/* Isolated WebGL canvas mount */}
@@ -522,6 +637,10 @@ export default function App() {
           onStartDaily={handleStartDaily}
           onOpenEpisodes={handleOpenEpisodes}
           onOpenShop={handleOpenShop}
+          onOpenArcade={() => setArcadeOpen(true)}
+          onOpenAlbum={() => setAlbumOpen(true)}
+          onOpenPassport={() => setPassportOpen(true)}
+          onOpenStreak={() => setStreakOpen(true)}
           onOpenAchievements={() => setAchievementsOpen(true)}
           onOpenSettings={() => setSettingsOpen(true)}
           onOpenHelp={() => setHowToPlayOpen(true)}
@@ -546,12 +665,15 @@ export default function App() {
           save={save}
           onSelectOrBuySkin={handleSelectOrBuySkin}
           onPreviewSkin={handlePreviewSkin}
+          onSelectOrBuyPet={handleSelectOrBuyPet}
+          onPreviewPet={handlePreviewPet}
           onBuyUpgrade={handleBuyUpgrade}
+          onPreviewUpgrade={handlePreviewUpgrade}
           onBack={handleReturnTitle}
         />
       )}
 
-      {phase === 'playing' && !dialogue && (
+      {(phase === 'playing' || Boolean(arcadeTutorialMode)) && !dialogue && (
         <GameHud
           hud={hud}
           showMinimap={save.showMinimap}
@@ -577,7 +699,14 @@ export default function App() {
           onSkipCutscene={handleSkipCutscene}
           onToggleCamera={handleToggleCamera}
           onRotateCamera={handleRotateCamera}
+          onSetPostcardPose={handleSetPostcardPose}
+          onQuickEmote={handleQuickEmote}
           onProtestAction={handleProtestAction}
+          onEcuavoleyAssist={handleEcuavoleyAssist}
+          onEcuavoleyAttack={handleEcuavoleyAttack}
+          onKartAction={handleKartAction}
+          arcadeTutorialMode={arcadeTutorialMode}
+          onDismissArcadeTutorial={handleDismissArcadeTutorial}
         />
       )}
 
@@ -596,7 +725,7 @@ export default function App() {
       )}
 
       <StatusModal
-        phase={phase}
+        phase={arcadeTutorialMode ? 'playing' : phase}
         outcome={outcome}
         stats={stats}
         eraIndex={eraIndex}
@@ -626,6 +755,22 @@ export default function App() {
         }}
       />
       <AchievementsModal open={achievementsOpen} save={save} onClose={() => setAchievementsOpen(false)} />
+      <ArcadeModal
+        open={arcadeOpen}
+        save={save}
+        onUpdateSave={(patch) => commitSave((prev) => ({ ...prev, ...patch }))}
+        onStartEcuavoley={() => handleStartArcade('ecuavoley')}
+        onStartCoches={() => handleStartArcade('coches')}
+        onClose={() => setArcadeOpen(false)}
+      />
+      <StampAlbumModal open={albumOpen} save={save} onClose={() => setAlbumOpen(false)} />
+      <PassportModal open={passportOpen} save={save} onClose={() => setPassportOpen(false)} />
+      <DailyStreakModal
+        open={streakOpen}
+        save={save}
+        onClaim={handleClaimDailyStreak}
+        onClose={() => setStreakOpen(false)}
+      />
       <SettingsModal
         open={settingsOpen}
         save={save}

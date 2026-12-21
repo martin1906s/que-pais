@@ -335,4 +335,35 @@ export class EcuadorAudioSynth {
     const vol = wave === 'sawtooth' ? 0.05 : 0.09;
     notes.forEach((n, i) => this.playTone(n, n, 0.19, wave, vol, i * 0.17));
   }
+
+  /** 1.1 Referee pea-whistle trill for Ecuavóley points & Cambio de saque (loud & crisp on mobile speakers) */
+  public playRefereeWhistle(): void {
+    if (this.muted) return;
+    const steps = 8;
+    for (let i = 0; i < steps; i++) {
+      const f = i % 2 === 0 ? 2450 : 2920;
+      this.playTone(f, f * 0.96, 0.065, 'triangle', 0.34, i * 0.048);
+      this.playTone(f * 0.5, f * 0.49, 0.065, 'sine', 0.18, i * 0.048);
+    }
+    this.playNoiseBurst(0.32, 0.11, 0.01);
+  }
+
+  /** 1.1 Festive stadium vuvuzela / brass horn fanfare */
+  public playStadiumHorn(): void {
+    if (this.muted) return;
+    const chord = [233.08, 293.66, 349.23, 466.16];
+    chord.forEach((f, idx) => {
+      this.playTone(f * 0.97, f, 0.52, 'sawtooth', 0.18 - idx * 0.02, 0);
+      this.playTone(f, f * 1.01, 0.65, 'triangle', 0.22 - idx * 0.02, 0.52);
+    });
+  }
+
+  /** 1.1 Colonial Quito bronze church bell chime */
+  public playChurchBell(): void {
+    if (this.muted) return;
+    this.playTone(329.63, 325, 1.25, 'triangle', 0.34, 0);
+    this.playTone(659.25, 653, 0.95, 'sine', 0.22, 0);
+    this.playTone(987.77, 980, 0.6, 'sine', 0.14, 0.02);
+    this.playTone(329.63, 326, 1.1, 'triangle', 0.24, 0.55);
+  }
 }

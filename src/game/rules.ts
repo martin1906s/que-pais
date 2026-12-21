@@ -7,11 +7,14 @@ import {
 import type {
   ColliderBox,
   DifficultyId,
+  PetId,
   PoliticalChoice,
   PoliticalVerdict,
+  RegionalClimate,
   RunStats,
   SaveProgress,
   ShopUpgradeId,
+  StampRarity,
   VenueTheme,
 } from './types';
 
@@ -98,11 +101,36 @@ export function getVenueColliders(venue: VenueTheme): ColliderBox[] {
     case 'giro_carapaz_2019':
       // Open oval circuit across the full arena so players & rivals can race freely
       return [];
+    case 'bajada_coches_quito':
+      // Winding Quito Centro Histórico street circuit (3 colonial blocks with 5.4m+ wide streets & S-chicane!)
+      return [
+        { minX: -12.5, maxX: -2.6, minZ: 3.8, maxZ: 12.2 },
+        { minX: 2.8, maxX: 12.4, minZ: -1.6, maxZ: 4.6 },
+        { minX: 4.2, maxX: 12.4, minZ: 10.0, maxZ: 13.0 },
+      ];
+    case 'cancha_ecuavoley':
+      // Central net divides the court at z = 4.5 (player stays on south side z > 5.0)
+      return [
+        { minX: -12.0, maxX: 12.0, minZ: 3.9, maxZ: 5.1 },
+      ];
+    case 'pillaro_diablada':
+      // Open festival plaza with torch pillars at corners
+      return [
+        { minX: -16.5, maxX: -14.0, minZ: 1.5, maxZ: 4.0 },
+        { minX: 14.0, maxX: 16.5, minZ: 1.5, maxZ: 4.0 },
+      ];
     case 'galapagos_tortugas':
       return [
         { minX: -22.5, maxX: 22.5, minZ: 15.8, maxZ: 22.0 },
         { minX: -14.5, maxX: -11.5, minZ: 4.5, maxZ: 7.5 },
         { minX: 11.5, maxX: 14.5, minZ: 4.5, maxZ: 7.5 },
+      ];
+    case 'taller_guayasamin_1950':
+      // Interior colonial de la casa frente a la Basílica (1950): paredes laterales y pedestal central
+      return [
+        { minX: -22.5, maxX: -17.5, minZ: -8.5, maxZ: 21.5 },
+        { minX: 17.5, maxX: 22.5, minZ: -8.5, maxZ: 21.5 },
+        { minX: -1.6, maxX: 1.6, minZ: 5.0, maxZ: 8.0 },
       ];
     case 'basilica_quito':
       return [
@@ -394,7 +422,76 @@ export function createDefaultSave(): SaveProgress {
     fpSensitivity: 1.0,
     showMinimap: true,
     tutorialSeen: false,
+    selectedPetId: 'none',
+    unlockedPets: [],
+    ecuavoleyWins: 0,
+    cochesBestPlace: null,
+    kartColor: '#dc2626',
+    kartNumber: 10,
+    ecuavoleyTeamName: 'Los del Barrio',
+    loginStreak: 0,
+    lastStreakClaimDate: null,
   };
+}
+
+export const DAILY_STREAK_REWARDS = [50, 75, 100, 125, 150, 200, 350] as const;
+
+export function getTodayIsoDate(): string {
+  return new Date().toISOString().slice(0, 10);
+}
+
+export function getDailyStreakStatus(save: SaveProgress): {
+  canClaim: boolean;
+  nextDayIndex: number; // 0..6
+  reward: number;
+  currentStreak: number;
+} {
+  const today = getTodayIsoDate();
+  if (save.lastStreakClaimDate === today) {
+    const idx = Math.max(0, (save.loginStreak - 1) % DAILY_STREAK_REWARDS.length);
+    return {
+      canClaim: false,
+      nextDayIndex: idx,
+      reward: DAILY_STREAK_REWARDS[idx],
+      currentStreak: save.loginStreak,
+    };
+  }
+  const yesterday = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
+  const continuing = save.lastStreakClaimDate === yesterday;
+  const nextStreak = continuing ? save.loginStreak + 1 : 1;
+  const nextDayIndex = (nextStreak - 1) % DAILY_STREAK_REWARDS.length;
+  return {
+    canClaim: true,
+    nextDayIndex,
+    reward: DAILY_STREAK_REWARDS[nextDayIndex],
+    currentStreak: save.loginStreak,
+  };
+}
+
+export function getRegionalClimate(venue: VenueTheme): RegionalClimate {
+  switch (venue) {
+    case 'galapagos_tortugas':
+      return 'galapagos';
+    case 'lago_agrio':
+    case 'mataje_frontera':
+      return 'amazonia';
+    case 'cruces_guayaquil_1922':
+    case 'malecon_abdala':
+    case 'feriado_bancario':
+    case 'tc_television':
+    case 'malvinas_guayaquil':
+    case 'las_penas_guayaquil':
+    case 'cancha_ecuavoley':
+      return 'costa';
+    default:
+      return 'sierra';
+  }
+}
+
+export function getStampRarity(stars: number): StampRarity {
+  if (stars >= 3) return 'oro';
+  if (stars >= 2) return 'plata';
+  return 'bronce';
 }
 
 export function loadSaveProgress(): SaveProgress {
@@ -460,6 +557,34 @@ export function loadSaveProgress(): SaveProgress {
       fpSensitivity: clamp(Number(parsed.fpSensitivity) || 1.0, 0.5, 2.0),
       showMinimap: parsed.showMinimap !== false,
       tutorialSeen: Boolean(parsed.tutorialSeen),
+      selectedPetId:
+        parsed.selectedPetId === 'firulais' ||
+        parsed.selectedPetId === 'tortuga' ||
+        parsed.selectedPetId === 'condor' ||
+        parsed.selectedPetId === 'cuy'
+          ? (parsed.selectedPetId as PetId)
+          : 'none',
+      unlockedPets: Array.isArray(parsed.unlockedPets)
+        ? parsed.unlockedPets.filter((p): p is PetId =>
+            p === 'firulais' || p === 'tortuga' || p === 'condor' || p === 'cuy',
+          )
+        : [],
+      ecuavoleyWins: Math.max(0, Number(parsed.ecuavoleyWins) || 0),
+      cochesBestPlace:
+        typeof parsed.cochesBestPlace === 'number' && parsed.cochesBestPlace >= 1
+          ? parsed.cochesBestPlace
+          : null,
+      kartColor: typeof parsed.kartColor === 'string' && /^#[0-9a-fA-F]{6}$/.test(parsed.kartColor)
+        ? parsed.kartColor
+        : '#dc2626',
+      kartNumber: clamp(Math.round(Number(parsed.kartNumber) || 10), 1, 99),
+      ecuavoleyTeamName:
+        typeof parsed.ecuavoleyTeamName === 'string' && parsed.ecuavoleyTeamName.trim().length > 0
+          ? parsed.ecuavoleyTeamName.trim().slice(0, 18)
+          : 'Los del Barrio',
+      loginStreak: Math.max(0, Math.round(Number(parsed.loginStreak) || 0)),
+      lastStreakClaimDate:
+        typeof parsed.lastStreakClaimDate === 'string' ? parsed.lastStreakClaimDate : null,
     };
   } catch {
     return fallback;

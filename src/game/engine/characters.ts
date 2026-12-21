@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { CharacterLook } from '../types';
+import type { CharacterLook, ShopUpgradeId } from '../types';
 import { attachChullaGlbAsync } from './glbCharacter';
 import { createFabricBumpTexture, createSkinBumpTexture } from './textures';
 
@@ -848,5 +848,220 @@ export function animateCharacterRig(
       rig.headGroup.rotation.x = 0;
       rig.headGroup.rotation.y = Math.sin(elapsed * 0.85) * 0.08;
     }
+  }
+}
+
+/**
+ * Equips visible 3D upgrade props onto the player's character rig (both for
+ * live Bazar preview and permanently during gameplay once purchased).
+ */
+export function applyUpgradeVisuals(
+  rig: AnimatedCharacterRig,
+  upgrades: ShopUpgradeId[],
+): void {
+  const containers: THREE.Object3D[] = [
+    rig.root,
+    rig.bodyPivot,
+    rig.leftArm,
+    rig.rightArm,
+    rig.leftLeg,
+    rig.rightLeg,
+  ];
+  for (const parent of containers) {
+    for (let i = parent.children.length - 1; i >= 0; i--) {
+      if (parent.children[i].userData?.isUpgradeVisual) {
+        parent.remove(parent.children[i]);
+      }
+    }
+  }
+
+  const tag = <T extends THREE.Object3D>(obj: T): T => {
+    obj.userData.isUpgradeVisual = true;
+    return obj;
+  };
+
+  // 1. Megáfono del Pueblo -> 3D blue/white megaphone held in right hand
+  if (upgrades.includes('megafono')) {
+    const megaGroup = tag(new THREE.Group());
+    megaGroup.position.set(0.02, -0.52, 0.14);
+
+    const coneMat = new THREE.MeshStandardMaterial({
+      color: 0x1d4ed8,
+      roughness: 0.32,
+      metalness: 0.25,
+    });
+    const whiteMat = new THREE.MeshStandardMaterial({
+      color: 0xf8fafc,
+      roughness: 0.4,
+      metalness: 0.1,
+    });
+    const handleMat = new THREE.MeshStandardMaterial({
+      color: 0x18181b,
+      roughness: 0.7,
+    });
+    const waveMat = new THREE.MeshBasicMaterial({
+      color: 0x38bdf8,
+      transparent: true,
+      opacity: 0.78,
+    });
+
+    const cone = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.048, 0.34, 14), coneMat);
+    cone.rotation.x = Math.PI / 2;
+    cone.position.set(0, 0.03, 0.14);
+    cone.castShadow = true;
+
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(0.138, 0.018, 8, 16), whiteMat);
+    rim.position.set(0, 0.03, 0.31);
+
+    const backCap = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.046, 0.09, 12), whiteMat);
+    backCap.rotation.x = Math.PI / 2;
+    backCap.position.set(0, 0.03, -0.04);
+
+    const grip = new THREE.Mesh(new THREE.BoxGeometry(0.042, 0.14, 0.055), handleMat);
+    grip.position.set(0, -0.05, 0.03);
+    grip.rotation.x = -0.2;
+
+    const waveRing = new THREE.Mesh(new THREE.TorusGeometry(0.18, 0.012, 8, 18), waveMat);
+    waveRing.position.set(0, 0.03, 0.38);
+
+    megaGroup.add(cone, rim, backCap, grip, waveRing);
+    rig.rightArm.add(megaGroup);
+  }
+
+  // 2. Botas de Marcha -> Reinforced emerald & gold speed boots on both feet
+  if (upgrades.includes('zapatos_marcha')) {
+    const bootMat = new THREE.MeshStandardMaterial({
+      color: 0x16a34a,
+      roughness: 0.38,
+      metalness: 0.22,
+    });
+    const soleGlowMat = new THREE.MeshStandardMaterial({
+      color: 0x4ade80,
+      emissive: 0x22c55e,
+      emissiveIntensity: 0.55,
+      roughness: 0.3,
+    });
+    const goldWingMat = new THREE.MeshStandardMaterial({
+      color: 0xfacc15,
+      roughness: 0.28,
+      metalness: 0.65,
+    });
+
+    const addBoot = (leg: THREE.Group, side: -1 | 1) => {
+      const grp = tag(new THREE.Group());
+      const upper = new THREE.Mesh(new THREE.BoxGeometry(0.185, 0.16, 0.30), bootMat);
+      upper.position.set(0, -0.66, 0.055);
+      upper.castShadow = true;
+
+      const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.098, 0.092, 0.11, 12), bootMat);
+      cuff.position.set(0, -0.56, 0.01);
+
+      const sole = new THREE.Mesh(new THREE.BoxGeometry(0.195, 0.045, 0.32), soleGlowMat);
+      sole.position.set(0, -0.745, 0.06);
+
+      const wing = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.075, 0.14), goldWingMat);
+      wing.position.set(side * 0.102, -0.63, -0.02);
+      wing.rotation.x = 0.28;
+
+      grp.add(upper, cuff, sole, wing);
+      leg.add(grp);
+    };
+
+    addBoot(rig.leftLeg, -1);
+    addBoot(rig.rightLeg, 1);
+  }
+
+  // 3. Aguante Comunitario -> Tricolor shield on left forearm + glowing base halo
+  if (upgrades.includes('escudo_pueblo')) {
+    const shieldGroup = tag(new THREE.Group());
+    shieldGroup.position.set(-0.11, -0.36, 0.09);
+    shieldGroup.rotation.y = -Math.PI / 2 + 0.35;
+
+    const rimMat = new THREE.MeshStandardMaterial({
+      color: 0xfacc15,
+      roughness: 0.25,
+      metalness: 0.7,
+    });
+    const rim = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.038, 18), rimMat);
+    rim.rotation.x = Math.PI / 2;
+    rim.castShadow = true;
+
+    const stripeColors = [0xfacc15, 0x1d4ed8, 0xdc2626];
+    stripeColors.forEach((hex, idx) => {
+      const band = new THREE.Mesh(
+        new THREE.BoxGeometry(0.32, 0.11, 0.045),
+        new THREE.MeshStandardMaterial({ color: hex, roughness: 0.35, metalness: 0.15 }),
+      );
+      band.position.set(0, (1 - idx) * 0.105, 0.008);
+      shieldGroup.add(band);
+    });
+
+    const boss = new THREE.Mesh(new THREE.SphereGeometry(0.06, 12, 10), rimMat);
+    boss.scale.set(1, 1, 0.55);
+    boss.position.set(0, 0, 0.032);
+
+    shieldGroup.add(rim, boss);
+    rig.leftArm.add(shieldGroup);
+
+    const aura = tag(
+      new THREE.Mesh(
+        new THREE.RingGeometry(0.56, 0.68, 28),
+        new THREE.MeshBasicMaterial({
+          color: 0xf59e0b,
+          side: THREE.DoubleSide,
+          transparent: true,
+          opacity: 0.55,
+          depthWrite: false,
+        }),
+      ),
+    );
+    aura.rotation.x = -Math.PI / 2;
+    aura.position.y = 0.04;
+    rig.root.add(aura);
+  }
+
+  // 4. Red de Cacerolazo -> Gleaming steel cooking pot + wooden spoon
+  if (upgrades.includes('caja_cacerolas')) {
+    const potGroup = tag(new THREE.Group());
+    const hasShield = upgrades.includes('escudo_pueblo');
+    potGroup.position.set(hasShield ? 0.06 : 0, -0.52, 0.17);
+
+    const steelMat = new THREE.MeshStandardMaterial({
+      color: 0xd4d4d8,
+      roughness: 0.22,
+      metalness: 0.82,
+    });
+    const goldRimMat = new THREE.MeshStandardMaterial({
+      color: 0xeab308,
+      roughness: 0.3,
+      metalness: 0.6,
+    });
+    const woodMat = new THREE.MeshStandardMaterial({
+      color: 0x92400e,
+      roughness: 0.72,
+    });
+
+    const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.125, 0.13, 16), steelMat);
+    pot.rotation.x = Math.PI / 3;
+    pot.castShadow = true;
+
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(0.14, 0.014, 8, 18), goldRimMat);
+    rim.rotation.x = Math.PI / 2 + Math.PI / 3;
+    rim.position.set(0, 0.032, 0.056);
+
+    const handleL = new THREE.Mesh(new THREE.TorusGeometry(0.035, 0.009, 6, 10), steelMat);
+    handleL.position.set(-0.15, 0, 0);
+    const handleR = new THREE.Mesh(new THREE.TorusGeometry(0.035, 0.009, 6, 10), steelMat);
+    handleR.position.set(0.15, 0, 0);
+
+    const spoonHandle = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.26, 8), woodMat);
+    spoonHandle.position.set(0.08, 0.10, 0.07);
+    spoonHandle.rotation.z = -0.55;
+    const spoonHead = new THREE.Mesh(new THREE.SphereGeometry(0.034, 10, 8), woodMat);
+    spoonHead.scale.set(0.8, 1.3, 0.45);
+    spoonHead.position.set(0.01, 0.02, 0.09);
+
+    potGroup.add(pot, rim, handleL, handleR, spoonHandle, spoonHead);
+    rig.leftArm.add(potGroup);
   }
 }

@@ -5,7 +5,7 @@ import {
   historicalAudio,
   type AudioPlaybackState,
 } from '../game/historicalAudio';
-import { Settings } from 'lucide-react';
+import { Music, Settings, SkipForward } from 'lucide-react';
 import { computePoliticalVerdict } from '../game/rules';
 import { DIFFICULTY_CONFIGS } from '../game/skinsAndShop';
 import type { DifficultyId, GameOutcome, GamePhase, RunStats } from '../game/types';
@@ -116,7 +116,7 @@ export function StatusModal({
               </p>
             )}
 
-            <div className="mt-6 flex flex-col gap-2.5">
+            <div className="mt-5 flex flex-col gap-2.5">
               <button
                 type="button"
                 onClick={onResume}
@@ -124,20 +124,61 @@ export function StatusModal({
               >
                 Reanudar Partida
               </button>
-              <button
-                type="button"
-                onClick={() => onOpenSummary(era.id)}
-                className="game-btn game-btn-blue text-sm px-4 py-2"
-              >
-                Ver Resumen Histórico del Capítulo
-              </button>
+
+              {/* Selector rápido de música ecuatoriana */}
+              <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-lg bg-white/5 border border-white/10">
+                <div className="flex items-center gap-2 min-w-0">
+                  <Music className="w-4 h-4 text-amber-300 shrink-0" />
+                  <span className="text-xs font-bold text-slate-200 truncate">
+                    {audioState.currentTrackTitle}
+                  </span>
+                </div>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => historicalAudio.toggleAnthem()}
+                    className={`game-btn text-xs px-2.5 py-1 ${
+                      audioState.anthemPlaying ? 'game-btn-crimson' : 'game-btn-blue'
+                    }`}
+                  >
+                    {audioState.anthemPlaying ? '■ Detener' : '▶ Sonar'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => historicalAudio.nextTrack()}
+                    className="game-btn game-btn-dark text-xs px-2 py-1 flex items-center gap-1"
+                    title="Siguiente canción ecuatoriana"
+                    aria-label="Siguiente canción ecuatoriana"
+                  >
+                    <SkipForward className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2.5">
+                <button
+                  type="button"
+                  onClick={onOpenSettings}
+                  className="game-btn game-btn-blue text-sm px-3 py-2 flex items-center justify-center gap-1.5"
+                >
+                  <Settings className="w-4 h-4" />
+                  Configuración
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onOpenSummary(era.id)}
+                  className="game-btn game-btn-dark text-sm px-3 py-2"
+                >
+                  Resumen Histórico
+                </button>
+              </div>
               <div className="grid grid-cols-2 gap-2.5">
                 <button
                   type="button"
                   onClick={onOpenEpisodes}
                   className="game-btn game-btn-dark text-sm px-3 py-2"
                 >
-                  Episodios (15)
+                  Episodios ({ERAS.length})
                 </button>
                 <button
                   type="button"
