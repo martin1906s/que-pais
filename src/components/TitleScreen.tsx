@@ -1,9 +1,10 @@
-import { BookMarked, Calendar, Flame, Gamepad2, Gift, IdCard, Layers, Play, Settings, ShoppingBag, Trophy } from 'lucide-react';
+import { BookMarked, Calendar, Flame, Gamepad2, Gift, Layers, Play, Settings, ShoppingBag, Trophy } from 'lucide-react';
 import { useState } from 'react';
 import { ERAS } from '../game/eras';
 import { getDailyStreakStatus } from '../game/rules';
 import { FUN_FACTS, pickTagline } from '../game/titleCopy';
 import type { SaveProgress } from '../game/types';
+import { getEcuadorRank } from './PassportModal';
 import { Button, IconButton } from './ui';
 
 interface TitleScreenProps {
@@ -37,6 +38,10 @@ export function TitleScreen({
 }: TitleScreenProps) {
   const streakStatus = getDailyStreakStatus(save);
   const [tagline] = useState(pickTagline);
+  const rank = getEcuadorRank(
+    save.completedEras.length,
+    Object.values(save.eraStars).reduce((a, b) => a + b, 0),
+  );
   const continueIndex = Math.min(save.highestEraIndex, ERAS.length - 1);
 
   // La cinta se duplica para que el bucle de la animación no tenga saltos.
@@ -63,12 +68,17 @@ export function TitleScreen({
           iconClassName={streakStatus.canClaim ? 'text-slate-950 animate-bounce' : 'text-[var(--ec-yellow)]'}
           onClick={onOpenStreak}
         />
-        <IconButton
-          icon={IdCard}
-          label="Pasaporte Ecuatoriano"
-          iconClassName="text-sky-300"
-          onClick={onOpenPassport}
-        />
+        <button type="button" className="passport-btn" onClick={onOpenPassport} aria-label={`Mi pasaporte: ${rank.title}`}>
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" strokeWidth="1.6" />
+            <circle cx="12" cy="8.5" r="2.2" fill="currentColor" />
+            <path d="M5 16 L10 10.5 L12.5 13.5 L15 10 L19 16 Z" fill="currentColor" />
+          </svg>
+          <span className="passport-btn-text">
+            <span className="passport-btn-title">Pasaporte</span>
+            <span className="passport-btn-rank">{rank.title}</span>
+          </span>
+        </button>
         <IconButton
           icon={BookMarked}
           label="Álbum de Estampas"

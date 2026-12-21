@@ -2223,3 +2223,299 @@ button.stall-item:active { transform: translate(2px, 2px); box-shadow: 0 0 0 var
 .settings-link:hover { border-color: rgba(255, 255, 255, 0.4); }
 .settings-link:active { transform: scale(0.98); }
 .settings-link:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+
+/* ───────── Pasaporte ───────── */
+.pp-book {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin: 10px;
+  border-radius: 10px;
+  border: 3px solid #0b2a5b;
+  background: #0b2a5b;
+  box-shadow: 4px 4px 0 #000;
+}
+@media (max-width: 600px) {
+  .pp-book { grid-template-columns: 1fr; }
+}
+.pp-page {
+  position: relative;
+  min-width: 0;
+  padding: 10px 12px;
+  color: #12203a;
+  background-color: #f3efe2;
+  background-image:
+    repeating-radial-gradient(circle at 20% 30%, rgba(3, 78, 162, 0.07) 0 1px, transparent 1px 7px),
+    repeating-radial-gradient(circle at 85% 80%, rgba(237, 28, 36, 0.05) 0 1px, transparent 1px 9px),
+    linear-gradient(160deg, rgba(255, 209, 0, 0.14), transparent 55%);
+}
+.pp-data { border-radius: 7px 0 0 7px; box-shadow: inset -10px 0 14px -10px rgba(0, 0, 0, 0.45); }
+.pp-visas { border-radius: 0 7px 7px 0; box-shadow: inset 10px 0 14px -10px rgba(0, 0, 0, 0.45); }
+@media (max-width: 600px) {
+  .pp-data, .pp-visas { border-radius: 7px; box-shadow: none; }
+  .pp-visas { margin-top: 3px; }
+}
+
+/* Tapa: se abre como un libro al mostrar el pasaporte */
+.pp-cover {
+  position: absolute;
+  inset: -3px;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border-radius: 10px;
+  background:
+    radial-gradient(circle at 30% 20%, rgba(255, 255, 255, 0.08), transparent 60%),
+    #0b2a5b;
+  color: #e9c46a;
+  transform-origin: left center;
+  animation: pp-open 700ms cubic-bezier(0.55, 0, 0.3, 1) 280ms forwards;
+  pointer-events: none;
+}
+@keyframes pp-open {
+  0% { transform: perspective(1600px) rotateY(0deg); opacity: 1; }
+  80% { transform: perspective(1600px) rotateY(-84deg); opacity: 1; }
+  100% { transform: perspective(1600px) rotateY(-90deg); opacity: 0; visibility: hidden; }
+}
+.pp-cover-text, .pp-cover-sub {
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.22em;
+  font-size: 13px;
+}
+.pp-cover-title {
+  font-family: var(--font-headline);
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  font-size: 34px;
+  line-height: 1.2;
+}
+.pp-emblem svg { width: 64px; height: 64px; }
+
+.pp-data-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 8px;
+  padding-bottom: 5px;
+  border-bottom: 3px solid;
+  border-image: linear-gradient(90deg, var(--ec-yellow) 0 50%, var(--ec-blue) 50% 75%, var(--ec-red) 75%) 1;
+}
+.pp-data-country {
+  display: block;
+  font-family: var(--font-headline);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  font-size: 16px;
+  line-height: 1.2;
+  color: #0b2a5b;
+}
+.pp-data-doc { display: block; font-size: 12px; font-weight: 700; color: rgba(18, 32, 58, 0.6); line-height: 1.2; }
+.pp-data-num { font-family: var(--font-mono); font-weight: 800; font-size: 13px; color: var(--ec-red); white-space: nowrap; }
+
+.pp-data-body { display: flex; gap: 10px; margin-top: 8px; }
+.pp-photo {
+  position: relative;
+  flex: none;
+  width: 78px;
+  height: 99px;
+  border: 2px solid #12203a;
+  border-radius: 3px;
+  overflow: hidden;
+  background: #dfe8f2;
+}
+.pp-photo-svg { display: block; width: 100%; height: 100%; shape-rendering: crispEdges; }
+.pp-holo {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(115deg, transparent 30%, rgba(255, 255, 255, 0.55) 45%, rgba(120, 200, 255, 0.35) 52%, transparent 65%);
+  background-size: 250% 100%;
+  animation: pp-holo 3.2s ease-in-out infinite;
+  mix-blend-mode: screen;
+}
+@keyframes pp-holo { from { background-position: 120% 0; } to { background-position: -120% 0; } }
+
+.pp-fields {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 3px 8px;
+}
+.pp-fields dt {
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: rgba(18, 32, 58, 0.55);
+  line-height: 1.2;
+}
+.pp-fields dd {
+  font-weight: 800;
+  font-size: 13px;
+  line-height: 1.2;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.pp-rank { grid-column: 1 / -1; }
+.pp-rank dd { font-family: var(--font-headline); text-transform: uppercase; font-weight: 400; font-size: 20px; letter-spacing: 0.02em; }
+
+.pp-signature { display: flex; flex-direction: column; margin-top: 6px; }
+.pp-signature-ink {
+  font-family: var(--font-marker);
+  font-size: 17px;
+  line-height: 1.2;
+  color: #1d3f8f;
+  transform: rotate(-2deg);
+  transform-origin: left;
+  border-bottom: 1px solid rgba(18, 32, 58, 0.35);
+  width: fit-content;
+  padding-right: 12px;
+}
+.pp-signature-label { font-size: 12px; color: rgba(18, 32, 58, 0.55); }
+
+.pp-mrz {
+  display: flex;
+  flex-direction: column;
+  margin-top: 6px;
+  padding: 4px 6px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.6);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 1.3;
+  letter-spacing: 0.06em;
+  color: #12203a;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.pp-visas-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  font-family: var(--font-headline);
+  text-transform: uppercase;
+  font-size: 18px;
+  line-height: 1.2;
+  color: #0b2a5b;
+}
+.pp-visas-count { font-family: var(--font-mono); font-size: 13px; font-weight: 800; color: var(--ec-red); }
+.pp-visas-bar {
+  height: 10px;
+  margin-top: 4px;
+  border-radius: 999px;
+  border: 2px solid #12203a;
+  background: #fff;
+  overflow: hidden;
+}
+.pp-visas-bar span {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, var(--ec-yellow) 0 50%, var(--ec-blue) 50% 75%, var(--ec-red) 75%);
+  background-size: 100% 100%;
+}
+.pp-visas-sub { margin-top: 3px; font-size: 12px; color: rgba(18, 32, 58, 0.65); line-height: 1.25; }
+.pp-stamps {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px 6px;
+  margin-top: 8px;
+}
+.pp-stamp {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  min-height: 74px;
+  padding: 5px 3px;
+  text-align: center;
+  border: 2.5px double currentColor;
+  outline: 1.5px solid currentColor;
+  outline-offset: -6px;
+  transform: rotate(var(--tilt, 0deg));
+  opacity: 0.9;
+  mix-blend-mode: multiply;
+  animation: pp-stamp-in 260ms cubic-bezier(0.3, 1.4, 0.5, 1) both;
+}
+.pp-stamp:nth-child(1) { animation-delay: 1000ms; }
+.pp-stamp:nth-child(2) { animation-delay: 1080ms; }
+.pp-stamp:nth-child(3) { animation-delay: 1160ms; }
+.pp-stamp:nth-child(4) { animation-delay: 1240ms; }
+.pp-stamp:nth-child(5) { animation-delay: 1320ms; }
+.pp-stamp:nth-child(6) { animation-delay: 1400ms; }
+@keyframes pp-stamp-in {
+  from { transform: rotate(var(--tilt, 0deg)) scale(1.5); opacity: 0; }
+  to { transform: rotate(var(--tilt, 0deg)) scale(1); opacity: 0.9; }
+}
+.pp-stamp.is-round { border-radius: 999px; aspect-ratio: 1; min-height: 0; max-width: 92px; justify-self: center; width: 100%; }
+.pp-stamp.is-rect { border-radius: 6px; }
+.pp-stamp.is-pending { opacity: 0.45; filter: grayscale(1); border-style: dashed; outline-color: transparent; animation: none; }
+.pp-stamp-value { font-family: var(--font-headline); font-size: 15px; line-height: 1.15; }
+.pp-stamp-label { font-size: 12px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.03em; line-height: 1.1; }
+.pp-visas-foot {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 8px;
+  font-size: 12px;
+  font-weight: 700;
+  color: rgba(18, 32, 58, 0.6);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pp-cover { display: none; }
+  .pp-holo { animation: none; opacity: 0.4; }
+  .pp-stamp { animation: none; }
+}
+
+/* Botón del pasaporte en la portada: una libretita azul con letras doradas */
+.passport-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 44px;
+  padding: 0 12px 0 8px;
+  border-radius: 6px 10px 10px 6px;
+  background: #0b2a5b;
+  color: #e9c46a;
+  border: 2px solid #e9c46a;
+  border-left: 6px solid #071c3f;
+  box-shadow: 3px 3px 0 #000;
+  overflow: hidden;
+  cursor: pointer;
+  transition: transform 90ms ease, box-shadow 90ms ease;
+}
+.passport-btn:active { transform: translate(2px, 2px); box-shadow: 1px 1px 0 #000; }
+.passport-btn:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+.passport-btn svg { width: 22px; height: 22px; flex: none; }
+.passport-btn-text { display: flex; flex-direction: column; align-items: flex-start; line-height: 1.1; }
+.passport-btn-title { font-family: var(--font-headline); text-transform: uppercase; letter-spacing: 0.08em; font-size: 16px; line-height: 1.15; }
+.passport-btn-rank { font-size: 12px; font-weight: 700; color: rgba(233, 196, 106, 0.8); white-space: nowrap; }
+.passport-btn::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(110deg, transparent 35%, rgba(255, 255, 255, 0.35) 50%, transparent 65%);
+  transform: translateX(-120%);
+  animation: passport-shine 4.5s ease-in-out 1.2s infinite;
+  pointer-events: none;
+}
+@keyframes passport-shine {
+  0%, 70% { transform: translateX(-120%); }
+  100% { transform: translateX(120%); }
+}
+@media (max-height: 380px), (max-width: 700px) {
+  .passport-btn-rank { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .passport-btn::after { animation: none; display: none; }
+}
+.pp-wide { grid-column: 1 / -1; }
