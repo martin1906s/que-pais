@@ -203,6 +203,10 @@ const _v1 = new THREE.Vector3();
 const _v2 = new THREE.Vector3();
 const _dummy = new THREE.Object3D();
 const _color = new THREE.Color();
+/** Key light strength per unit of era.sunIntensity (physically based lighting, r155+). */
+const SUN_SCALE = 1.55;
+/** Sun position relative to the point it lights: front-right and ~45° up for readable shadows. */
+const SUN_OFFSET = new THREE.Vector3(19, 26, 15);
 
 const FALLBACK_ENEMY_LOOKS: Record<EnemyArchetype, CharacterLook> = {
   pipon: {
@@ -646,13 +650,14 @@ export class CarondeletEngine {
     });
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 0.95;
+    this.renderer.toneMappingExposure = 1.0;
     // Cap pixelRatio to 1.5 for rock-solid smooth framerate on every device
     this.renderer.setPixelRatio(
       this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 1.5),
     );
     this.renderer.shadowMap.enabled = !this.isSoftwareGl;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    // PCFShadowMap is already soft since r182 (PCFSoftShadowMap is deprecated).
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
 
     const width = Math.max(1, mountEl.clientWidth || window.innerWidth);
     const height = Math.max(1, mountEl.clientHeight || window.innerHeight);
@@ -669,6 +674,9 @@ export class CarondeletEngine {
 
     const pmrem = new THREE.PMREMGenerator(this.renderer);
     this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    // The studio IBL at full strength flattened every surface; keep it as a soft fill
+    // so the sun can carve real light and shadow sides.
+    this.scene.environmentIntensity = 0.42;
     pmrem.dispose();
 
     this.camera = new THREE.PerspectiveCamera(46, width / height, 0.2, 240);
@@ -678,24 +686,27 @@ export class CarondeletEngine {
     this.hemiLight = new THREE.HemisphereLight(
       ERAS[0].hemiSkyHex,
       ERAS[0].hemiGroundHex,
-      0.8,
+      0.62,
     );
     this.scene.add(this.hemiLight);
 
-    this.keyLight = new THREE.DirectionalLight(ERAS[0].sunHex, ERAS[0].sunIntensity * 0.72);
-    this.keyLight.position.set(22, 34, 20);
+    this.keyLight = new THREE.DirectionalLight(ERAS[0].sunHex, ERAS[0].sunIntensity * SUN_SCALE);
+    this.keyLight.position.copy(SUN_OFFSET);
     this.keyLight.castShadow = !this.isSoftwareGl;
+    // Tight frustum that follows the player (see followSun) = crisp shadows from a 1024 map.
     this.keyLight.shadow.mapSize.set(1024, 1024);
-    this.keyLight.shadow.camera.near = 5;
-    this.keyLight.shadow.camera.far = 90;
-    this.keyLight.shadow.camera.left = -22;
-    this.keyLight.shadow.camera.right = 22;
-    this.keyLight.shadow.camera.top = 22;
-    this.keyLight.shadow.camera.bottom = -22;
-    this.keyLight.shadow.bias = -0.0005;
+    this.keyLight.shadow.camera.near = 4;
+    this.keyLight.shadow.camera.far = 80;
+    this.keyLight.shadow.camera.left = -19;
+    this.keyLight.shadow.camera.right = 19;
+    this.keyLight.shadow.camera.top = 19;
+    this.keyLight.shadow.camera.bottom = -19;
+    this.keyLight.shadow.bias = -0.0004;
+    this.keyLight.shadow.normalBias = 0.03;
     this.scene.add(this.keyLight);
+    this.scene.add(this.keyLight.target);
 
-    const rimLight = new THREE.DirectionalLight(0xa3c9ff, 0.6);
+    const rimLight = new THREE.DirectionalLight(0xa3c9ff, 0.45);
     rimLight.position.set(-22, 16, -24);
     this.scene.add(rimLight);
 
@@ -1912,7 +1923,7 @@ export class CarondeletEngine {
     (this.scene.fog as THREE.FogExp2).color.setHex(era.fogHex);
     (this.scene.fog as THREE.FogExp2).density = era.isBlackoutEra ? 0.011 : 0.0075;
     this.keyLight.color.setHex(era.sunHex);
-    this.keyLight.intensity = era.sunIntensity * 0.72;
+    this.keyLight.intensity = era.sunIntensity * SUN_SCALE;
     this.hemiLight.color.setHex(era.hemiSkyHex);
     this.hemiLight.groundColor.setHex(era.hemiGroundHex);
     this.blackoutCycle = 0;
@@ -4158,6 +4169,16 @@ export class CarondeletEngine {
     this.scheduleNextTick();
   }
 
+  /** Keeps the shadow frustum centred on the player, snapped to shadow texels to avoid shimmer. */
+  private followSun(): void {
+    const texel = (this.keyLight.shadow.camera.right * 2) / this.keyLight.shadow.mapSize.x;
+    const cx = Math.round(this.px / texel) * texel;
+    const cz = Math.round(this.pz / texel) * texel;
+    this.keyLight.target.position.set(cx, 0, cz);
+    this.keyLight.position.set(cx + SUN_OFFSET.x, SUN_OFFSET.y, cz + SUN_OFFSET.z);
+    this.keyLight.target.updateMatrixWorld();
+  }
+
   private updateAmbientWorld(dt: number): void {
     const era = this.getActiveEra();
     if (era.isBlackoutEra && this.phase === 'playing' && !this.activeDialogue) {
@@ -4169,7 +4190,7 @@ export class CarondeletEngine {
         this.showCallout('¡SE FUE LA LUZ!', '#F4C430', '¡BZZZT!');
       }
       this.blackoutDark = nextDark;
-      const targetSun = this.blackoutDark ? 0.52 : era.sunIntensity;
+      const targetSun = this.blackoutDark ? 0.4 : era.sunIntensity * SUN_SCALE;
       this.keyLight.intensity += (targetSun - this.keyLight.intensity) * (1 - Math.exp(-5 * dt));
     } else {
       this.blackoutDark = false;
@@ -4189,6 +4210,7 @@ export class CarondeletEngine {
       this.playerFlashlight.intensity = 0;
     }
 
+    this.followSun();
     this.world.updateAmbient(this.elapsed, this.blackoutDark, this.isRaining, this.goalScored2001);
 
     if (this.leaderRig && !this.activeDialogue) {

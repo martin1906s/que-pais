@@ -3,6 +3,7 @@ import { getRegionalClimate, getSafeOutdoorAnchor } from '../rules';
 import type { EraDefinition, VenueTheme } from '../types';
 import { createDiabloPillaroMask, createFoodStallMesh } from './glbExpansion';
 import { attachVenueLandmarkGlb } from './glbLandmarks';
+import { applyFloorVariation, getColonialPlazaKit, getPlazaPaths } from './colonialPlaza';
 import { createSurroundings } from './surroundings';
 import {
   createAsphaltTextures,
@@ -126,7 +127,8 @@ export function buildPlazaWorld(
     iron: new THREE.MeshStandardMaterial({ color: 0x1f2430, roughness: 0.36, metalness: 0.78 }),
     steel: new THREE.MeshStandardMaterial({ color: 0x6b7b8f, roughness: 0.32, metalness: 0.76 }),
     stone: new THREE.MeshStandardMaterial({
-      color: 0xc8bfa9,
+      color: 0xd9d0bf,
+      map: carondeletStucco.map,
       bumpMap: carondeletStucco.bumpMap,
       bumpScale: 0.05,
       roughness: 0.84,
@@ -207,11 +209,29 @@ export function buildPlazaWorld(
   group.add(plazaCurb);
 
   // Main Playable Arena Floor
-  const plazaFloor = new THREE.Mesh(new THREE.PlaneGeometry(52, 42), mats.cobble);
+  const plazaFloorGeo = new THREE.PlaneGeometry(52, 42, 52, 42);
+  applyFloorVariation(plazaFloorGeo, 26, 21);
+  const plazaFloor: THREE.Mesh<THREE.PlaneGeometry, THREE.Material> = new THREE.Mesh(plazaFloorGeo, mats.cobble);
   plazaFloor.rotation.x = -Math.PI / 2;
   plazaFloor.position.set(0, 0, 5);
   plazaFloor.receiveShadow = true;
   group.add(plazaFloor);
+
+  // The plaza floor carries vertex colours (macro variation + edge AO); it needs its own
+  // copy of each floor material with vertexColors on, since meshes without a colour
+  // attribute would render black with the shared one.
+  const floorVariants = new WeakMap<THREE.Material, THREE.Material>();
+  const floorVariant = (m: THREE.Material): THREE.Material => {
+    if (!(m instanceof THREE.MeshStandardMaterial)) return m;
+    let v = floorVariants.get(m);
+    if (!v) {
+      const c = m.clone();
+      c.vertexColors = true;
+      floorVariants.set(m, c);
+      v = c;
+    }
+    return v;
+  };
 
   // Dynamic Venue Group
   const venueGroup = new THREE.Group();
@@ -660,14 +680,12 @@ export function buildPlazaWorld(
         venueGroup.add(baluster);
       }
 
-      // Flanking Colonial Quito Houses Framing the Plaza (depth & urban realism!)
-      [-28.5, 28.5].forEach((sideX) => {
-        const wing = new THREE.Mesh(new THREE.BoxGeometry(6.5, 8.2, 34), mats.warmStucco);
-        wing.position.set(sideX, 4.1, 4);
-        const wingRoof = new THREE.Mesh(new THREE.BoxGeometry(7.3, 0.7, 35), mats.terracotta);
-        wingRoof.position.set(sideX, 8.5, 4);
-        venueGroup.add(wing, wingRoof);
-      });
+      // Plaza Grande dressing: painted colonial house rows, stone walkways, bunting,
+      // benches, planters, flowerbeds and vendor stalls (built once, reused).
+      venueGroup.add(
+        getColonialPlazaKit({ wood: mats.wood, iron: mats.iron, stone: mats.stone, terracotta: terracottaTex }, aniso),
+        getPlazaPaths(aniso),
+      );
 
       addSignboard(
         is1875 ? 'QUITO · 1875' : 'QUITO · 1830',
@@ -684,7 +702,11 @@ export function buildPlazaWorld(
       addCentralMonolith(mats.stone, is1875 ? 0xd62828 : 0xe6b82e);
       addAndeanBackdrop(0x5d7d99, true);
       addInstancedLamps([[-14, -3], [14, -3], [-14, 15], [14, 15]]);
-      addInstancedTrees([[-20, 18], [20, 18], [-21, -4], [21, -4]], false, 0x2f683a);
+      addInstancedTrees(
+        [[-20, 18], [20, 18], [-21, -4], [21, -4], [-23.4, 4.6], [23.4, 4.6], [-23.4, 12.6], [23.4, 12.6]],
+        false,
+        0x2f683a,
+      );
     } else if (v === 'chimbacalle_tren') {
       plazaFloor.material = mats.earthJungle;
 
@@ -2122,6 +2144,7 @@ export function buildPlazaWorld(
 
       if (currentVenue !== era.venue) {
         buildVenue(era, aniso);
+        plazaFloor.material = floorVariant(plazaFloor.material as THREE.Material);
       }
       beaconLight.intensity = era.isBlackoutEra ? 2.6 : 0;
     },
