@@ -15,6 +15,7 @@ import {
   createInitialRunStats,
   getNextEraIndex,
   getRegionalClimate,
+  getSafeOutdoorAnchor,
   INFORMANT_POS,
   LEADER_POS,
   PLAYER_SPAWN,
@@ -55,12 +56,27 @@ import {
 } from './characters';
 import { preloadChullaGlb, setRigCaneVisible } from './glbCharacter';
 import {
+  createCameraPropMesh,
   createCocheMaderaMesh,
   createDiabloPillaroMask,
+  createEasterEggPropMesh,
+  createEnemyHealthBar,
   createEspumillaCartMesh,
+  createFireHydrantMesh,
+  createFireworksCrateMesh,
+  createGhostRacerMesh,
+  createGlidePonchoMesh,
   createHandTricolorFlagMesh,
+  createKarmaFlowerbedMesh,
+  createKarmaPotholeMesh,
   createPetMesh3D,
   createPigeonMesh,
+  createRiotShieldMesh,
+  createRoadBikeMesh,
+  createStreetGuitarMesh,
+  createSurveillanceDroneMesh,
+  type DroneRig3D,
+  type GlidePonchoRig3D,
   type PetRig3D,
   type PigeonRig3D,
 } from './glbExpansion';
@@ -112,6 +128,12 @@ interface EnemyActor {
   telegraphRing: THREE.Mesh;
   visionCone?: THREE.Mesh;
   hasToken: boolean;
+  hp: number;
+  maxHp: number;
+  hpBarGroup: THREE.Group;
+  hpBarFill: THREE.Mesh;
+  hpBarMat: THREE.MeshBasicMaterial;
+  hasShield?: boolean;
 }
 
 interface AllyActor {
@@ -122,6 +144,8 @@ interface AllyActor {
   walkPhase: number;
   life: number; // < 0 means permanent for this era (recruited citizen!)
   bumpCooldown: number;
+  role: 'empuje' | 'distractor' | 'apoyo';
+  roleCd: number;
 }
 
 type RoleNpcKind = 'vendedor' | 'reportero' | 'musico' | 'ciudadano';
@@ -293,6 +317,45 @@ export class CarondeletEngine {
   private ecuavoleyTeamName = 'Los del Barrio';
   private ecuavoleySpikeTrailTimer = 0;
   private foodStallCooldown = 0;
+  private espumillaCooldown = 0;
+  private espumillaBoostTimer = 0;
+  private groundSlamActive = false;
+  private petSkillTimer = 7.0;
+  private tortugaShieldReady = false;
+  private hydrantSprayTimer = 0;
+  private hydrantCooldown = 0;
+  private fireworksDistractTimer = 0;
+  private fireworksCooldown = 0;
+  private photographerRig: AnimatedCharacterRig | null = null;
+  private photographerCooldown = 0;
+  private musicianRigs: AnimatedCharacterRig[] = [];
+  private musiciansCooldown = 0;
+  private hasOutdoorProps = false;
+  private foodPos = { x: 15.6, z: 16.4 };
+  private espumillaPos = { x: -14.6, z: 15.6 };
+  private musiciansPos = { x: 12.2, z: 5.2 };
+  private hydrantPos = { x: -11.2, z: 6.4 };
+  private fireworksPos = { x: 10.5, z: -1.2 };
+  private easterEggPos = { x: -9.2, z: -1.8 };
+  private easterEggFound = false;
+  private easterEggMesh: THREE.Group | null = null;
+  private petPetCooldown = 0;
+  private petHappyTimer = 0;
+  private fireworksShowTimer = 0;
+  private crowdCheerTimer = 0;
+  private droneActor: {
+    rig: DroneRig3D;
+    angle: number;
+    x: number;
+    z: number;
+    alive: boolean;
+  } | null = null;
+  private floatingTexts: Array<{
+    sprite: THREE.Sprite;
+    vy: number;
+    life: number;
+    maxLife: number;
+  }> = [];
   private postcardPose: PostcardPose | null = null;
   private quickEmote: QuickEmoteId | null = null;
   private quickEmoteTimer = 0;
@@ -359,6 +422,18 @@ export class CarondeletEngine {
   private dailyModifier: 'none' | 'first_person' | 'rain' | 'double_speed' = 'none';
   private isDailyRun = false;
   private playerBike: THREE.Group | null = null;
+  private airJumpsLeft = 1;
+  private gliding = false;
+  private glidePonchoRig: GlidePonchoRig3D | null = null;
+  private freeRoamVehicle: 'foot' | 'bike' | 'kart' = 'foot';
+  private playerFlashlight: THREE.SpotLight;
+  private blackoutLightTarget: THREE.Object3D;
+  private raceElapsedSec = 0;
+  private ghostSampleAccum = 0;
+  private ghostRecord: Array<[number, number, number]> = [];
+  private ghostPlayback: Array<[number, number, number]> = [];
+  private ghostBestTime: number | null = null;
+  private ghostMesh: THREE.Group | null = null;
   private bossWaveRing: THREE.Mesh | null = null;
   private bossWaveRadius = 0;
   private bossWaveActive = false;
@@ -482,7 +557,7 @@ export class CarondeletEngine {
 
   // Short 3D story cutscene state (TikTok dance, Showman stage, 2001 2-shot celebration, story pans, memorials)
   private cutscene: {
-    kind: 'tiktok' | 'gol_2001' | 'intro_dance' | 'story_pan' | 'memorial';
+    kind: 'tiktok' | 'gol_2001' | 'intro_dance' | 'story_pan' | 'memorial' | 'musicos_fp';
     timer: number;
     shot?: 'player' | 'crowd';
     handle?: string;
@@ -638,8 +713,15 @@ export class CarondeletEngine {
     );
     this.playerRig.root.position.set(this.px, 0, this.pz);
     this.playerRig.root.rotation.y = this.pFacing;
+    this.attachGlidePoncho();
     this.refreshPlayerUpgradesVisual();
     this.scene.add(this.playerRig.root);
+
+    // A3 Blackout Flashlight SpotLight
+    this.playerFlashlight = new THREE.SpotLight(0xfffbeb, 0, 24, Math.PI / 4, 0.55, 1.2);
+    this.blackoutLightTarget = new THREE.Object3D();
+    this.scene.add(this.playerFlashlight, this.blackoutLightTarget);
+    this.playerFlashlight.target = this.blackoutLightTarget;
 
     // Denuncia / Cacerolazo Shockwave Ring
     this.shockwaveRing = new THREE.Mesh(
@@ -741,9 +823,55 @@ export class CarondeletEngine {
     }
     const mode = this.getActiveEra().missionMode;
     setRigCaneVisible(this.playerRig, !this.playerBike && mode !== 'partido_gol_2001');
+    this.attachGlidePoncho();
     this.refreshPlayerUpgradesVisual();
     this.playerRig.root.visible = this.cameraMode !== 'first' || this.phase !== 'playing';
     this.scene.add(this.playerRig.root);
+  }
+
+  private attachGlidePoncho(): void {
+    const poncho = createGlidePonchoMesh();
+    poncho.root.position.set(0, 1.36, -0.14);
+    poncho.root.visible = false;
+    this.playerRig.bodyPivot.add(poncho.root);
+    this.glidePonchoRig = poncho;
+  }
+
+  /** A4 — Cycle mount (Foot -> Road Bike -> Custom Wooden Kart) during Free Roam */
+  public toggleFreeRoamVehicle(): void {
+    if (!this.isFreeRoam || this.phase !== 'playing') return;
+    if (this.playerBike) {
+      this.eraActorsGroup.remove(this.playerBike);
+      this.playerBike = null;
+    }
+    const next: 'foot' | 'bike' | 'kart' =
+      this.freeRoamVehicle === 'foot'
+        ? 'bike'
+        : this.freeRoamVehicle === 'bike'
+          ? 'kart'
+          : 'foot';
+    this.freeRoamVehicle = next;
+    if (next === 'bike') {
+      const bike = createRoadBikeMesh(0xec4899);
+      bike.position.set(this.px, 0, this.pz);
+      bike.rotation.y = this.pFacing;
+      this.eraActorsGroup.add(bike);
+      this.playerBike = bike;
+      this.showCallout('¡EN BICICLETA POR EL ECUADOR!', '#EC4899');
+    } else if (next === 'kart') {
+      const kart = createCocheMaderaMesh(this.kartColorHex, this.kartDorsalNumber);
+      kart.position.set(this.px, 0, this.pz);
+      kart.rotation.y = this.pFacing;
+      this.eraActorsGroup.add(kart);
+      this.playerBike = kart;
+      this.showCallout(`¡COCHE DE MADERA #${this.kartDorsalNumber}!`, '#FACC15');
+    } else {
+      this.showCallout('A PIE · PASEO LIBRE', '#38BDF8');
+    }
+    setRigCaneVisible(this.playerRig, !this.playerBike);
+    this.spawnParticleBurst(this.px, 1.0, this.pz, 14, [0xfacc15, 0x38bdf8], 4.0);
+    this.audio.playPickup();
+    this.emitHud(true);
   }
 
   private refreshPlayerUpgradesVisual(): void {
@@ -1105,14 +1233,9 @@ export class CarondeletEngine {
     this.shockwaveTimer = 0.55;
     this.shockwaveMaxScale = 18;
     this.shockwaveRing.position.set(this.px, 0.12, this.pz);
-    let stunned = 0;
-    for (const e of this.enemies) {
-      e.state = 'stunned';
-      e.stateTimer = 3.8;
-      e.hasToken = false;
-      stunned += 1;
-      triggerCharacterHitFlash(e.rig, 0.18);
-      this.spawnParticleBurst(e.x, 1.4, e.z, 10, [0xfacc15, 0x1d4ed8, 0xdc2626], 6.5);
+    const stunned = this.enemies.length;
+    for (const e of [...this.enemies]) {
+      this.damageEnemy(e, 2, e.x - this.px, e.z - this.pz, 3.8, true);
     }
     if (stunned > 0) this.registerWaveStuns(stunned);
     this.spawnAlly(this.px + 2.0, this.pz + 1.5, false, this.allies.length % 3);
@@ -1127,8 +1250,16 @@ export class CarondeletEngine {
   public skipCutscene(): void {
     if (!this.cutscene) return;
     const wasGoal = this.cutscene.kind === 'gol_2001';
+    const wasMusicians = this.cutscene.kind === 'musicos_fp';
     this.cutscene = null;
+    this.playerRig.root.visible = this.cameraMode !== 'first' || this.phase !== 'playing';
     this.clearInputs();
+    if (wasMusicians) {
+      this.spawnAlly(this.musiciansPos.x - 1.2, this.musiciansPos.z + 1.0, false, 0);
+      this.spawnAlly(this.musiciansPos.x + 1.2, this.musiciansPos.z + 1.0, false, 1);
+      this.showCallout('¡2 VECINOS SE UNEN A TU MARCHA!', '#22C55E');
+      this.audio.playOnomatopoeia('aplauso');
+    }
     if (wasGoal) {
       const era = this.getActiveEra();
       this.objectives.forEach((o) => {
@@ -1325,6 +1456,7 @@ export class CarondeletEngine {
     );
     rig.root.position.set(x, 0, z);
     this.eraActorsGroup.add(rig.root);
+    const roles: Array<'empuje' | 'distractor' | 'apoyo'> = ['empuje', 'distractor', 'apoyo'];
     this.allies.push({
       rig,
       x,
@@ -1333,6 +1465,8 @@ export class CarondeletEngine {
       walkPhase: Math.random() * 5,
       life: permanent ? -1 : 14.0,
       bumpCooldown: 0,
+      role: roles[lookIdx % roles.length],
+      roleCd: 3.0 + Math.random() * 3.0,
     });
   }
 
@@ -1396,6 +1530,143 @@ export class CarondeletEngine {
       this.showCallout('¡ELE, QUÉ MÁS VECI!', '#38BDF8');
     }
     void hapticTap('light');
+    // 1.2 Street Photographer snaps a photo when you perform an emote!
+    this.triggerPhotographerSnap();
+  }
+
+  private triggerPhotographerSnap(): void {
+    if (!this.photographerRig || this.photographerCooldown > 0 || this.phase !== 'playing') return;
+    this.photographerCooldown = 16;
+    this.walletPlatica += 25;
+    this.stats.platica += 25;
+    this.callbacks.onWalletChange(25);
+    this.spawnFloatingText(this.px, 2.25, this.pz, '+$25', '#38BDF8');
+    this.spawnParticleBurst(this.px, 1.85, this.pz, 16, [0xffffff, 0xfef08a, 0x38bdf8], 5.5);
+    this.audio.playOnomatopoeia('billete');
+    this.showCallout('¡PRIMERA PLANA, VECI! +25 PLATICA', '#38BDF8', '¡FLASH!');
+  }
+
+  /** 1.3 Floating 3D pop-up damage / Platica / reaction text */
+  private spawnFloatingText(x: number, y: number, z: number, text: string, colorHex = '#FACC15'): void {
+    if (typeof document === 'undefined') return;
+    const c = document.createElement('canvas');
+    c.width = 256;
+    c.height = 72;
+    const ctx = c.getContext('2d');
+    if (!ctx) return;
+    ctx.font = '900 34px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.lineWidth = 7;
+    ctx.strokeStyle = '#09090b';
+    ctx.strokeText(text, 128, 36);
+    ctx.fillStyle = colorHex;
+    ctx.fillText(text, 128, 36);
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false });
+    const sprite = new THREE.Sprite(mat);
+    sprite.position.set(x, y, z);
+    sprite.scale.set(2.3, 0.65, 1);
+    this.scene.add(sprite);
+    this.floatingTexts.push({ sprite, vy: 1.65, life: 0.95, maxLife: 0.95 });
+    if (this.floatingTexts.length > 14) {
+      const old = this.floatingTexts.shift();
+      if (old) {
+        this.scene.remove(old.sprite);
+        old.sprite.material.map?.dispose();
+        old.sprite.material.dispose();
+      }
+    }
+  }
+
+  /** 2.2 Trigger nearby neighbors to cheer and react to player's cool moves */
+  private triggerCrowdCheer(): void {
+    this.crowdCheerTimer = 2.6;
+    let nearest: RoleNpcActor | null = null;
+    let bestD = 14;
+    for (const npc of this.roleNpcs) {
+      const d = Math.hypot(npc.x - this.px, npc.z - this.pz);
+      if (d < bestD) {
+        bestD = d;
+        nearest = npc;
+      }
+    }
+    if (nearest) {
+      const cheers = ['¡BIEN AHÍ, VECI!', '¡ELE!', '¡QUÉ JUGADA!'];
+      this.spawnFloatingText(
+        nearest.x,
+        2.35,
+        nearest.z,
+        cheers[Math.floor(Math.random() * cheers.length)],
+        '#4ADE80',
+      );
+    }
+  }
+
+  /** Deals HP damage to an enemy, updates its 3D health bar, checks Riot Shield, and removes it on 0 HP */
+  private damageEnemy(
+    enemy: EnemyActor,
+    amount: number,
+    dirX: number,
+    dirZ: number,
+    stunSec = 1.5,
+    bypassShield = false,
+  ): boolean {
+    // 1.1 Shield Guard blocks frontal VOZ attacks! Must flank with PIQUE or Ground Slam from above!
+    if (enemy.hasShield && !bypassShield && enemy.state !== 'stunned') {
+      const toPlayerX = this.px - enemy.x;
+      const toPlayerZ = this.pz - enemy.z;
+      const plen = Math.max(0.01, Math.hypot(toPlayerX, toPlayerZ));
+      const dot = (Math.sin(enemy.facing) * toPlayerX + Math.cos(enemy.facing) * toPlayerZ) / plen;
+      if (dot > 0.32) {
+        this.spawnParticleBurst(enemy.x, 1.35, enemy.z, 12, [0x38bdf8, 0xe2e8f0], 4.8);
+        this.spawnFloatingText(enemy.x, 2.55, enemy.z, '¡BLOQUEADO!', '#38BDF8');
+        this.audio.playLand();
+        this.showCallout('¡ESCUDO! RODÉALO O PISOTÓN', '#38BDF8');
+        return false;
+      }
+    }
+
+    const len = Math.max(0.01, Math.hypot(dirX, dirZ));
+    enemy.vx = (dirX / len) * 13.5;
+    enemy.vz = (dirZ / len) * 13.5;
+    enemy.state = 'stunned';
+    enemy.stateTimer = Math.max(enemy.stateTimer, stunSec);
+    enemy.hasToken = false;
+    (enemy.telegraphRing.material as THREE.MeshBasicMaterial).opacity = 0;
+    triggerCharacterHitFlash(enemy.rig, 0.12);
+
+    enemy.hp = Math.max(0, enemy.hp - amount);
+    const ratio = enemy.hp / Math.max(1, enemy.maxHp);
+    enemy.hpBarFill.scale.x = Math.max(0.001, ratio);
+    enemy.hpBarFill.position.x = -(1 - ratio) * 0.44;
+    enemy.hpBarMat.color.setHex(ratio > 0.5 ? 0x22c55e : ratio > 0.25 ? 0xf59e0b : 0xef4444);
+
+    if (enemy.hp <= 0) {
+      this.eraActorsGroup.remove(enemy.rig.root);
+      this.eraActorsGroup.remove(enemy.telegraphRing);
+      if (enemy.visionCone) this.eraActorsGroup.remove(enemy.visionCone);
+      const idx = this.enemies.indexOf(enemy);
+      if (idx >= 0) this.enemies.splice(idx, 1);
+      this.spawnParticleBurst(enemy.x, 1.35, enemy.z, 22, [0xfacc15, 0xef4444, 0xffffff], 6.4);
+      this.spawnFloatingText(enemy.x, 2.5, enemy.z, '¡K.O.! +$10', '#FACC15');
+      this.stats.score += 25;
+      this.walletPlatica += 10;
+      this.callbacks.onWalletChange(10);
+      this.triggerCrowdCheer();
+      this.showCallout('¡ENEMIGO FUERA! +10 PLATICA', '#FACC15', '¡K.O.!');
+      return true;
+    }
+    this.spawnFloatingText(
+      enemy.x,
+      2.5,
+      enemy.z,
+      amount >= 2 ? `-${amount} ¡CRÍTICO!` : `-${amount}`,
+      amount >= 2 ? '#FACC15' : '#FB7185',
+    );
+    this.spawnParticleBurst(enemy.x, 1.4, enemy.z, 12, [0xf4c430, 0xd62828, 0x1d4ed8], 5.2);
+    return false;
   }
 
   public setArcadeCustomization(kartColor: string, kartNumber: number, teamName: string): void {
@@ -1513,6 +1784,33 @@ export class CarondeletEngine {
     this.ecuavoleyTouchCd = 0;
     this.kartRivals = [];
     this.foodStallCooldown = 0;
+    this.espumillaCooldown = 0;
+    this.espumillaBoostTimer = 0;
+    this.groundSlamActive = false;
+    this.petSkillTimer = 7.0;
+    this.tortugaShieldReady = this.selectedPetId === 'tortuga';
+    this.hydrantSprayTimer = 0;
+    this.hydrantCooldown = 0;
+    this.fireworksDistractTimer = 0;
+    this.fireworksCooldown = 0;
+    this.photographerRig = null;
+    this.photographerCooldown = 0;
+    this.musicianRigs = [];
+    this.musiciansCooldown = 0;
+    this.hasOutdoorProps = false;
+    this.easterEggFound = false;
+    this.easterEggMesh = null;
+    this.petPetCooldown = 0;
+    this.petHappyTimer = 0;
+    this.fireworksShowTimer = 0;
+    this.crowdCheerTimer = 0;
+    this.droneActor = null;
+    for (const ft of this.floatingTexts) {
+      this.scene.remove(ft.sprite);
+      ft.sprite.material.map?.dispose();
+      ft.sprite.material.dispose();
+    }
+    this.floatingTexts = [];
     this.postcardPose = null;
     this.quickEmote = null;
     this.quickEmoteTimer = 0;
@@ -1544,6 +1842,16 @@ export class CarondeletEngine {
     this.raceSlowTimer = 0;
     this.raceSprintCd = 0;
     this.raceOffTrack = false;
+    this.freeRoamVehicle = 'foot';
+    this.airJumpsLeft = 1;
+    this.gliding = false;
+    if (this.glidePonchoRig) this.glidePonchoRig.root.visible = false;
+    this.raceElapsedSec = 0;
+    this.ghostSampleAccum = 0;
+    this.ghostRecord = [];
+    this.ghostPlayback = [];
+    this.ghostBestTime = null;
+    this.ghostMesh = null;
     this.raceHazards = [];
     this.raceRivals = [];
     this.bossWaveRing = null;
@@ -1613,6 +1921,14 @@ export class CarondeletEngine {
       era.venue !== 'cancha_ecuavoley' &&
       era.venue !== 'taller_guayasamin_1950';
     if (isOutdoorPlaza) {
+      this.hasOutdoorProps = true;
+      this.foodPos = getSafeOutdoorAnchor(era.venue, 15.6, 16.4, 1.6);
+      this.espumillaPos = getSafeOutdoorAnchor(era.venue, -14.6, 15.6, 1.6);
+      this.hydrantPos = getSafeOutdoorAnchor(era.venue, -11.2, 6.4, 1.3);
+      this.fireworksPos = getSafeOutdoorAnchor(era.venue, 10.5, -1.2, 1.3);
+      this.musiciansPos = getSafeOutdoorAnchor(era.venue, 12.2, 5.2, 1.8);
+      const photoPos = getSafeOutdoorAnchor(era.venue, -12.5, 10.5, 1.4);
+
       if (
         this.phase === 'playing' &&
         (era.venue === 'carondelet' ||
@@ -1623,22 +1939,113 @@ export class CarondeletEngine {
         this.audio.playChurchBell();
       }
       const cart = createEspumillaCartMesh();
-      cart.position.set(-14.6, 0, 15.6);
+      cart.position.set(this.espumillaPos.x, 0, this.espumillaPos.z);
       cart.rotation.y = 0.55;
       this.eraActorsGroup.add(cart);
 
+      // 2.3 Interactive Street Hydrant & Camaretas Fireworks Crate
+      const hydrant = createFireHydrantMesh();
+      hydrant.position.set(this.hydrantPos.x, 0, this.hydrantPos.z);
+      this.eraActorsGroup.add(hydrant);
+
+      const fwCrate = createFireworksCrateMesh();
+      fwCrate.position.set(this.fireworksPos.x, 0, this.fireworksPos.z);
+      this.eraActorsGroup.add(fwCrate);
+
+      // E1 — Visual Plaza Karma (Honest -> Tricolor flowerbeds; Corrupt -> Potholes & warning cones!)
+      const karma = this.stats.honestChoices - this.stats.corruptChoices;
+      if (karma > 0) {
+        for (const [kx, kz] of [[-5.6, 2.2], [5.6, 2.2], [0, 14.5]]) {
+          const kp = getSafeOutdoorAnchor(era.venue, kx, kz, 1.4);
+          const fl = createKarmaFlowerbedMesh();
+          fl.position.set(kp.x, 0, kp.z);
+          this.eraActorsGroup.add(fl);
+        }
+      } else if (karma < 0) {
+        for (const [kx, kz] of [[-4.8, 7.2], [4.8, 9.4], [-2.5, 13.6]]) {
+          const kp = getSafeOutdoorAnchor(era.venue, kx, kz, 1.4);
+          const ph = createKarmaPotholeMesh();
+          ph.position.set(kp.x, 0, kp.z);
+          this.eraActorsGroup.add(ph);
+        }
+      }
+
+      // E2 — Hidden Interactive Ecuadorian Easter Egg Prop
+      this.easterEggPos = getSafeOutdoorAnchor(era.venue, -9.2, -1.8, 1.3);
+      const eggMesh = createEasterEggPropMesh(Math.max(0, era.index));
+      eggMesh.position.set(this.easterEggPos.x, 0, this.easterEggPos.z);
+      this.eraActorsGroup.add(eggMesh);
+      this.easterEggMesh = eggMesh;
+
+      // 1.2 Street Photographer NPC (snaps photos when you emote or hit combo >= 3)
+      const photoRig = buildAnimatedCharacter(
+        {
+          skinColor: 0xd9a17b,
+          coatColor: 0x334155,
+          shirtColor: 0xf8fafc,
+          pantsColor: 0x1e293b,
+          accentColor: 0x38bdf8,
+          hatStyle: 'cap',
+          hatColor: 0x0f172a,
+          outfitStyle: 'jacket',
+        },
+        'ally',
+        this.shadowTex,
+        0.96,
+      );
+      const camProp = createCameraPropMesh();
+      camProp.position.set(0, 1.18, 0.34);
+      photoRig.bodyPivot.add(camProp);
+      photoRig.root.position.set(photoPos.x, 0, photoPos.z);
+      photoRig.root.rotation.y = 0.8;
+      this.eraActorsGroup.add(photoRig.root);
+      this.photographerRig = photoRig;
+
+      // 1.4 Street Musicians Duo (interactive First-Person performance!)
+      for (let m = 0; m < 2; m++) {
+        const mRig = buildAnimatedCharacter(
+          {
+            skinColor: m === 0 ? 0xd1946a : 0xdea982,
+            coatColor: m === 0 ? 0x1e3a8a : 0x991b1b,
+            shirtColor: 0xfefce8,
+            pantsColor: 0x1c1917,
+            accentColor: 0xfacc15,
+            hatStyle: m === 0 ? 'andino' : 'panama',
+            hatColor: m === 0 ? 0x292524 : 0xf5ebd6,
+            outfitStyle: m === 0 ? 'poncho' : 'jacket',
+            hasScarf: true,
+            scarfColor: 0xfacc15,
+          },
+          'ally',
+          this.shadowTex,
+          0.98,
+        );
+        const guitar = createStreetGuitarMesh();
+        guitar.position.set(0.06, 1.05, 0.3);
+        guitar.rotation.z = -1.15;
+        mRig.bodyPivot.add(guitar);
+        mRig.root.position.set(this.musiciansPos.x - 0.7 + m * 1.4, 0, this.musiciansPos.z);
+        mRig.root.rotation.y = 0;
+        this.eraActorsGroup.add(mRig.root);
+        this.musicianRigs.push(mRig);
+      }
+
       for (let i = 0; i < 7; i++) {
         const rig = createPigeonMesh();
-        const px = -7.2 + Math.cos(i * 1.1) * 2.4;
-        const pz = 12.6 + Math.sin(i * 1.3) * 2.0;
-        rig.root.position.set(px, 0, pz);
+        const safeP = getSafeOutdoorAnchor(
+          era.venue,
+          -5.5 + Math.cos(i * 1.1) * 2.2,
+          12.0 + Math.sin(i * 1.3) * 1.8,
+          0.9,
+        );
+        rig.root.position.set(safeP.x, 0, safeP.z);
         rig.root.rotation.y = Math.random() * Math.PI * 2;
         this.eraActorsGroup.add(rig.root);
         this.pigeons.push({
           rig,
-          x: px,
+          x: safeP.x,
           y: 0,
-          z: pz,
+          z: safeP.z,
           vx: 0,
           vy: 0,
           vz: 0,
@@ -1790,6 +2197,16 @@ export class CarondeletEngine {
       this.raceSlowTimer = 0;
       this.raceSprintCd = 0;
       this.raceOffTrack = false;
+    this.freeRoamVehicle = 'foot';
+    this.airJumpsLeft = 1;
+    this.gliding = false;
+    if (this.glidePonchoRig) this.glidePonchoRig.root.visible = false;
+    this.raceElapsedSec = 0;
+    this.ghostSampleAccum = 0;
+    this.ghostRecord = [];
+    this.ghostPlayback = [];
+    this.ghostBestTime = null;
+    this.ghostMesh = null;
       this.missionTimerSec = isBike ? 38 : 30;
 
       const accentHex = isKart ? 0xfacc15 : isBike ? 0xec4899 : 0xfacc15;
@@ -1981,6 +2398,24 @@ export class CarondeletEngine {
         setRigCaneVisible(this.playerRig, false);
       }
       }
+
+      // A6 — Load Personal-Best Ghost Racer for this race!
+      try {
+        const raw = window.localStorage.getItem(`cronicas_ghost_v1_${era.id}`);
+        if (raw) {
+          const parsed = JSON.parse(raw) as { time?: number; pts?: Array<[number, number, number]> };
+          if (typeof parsed.time === 'number' && Array.isArray(parsed.pts) && parsed.pts.length > 2) {
+            this.ghostBestTime = parsed.time;
+            this.ghostPlayback = parsed.pts;
+            const gm = createGhostRacerMesh(isKart);
+            gm.position.set(parsed.pts[0][0], 0, parsed.pts[0][1]);
+            this.eraActorsGroup.add(gm);
+            this.ghostMesh = gm;
+          }
+        }
+      } catch {
+        // Ignore storage restrictions
+      }
     }
 
     // B1.1 — ECUAVÓLEY 3D OFICIAL 3 vs 3 (Colocador, Servidor y Volador por equipo!)
@@ -2087,7 +2522,7 @@ export class CarondeletEngine {
         [-18.5, -3.5], [18.5, -3.5], [-18.5, 17.5], [18.5, 17.5],
       ];
       const [rx, rz] = corners[Math.abs(era.index) % corners.length];
-      const safeR = resolvePlazaPosition(rx, rz, 0.5, era.venue);
+      const safeR = getSafeOutdoorAnchor(era.venue, rx, rz, 1.2);
       const relic = new THREE.Mesh(
         new THREE.OctahedronGeometry(0.46, 0),
         new THREE.MeshStandardMaterial({
@@ -2157,13 +2592,16 @@ export class CarondeletEngine {
     } else if (era.missionMode === 'relevo_mensajero') {
       this.missionTimerSec = 26;
       this.relayIndex = 0;
-      this.relayWaypoints = [
+      const rawRelay = [
         { x: -13, z: 3.5 },
         { x: 13, z: 4.5 },
         { x: 12, z: 16.0 },
         { x: -12, z: 16.5 },
         { x: 0, z: 18.8 },
       ];
+      this.relayWaypoints = rawRelay.map((pt) =>
+        getSafeOutdoorAnchor(era.venue, pt.x, pt.z, 1.4),
+      );
       const ring = new THREE.Mesh(
         new THREE.TorusGeometry(1.75, 0.16, 12, 28),
         new THREE.MeshStandardMaterial({
@@ -2268,6 +2706,16 @@ export class CarondeletEngine {
         this.eraActorsGroup.add(visionCone);
       }
 
+      const hpBar = createEnemyHealthBar();
+      rig.root.add(hpBar.group);
+      const maxHp = spawn.name.includes('Jefe') ? 5 : 3;
+      const hasShield = spawn.archetype === 'contraloria';
+      if (hasShield) {
+        const shield = createRiotShieldMesh();
+        shield.position.set(0, -0.36, 0.22);
+        rig.leftArm.add(shield);
+      }
+
       this.enemies.push({
         archetype: spawn.archetype,
         name: spawn.name,
@@ -2290,7 +2738,27 @@ export class CarondeletEngine {
         telegraphRing,
         visionCone,
         hasToken: false,
+        hp: maxHp,
+        maxHp,
+        hpBarGroup: hpBar.group,
+        hpBarFill: hpBar.fill,
+        hpBarMat: hpBar.fillMat,
+        hasShield,
       });
+    }
+
+    // 1.1 Surveillance Drone on modern episodes (2010–2025, non-memorial, non-race)
+    if (
+      era.sortYear >= 2010 &&
+      !era.isMemorial &&
+      !isRaceMode &&
+      era.missionMode !== 'partido_gol_2001' &&
+      era.missionMode !== 'tertulia_vasija_1950'
+    ) {
+      const dRig = createSurveillanceDroneMesh();
+      dRig.root.position.set(0, 2.75, 5.5);
+      this.eraActorsGroup.add(dRig.root);
+      this.droneActor = { rig: dRig, angle: 0, x: 0, z: 5.5, alive: true };
     }
 
     if (era.missionMode === 'partido_gol_2001') {
@@ -2852,25 +3320,121 @@ export class CarondeletEngine {
       }
     }
 
-    // B3. Interactive Ecuadorian Food Stall (15.6, 16.4) -> heals +1 HP with local phrase!
+    // B3. Interactive Ecuadorian Food Stall -> heals +1 HP with local phrase!
     if (
+      this.hasOutdoorProps &&
       this.foodStallCooldown <= 0 &&
-      Math.hypot(this.px - 15.6, this.pz - 16.4) < 3.5 &&
-      era.venue !== 'estadio_atahualpa_2001' &&
-      era.venue !== 'atlanta_1996' &&
-      era.venue !== 'giro_carapaz_2019' &&
-      era.venue !== 'bajada_coches_quito' &&
-      era.venue !== 'cancha_ecuavoley' &&
-      era.venue !== 'taller_guayasamin_1950'
+      Math.hypot(this.px - this.foodPos.x, this.pz - this.foodPos.z) < 3.5
     ) {
       this.foodStallCooldown = 18;
       this.stats.hp = Math.min(this.stats.maxHp, this.stats.hp + 1);
       this.audio.playOnomatopoeia('aplauso');
       void hapticTap('medium');
-      this.spawnParticleBurst(15.6, 1.6, 16.4, 14, [0xfacc15, 0xf97316, 0xffffff], 3.8);
+      this.spawnParticleBurst(this.foodPos.x, 1.6, this.foodPos.z, 14, [0xfacc15, 0xf97316, 0xffffff], 3.8);
       const phrases = ['¡CON YAPA, VECI! +1 VIDA', '¡QUÉ RICO, CALIENTITO! +1 VIDA', '¡DE UNA, VECI! +1 VIDA'];
       this.showCallout(phrases[Math.floor(Math.random() * phrases.length)], '#22C55E');
       this.emitHud(true);
+      return;
+    }
+
+    // 1.1 Interactive Espumilla Cart -> 12s Super Speed & Jump Boost!
+    if (
+      this.hasOutdoorProps &&
+      this.espumillaCooldown <= 0 &&
+      Math.hypot(this.px - this.espumillaPos.x, this.pz - this.espumillaPos.z) < 3.5
+    ) {
+      this.espumillaCooldown = 20;
+      this.espumillaBoostTimer = 12;
+      this.audio.playOnomatopoeia('aplauso');
+      void hapticTap('medium');
+      this.spawnParticleBurst(this.espumillaPos.x, 1.6, this.espumillaPos.z, 18, [0xf472b6, 0xfacc15, 0xffffff], 4.6);
+      this.showCallout('¡ESPUMILLA CON GRAJEAS! TURBO 12s', '#F472B6');
+      this.emitHud(true);
+      return;
+    }
+
+    // 1.4 Street Musicians Duo -> First-Person Live Performance + Recruit 2 Allies!
+    if (
+      this.hasOutdoorProps &&
+      this.musiciansCooldown <= 0 &&
+      Math.hypot(this.px - this.musiciansPos.x, this.pz - this.musiciansPos.z) < 3.6
+    ) {
+      this.musiciansCooldown = 28;
+      this.clearInputs();
+      this.playerRig.root.visible = false;
+      this.audio.playEraMotif(1940);
+      this.spawnParticleBurst(this.musiciansPos.x, 1.8, this.musiciansPos.z, 20, [0xfacc15, 0x38bdf8, 0xf472b6], 4.5);
+      this.cutscene = {
+        kind: 'musicos_fp',
+        timer: 3.0,
+        caption: '¡SERENATA QUITEÑA EN VIVO!',
+        subtext: 'Los músicos animan a los vecinos a unirse a tu marcha',
+      };
+      this.emitHud(true);
+      return;
+    }
+
+    // 2.3 Interactive Street Hydrant -> Pressurized Water Fountain slows guards!
+    if (
+      this.hasOutdoorProps &&
+      this.hydrantCooldown <= 0 &&
+      Math.hypot(this.px - this.hydrantPos.x, this.pz - this.hydrantPos.z) < 3.4
+    ) {
+      this.activateHydrant();
+      return;
+    }
+
+    // 2.3 Interactive Camaretas Fireworks Crate -> Lures all guards!
+    if (
+      this.hasOutdoorProps &&
+      this.fireworksCooldown <= 0 &&
+      Math.hypot(this.px - this.fireworksPos.x, this.pz - this.fireworksPos.z) < 3.4
+    ) {
+      this.activateFireworksCrate();
+      return;
+    }
+
+    // E2 — Interactive Ecuadorian Easter Egg Secret!
+    if (
+      this.hasOutdoorProps &&
+      !this.easterEggFound &&
+      Math.hypot(this.px - this.easterEggPos.x, this.pz - this.easterEggPos.z) < 3.2
+    ) {
+      this.easterEggFound = true;
+      if (this.easterEggMesh) this.easterEggMesh.visible = false;
+      this.walletPlatica += 35;
+      this.stats.platica += 35;
+      this.callbacks.onWalletChange(35);
+      this.audio.playOnomatopoeia('billete');
+      void hapticTap('medium');
+      this.spawnParticleBurst(this.easterEggPos.x, 1.2, this.easterEggPos.z, 22, [0xfacc15, 0x38bdf8, 0xf472b6], 5.6);
+      this.spawnFloatingText(this.easterEggPos.x, 2.2, this.easterEggPos.z, '+$35 ¡SECRETO!', '#FACC15');
+      const facts = [
+        'DATO: Quito fue el 1.º Patrimonio de la Humanidad (1978)',
+        'DATO: El sombrero de paja toquilla nace en Montecristi',
+        'DATO: Ecuador es el país con más colibríes por km²',
+        'DATO: Las Galápagos inspiraron la teoría de la evolución',
+        'DATO: El Chimborazo es el punto más cercano al sol',
+      ];
+      this.showCallout(facts[Math.abs(era.index) % facts.length], '#FACC15', '¡SECRETO!');
+      this.emitHud(true);
+      return;
+    }
+
+    // E3 — Pet your 3D Companion in live gameplay (happy hearts + halves skill cooldown!)
+    if (
+      this.petRig &&
+      this.petPetCooldown <= 0 &&
+      Math.hypot(this.px - this.petX, this.pz - this.petZ) < 2.9
+    ) {
+      this.petPetCooldown = 8;
+      this.petHappyTimer = 2.2;
+      this.petSkillTimer = Math.max(1.0, this.petSkillTimer * 0.5);
+      this.audio.playPickup();
+      void hapticTap('light');
+      this.spawnParticleBurst(this.petX, 1.1, this.petZ, 16, [0xf472b6, 0xef4444, 0xfacc15], 4.2);
+      this.spawnFloatingText(this.petX, 1.85, this.petZ, '♥ ¡FELIZ!', '#F472B6');
+      this.showCallout('¡MASCOTA FELIZ! HABILIDAD MÁS RÁPIDA', '#F472B6');
       return;
     }
 
@@ -3026,8 +3590,37 @@ export class CarondeletEngine {
     this.callbacks.onDialogueChange(dialogue);
   }
 
+  private activateHydrant(): void {
+    this.hydrantCooldown = 14;
+    this.hydrantSprayTimer = 5.0;
+    this.audio.playOnomatopoeia('boom');
+    void hapticTap('medium');
+    this.spawnParticleBurst(this.hydrantPos.x, 1.2, this.hydrantPos.z, 24, [0x38bdf8, 0xbae6fd, 0xffffff], 6.0);
+    this.showCallout('¡CHORRO DE AGUA! GUARDIAS MOJADOS', '#38BDF8', '¡SPLASH!');
+  }
+
+  private activateFireworksCrate(): void {
+    this.fireworksCooldown = 16;
+    this.fireworksDistractTimer = 5.0;
+    this.audio.playOnomatopoeia('boom');
+    this.audio.playStadiumHorn();
+    void hapticTap('heavy');
+    this.spawnParticleBurst(this.fireworksPos.x, 1.8, this.fireworksPos.z, 28, [0xfacc15, 0x1d4ed8, 0xdc2626], 7.0);
+    this.showCallout('¡CAMARETAS! GUARDIAS DISTRAÍDOS', '#FACC15', '¡PUM!');
+  }
+
   private performDenuncia(): void {
     if (this.denunciaCooldown > 0) return;
+
+    // 2.4 Ground Slam (Caída con Onda de Choque) when pressing VOZ in mid-air!
+    if (!this.grounded && this.py > 0.35 && !this.groundSlamActive) {
+      this.groundSlamActive = true;
+      this.pvy = -22.5;
+      this.denunciaCooldown = 0.55;
+      this.audio.playDash();
+      return;
+    }
+
     const mods = getPlayerUpgradeModifiers(this.unlockedUpgrades);
     const passive = getSkinPassive(this.selectedSkinId);
     const radius = 4.4 * mods.denunciaRadiusMult * passive.radiusMult;
@@ -3041,23 +3634,40 @@ export class CarondeletEngine {
     this.playerRig.scaleY = 0.82;
     this.playerRig.scaleZ = 1.24;
 
+    // 2.3 Also trigger Hydrant or Camaretas if hit by VOZ wave!
+    if (this.hasOutdoorProps) {
+      if (this.hydrantCooldown <= 0 && Math.hypot(this.px - this.hydrantPos.x, this.pz - this.hydrantPos.z) <= radius + 1.5) {
+        this.activateHydrant();
+      }
+      if (this.fireworksCooldown <= 0 && Math.hypot(this.px - this.fireworksPos.x, this.pz - this.fireworksPos.z) <= radius + 1.5) {
+        this.activateFireworksCrate();
+      }
+    }
+
+    // 1.1 Short-circuit hovering Surveillance Drone with VOZ!
+    if (
+      this.droneActor &&
+      this.droneActor.alive &&
+      Math.hypot(this.droneActor.x - this.px, this.droneActor.z - this.pz) <= radius + 1.8
+    ) {
+      this.droneActor.alive = false;
+      this.eraActorsGroup.remove(this.droneActor.rig.root);
+      this.spawnParticleBurst(this.droneActor.x, 2.6, this.droneActor.z, 24, [0x38bdf8, 0xfacc15, 0xef4444], 6.5);
+      this.spawnFloatingText(this.droneActor.x, 3.0, this.droneActor.z, '+$15 ¡HACKEADO!', '#38BDF8');
+      this.walletPlatica += 15;
+      this.callbacks.onWalletChange(15);
+      this.audio.playOnomatopoeia('boom');
+      this.showCallout('¡DRON HACKEADO! +15 PLATICA', '#38BDF8', '¡ZAP!');
+    }
+
     let hitCount = 0;
-    for (const enemy of this.enemies) {
+    for (const enemy of [...this.enemies]) {
       const dx = enemy.x - this.px;
       const dz = enemy.z - this.pz;
       const dist = Math.hypot(dx, dz);
       if (dist <= radius) {
         hitCount += 1;
-        const nx = dist > 0.01 ? dx / dist : Math.sin(this.pFacing);
-        const nz = dist > 0.01 ? dz / dist : Math.cos(this.pFacing);
-        enemy.vx = nx * 13.5;
-        enemy.vz = nz * 13.5;
-        enemy.state = 'stunned';
-        enemy.stateTimer = 1.5;
-        enemy.hasToken = false;
-        (enemy.telegraphRing.material as THREE.MeshBasicMaterial).opacity = 0;
-        triggerCharacterHitFlash(enemy.rig, 0.09);
-        this.spawnParticleBurst(enemy.x, 1.4, enemy.z, 12, [0xf4c430, 0xd62828, 0x1d4ed8], 5.2);
+        this.damageEnemy(enemy, 1, dx, dz, 1.5);
       }
     }
 
@@ -3098,6 +3708,7 @@ export class CarondeletEngine {
 
     if (hitCount > 0) {
       this.addCombo(hitCount);
+      if (this.comboCount >= 3) this.triggerPhotographerSnap();
       this.registerWaveStuns(hitCount);
       void hapticTap('medium');
       this.audio.playOnomatopoeia('zas');
@@ -3417,6 +4028,18 @@ export class CarondeletEngine {
 
     if (simDt > 0) {
       if (this.foodStallCooldown > 0) this.foodStallCooldown = Math.max(0, this.foodStallCooldown - simDt);
+      if (this.espumillaCooldown > 0) this.espumillaCooldown = Math.max(0, this.espumillaCooldown - simDt);
+      if (this.espumillaBoostTimer > 0) this.espumillaBoostTimer = Math.max(0, this.espumillaBoostTimer - simDt);
+      if (this.hydrantCooldown > 0) this.hydrantCooldown = Math.max(0, this.hydrantCooldown - simDt);
+      if (this.hydrantSprayTimer > 0) this.hydrantSprayTimer = Math.max(0, this.hydrantSprayTimer - simDt);
+      if (this.fireworksCooldown > 0) this.fireworksCooldown = Math.max(0, this.fireworksCooldown - simDt);
+      if (this.fireworksDistractTimer > 0) this.fireworksDistractTimer = Math.max(0, this.fireworksDistractTimer - simDt);
+      if (this.photographerCooldown > 0) this.photographerCooldown = Math.max(0, this.photographerCooldown - simDt);
+      if (this.musiciansCooldown > 0) this.musiciansCooldown = Math.max(0, this.musiciansCooldown - simDt);
+      if (this.petPetCooldown > 0) this.petPetCooldown = Math.max(0, this.petPetCooldown - simDt);
+      if (this.petHappyTimer > 0) this.petHappyTimer = Math.max(0, this.petHappyTimer - simDt);
+      if (this.fireworksShowTimer > 0) this.fireworksShowTimer = Math.max(0, this.fireworksShowTimer - simDt);
+      if (this.crowdCheerTimer > 0) this.crowdCheerTimer = Math.max(0, this.crowdCheerTimer - simDt);
       this.stats.elapsedSeconds += simDt;
       if (this.speedBoostTimer > 0) {
         this.speedBoostTimer = Math.max(0, this.speedBoostTimer - simDt);
@@ -3542,6 +4165,20 @@ export class CarondeletEngine {
       this.blackoutDark = false;
     }
 
+    // A3 — Live Blackout Flashlight cone ahead of player!
+    if (this.blackoutDark && this.phase === 'playing') {
+      this.playerFlashlight.intensity = 6.2;
+      this.playerFlashlight.position.set(this.px, 1.9, this.pz);
+      this.blackoutLightTarget.position.set(
+        this.px + Math.sin(this.pFacing) * 7.5,
+        0.5,
+        this.pz + Math.cos(this.pFacing) * 7.5,
+      );
+      this.blackoutLightTarget.updateMatrixWorld();
+    } else {
+      this.playerFlashlight.intensity = 0;
+    }
+
     this.world.updateAmbient(this.elapsed, this.blackoutDark, this.isRaining, this.goalScored2001);
 
     if (this.leaderRig && !this.activeDialogue) {
@@ -3553,6 +4190,7 @@ export class CarondeletEngine {
     if (this.informantRig && !this.activeDialogue) {
       animateCharacterRig(this.informantRig, dt, this.elapsed, 0, 0, {
         talking: false,
+        cheering: this.crowdCheerTimer > 0,
         baseScale: 1.0,
       });
     }
@@ -3601,6 +4239,77 @@ export class CarondeletEngine {
         p.rig.root.rotation.x = Math.max(0, Math.sin(p.phase) - 0.65) * 0.7;
       }
       p.rig.root.position.set(p.x, p.y, p.z);
+    }
+
+    // 1.2 Animate Street Photographer looking toward player
+    if (this.photographerRig) {
+      this.photographerRig.root.rotation.y = Math.atan2(
+        this.px - this.photographerRig.root.position.x,
+        this.pz - this.photographerRig.root.position.z,
+      );
+      animateCharacterRig(this.photographerRig, dt, this.elapsed, 0, 0, { baseScale: 0.96 });
+    }
+
+    // 1.4 Animate Street Musicians strumming guitars (extra lively during FP cutscene!)
+    const musicBoost = this.cutscene?.kind === 'musicos_fp' ? 1.8 : 1.0;
+    for (let m = 0; m < this.musicianRigs.length; m++) {
+      const mr = this.musicianRigs[m];
+      animateCharacterRig(mr, dt, this.elapsed, 0, 0, { baseScale: 0.98 });
+      mr.leftArm.rotation.x = -0.95;
+      mr.leftArm.rotation.z = -0.25;
+      mr.rightArm.rotation.x = -0.9 + Math.sin(this.elapsed * 11 * musicBoost + m) * 0.32;
+      mr.bodyPivot.rotation.z = Math.sin(this.elapsed * 3.5 * musicBoost + m) * 0.08;
+    }
+    if (this.cutscene?.kind === 'musicos_fp' && Math.random() < 0.45) {
+      this.spawnParticleBurst(this.musiciansPos.x + (Math.random() - 0.5) * 1.4, 1.9, this.musiciansPos.z, 1, [0xfacc15, 0x38bdf8, 0xf472b6], 2.5);
+    }
+
+    // 2.3 Hydrant water spray & Camaretas firework sparks
+    if (this.hydrantSprayTimer > 0 && Math.random() < 0.75) {
+      this.spawnParticleBurst(this.hydrantPos.x, 1.0, this.hydrantPos.z, 3, [0x38bdf8, 0xbae6fd, 0xffffff], 5.2);
+    }
+    if (this.fireworksDistractTimer > 0 && Math.random() < 0.55) {
+      this.spawnParticleBurst(this.fireworksPos.x, 2.2 + Math.random() * 2.5, this.fireworksPos.z, 4, [0xfacc15, 0x1d4ed8, 0xdc2626], 6.5);
+    }
+
+    // 1.1 Update Hovering Surveillance Drone
+    if (this.droneActor && this.droneActor.alive) {
+      this.droneActor.angle += dt * 0.65;
+      this.droneActor.x = Math.cos(this.droneActor.angle) * 7.2;
+      this.droneActor.z = 5.5 + Math.sin(this.droneActor.angle * 1.4) * 5.2;
+      const y = 2.75 + Math.sin(this.elapsed * 3.5) * 0.22;
+      this.droneActor.rig.root.position.set(this.droneActor.x, y, this.droneActor.z);
+      this.droneActor.rig.root.rotation.y = -this.droneActor.angle;
+      for (const r of this.droneActor.rig.rotors) r.rotation.y += dt * 32;
+      if (
+        this.phase === 'playing' &&
+        Math.hypot(this.px - this.droneActor.x, this.pz - this.droneActor.z) < 1.9
+      ) {
+        this.stealthAlertRatio = clamp(this.stealthAlertRatio + dt * 0.9, 0, 1);
+      }
+    }
+
+    // 2.1 Aerial Tricolor Victory Fireworks Show!
+    if (this.fireworksShowTimer > 0 && Math.random() < 0.18) {
+      const fx = this.px + (Math.random() - 0.5) * 18;
+      const fy = 6.5 + Math.random() * 5.5;
+      const fz = this.pz - 6 + (Math.random() - 0.5) * 12;
+      this.spawnParticleBurst(fx, fy, fz, 26, [0xfacc15, 0x1d4ed8, 0xdc2626, 0xffffff], 8.2);
+      this.audio.playPickup();
+    }
+
+    // 1.3 Update Floating 3D Damage & Coin Numbers
+    for (let i = this.floatingTexts.length - 1; i >= 0; i--) {
+      const ft = this.floatingTexts[i];
+      ft.life -= dt;
+      ft.sprite.position.y += ft.vy * dt;
+      ft.sprite.material.opacity = clamp(ft.life / ft.maxLife, 0, 1);
+      if (ft.life <= 0) {
+        this.scene.remove(ft.sprite);
+        ft.sprite.material.map?.dispose();
+        ft.sprite.material.dispose();
+        this.floatingTexts.splice(i, 1);
+      }
     }
   }
 
@@ -3666,8 +4375,10 @@ export class CarondeletEngine {
     }
 
     if (this.jumpBufferTimer > 0 && this.coyoteTimer > 0) {
-      this.pvy = 9.4;
+      this.pvy = this.espumillaBoostTimer > 0 ? 12.2 : 9.4;
       this.grounded = false;
+      this.airJumpsLeft = 1;
+      this.gliding = false;
       this.coyoteTimer = 0;
       this.jumpBufferTimer = 0;
       this.playerRig.scaleX = 0.84;
@@ -3675,6 +4386,18 @@ export class CarondeletEngine {
       this.playerRig.scaleZ = 0.84;
       this.audio.playJump();
       this.spawnParticleBurst(this.px, 0.15, this.pz, 6, [0xe4dac6, 0xffffff], 2.5);
+    } else if (this.justPressed.has('Space') && !this.grounded && this.airJumpsLeft > 0) {
+      // A1 — Double Jump + Open Andean Poncho Glide!
+      this.airJumpsLeft = 0;
+      this.gliding = true;
+      this.pvy = 8.6;
+      this.jumpBufferTimer = 0;
+      this.playerRig.scaleX = 0.9;
+      this.playerRig.scaleY = 1.15;
+      this.playerRig.scaleZ = 0.9;
+      this.audio.playDash();
+      this.spawnParticleBurst(this.px, this.py + 0.6, this.pz, 14, [0xfacc15, 0x1d4ed8, 0xdc2626], 4.2);
+      this.showCallout('¡PLANEO ANDINO!', '#38BDF8');
     }
 
     if (
@@ -3687,13 +4410,40 @@ export class CarondeletEngine {
       this.invulnTimer = Math.max(this.invulnTimer, 0.28);
       const dx = len > 0 ? ix : Math.sin(this.pFacing);
       const dz = len > 0 ? iz : Math.cos(this.pFacing);
-      this.pvx = dx * 18.5;
-      this.pvz = dz * 18.5;
+      // A3 — Rain slippery hydro-slide dash (+32% speed + water splash!)
+      const dashSpd = this.isRaining ? 24.4 : 18.5;
+      this.pvx = dx * dashSpd;
+      this.pvz = dz * dashSpd;
       this.playerRig.scaleX = 0.82;
       this.playerRig.scaleY = 0.92;
       this.playerRig.scaleZ = 1.25;
       this.audio.playDash();
-      this.spawnParticleBurst(this.px, 0.5, this.pz, 8, [0xf4c430, 0x1d4ed8, 0xd62828], 3.8);
+      this.spawnParticleBurst(
+        this.px,
+        0.5,
+        this.pz,
+        this.isRaining ? 14 : 8,
+        this.isRaining ? [0x38bdf8, 0xbae6fd, 0xffffff] : [0xf4c430, 0x1d4ed8, 0xd62828],
+        this.isRaining ? 5.2 : 3.8,
+      );
+
+      // 2.1 Perfect Dodge («¡PILAS!») when dashing right next to an active enemy!
+      for (const en of this.enemies) {
+        if (en.state !== 'stunned' && Math.hypot(en.x - this.px, en.z - this.pz) < 3.4) {
+          this.slowMoTimer = 0.32;
+          this.dashCooldown = 0;
+          en.state = 'stunned';
+          en.stateTimer = 3.2;
+          en.hasToken = false;
+          triggerCharacterHitFlash(en.rig, 0.16);
+          this.spawnParticleBurst(en.x, 1.5, en.z, 18, [0xfacc15, 0x38bdf8, 0xffffff], 6.0);
+          this.audio.playPickup();
+          void hapticTap('heavy');
+          this.triggerCrowdCheer();
+          this.showCallout('¡PILAS! ESQUIVE PERFECTO', '#FACC15', '¡ZAS!');
+          break;
+        }
+      }
     }
 
     if (this.justPressed.has('KeyE')) {
@@ -3703,7 +4453,10 @@ export class CarondeletEngine {
     if (this.dashTimer > 0) {
       this.dashTimer = Math.max(0, this.dashTimer - dt);
     } else {
-      const boostMult = this.speedBoostTimer > 0 ? 1.42 : 1.0;
+      const boostMult =
+        (this.speedBoostTimer > 0 ? 1.42 : 1.0) *
+        (this.espumillaBoostTimer > 0 ? 1.35 : 1.0) *
+        (this.isFreeRoam && this.freeRoamVehicle !== 'foot' ? 1.52 : 1.0);
       const dailyMult = this.dailyModifier === 'double_speed' ? 1.38 : 1.0;
       const racePenalty = (this.raceSlowTimer > 0 ? 0.52 : 1.0) * (this.raceOffTrack ? 0.58 : 1.0);
       const passive = getSkinPassive(this.selectedSkinId);
@@ -3713,19 +4466,54 @@ export class CarondeletEngine {
       const accel = 1 - Math.exp(-15 * dt);
       this.pvx += (targetVx - this.pvx) * accel;
       this.pvz += (targetVz - this.pvz) * accel;
+      if (this.espumillaBoostTimer > 0 && Math.random() < 0.35) {
+        this.spawnParticleBurst(this.px, 0.35, this.pz, 1, [0xf472b6, 0xfacc15], 2.0);
+      }
     }
 
     if (!this.grounded || this.pvy > 0) {
       this.pvy -= 26.5 * dt;
+      // A1 — Cushioned glide fall while Poncho is open!
+      if (this.gliding && this.pvy < -2.35 && !this.groundSlamActive) {
+        this.pvy = -2.35;
+      }
       this.py += this.pvy * dt;
       if (this.py <= 0) {
         this.py = 0;
         this.pvy = 0;
         this.grounded = true;
+        this.airJumpsLeft = 1;
+        this.gliding = false;
+        if (this.glidePonchoRig) this.glidePonchoRig.root.visible = false;
         this.playerRig.scaleX = 1.22;
         this.playerRig.scaleY = 0.78;
         this.playerRig.scaleZ = 1.22;
         this.audio.playLand();
+
+        // 2.4 Ground Slam shockwave on impact!
+        if (this.groundSlamActive) {
+          this.groundSlamActive = false;
+          this.cameraTrauma = Math.min(1, this.cameraTrauma + 0.45);
+          this.shockwaveTimer = 0.42;
+          this.shockwaveMaxScale = 7.2;
+          this.shockwaveRing.position.set(this.px, 0.12, this.pz);
+          this.audio.playOnomatopoeia('boom');
+          void hapticTap('heavy');
+          this.spawnParticleBurst(this.px, 0.3, this.pz, 26, [0xfacc15, 0x38bdf8, 0xffffff], 7.4);
+          let slamHits = 0;
+          for (const en of [...this.enemies]) {
+            if (Math.hypot(en.x - this.px, en.z - this.pz) <= 6.2) {
+              slamHits += 1;
+              this.damageEnemy(en, 2, en.x - this.px, en.z - this.pz, 2.4, true);
+            }
+          }
+          if (slamHits > 0) {
+            this.addCombo(slamHits);
+            this.registerWaveStuns(slamHits);
+            this.triggerCrowdCheer();
+          }
+          this.showCallout('¡PISOTÓN CRIOLLO!', '#FACC15', '¡BOOM!');
+        }
       }
     }
 
@@ -3812,6 +4600,25 @@ export class CarondeletEngine {
     if (emote === 'bandera' && this.handFlagMesh) {
       this.playerRig.rightArm.rotation.x = -2.45 + Math.sin(this.elapsed * 9) * 0.14;
       this.handFlagMesh.rotation.y = Math.sin(this.elapsed * 12) * 0.28;
+    }
+
+    // A1 — Animate open fluttering Andean Poncho & condor arms while gliding!
+    if (this.glidePonchoRig) {
+      const showGlide = this.gliding && !this.grounded && !this.groundSlamActive;
+      this.glidePonchoRig.root.visible = showGlide;
+      if (showGlide) {
+        const flutter = Math.sin(this.elapsed * 18) * 0.18;
+        this.glidePonchoRig.wingL.rotation.z = 0.22 + flutter;
+        this.glidePonchoRig.wingR.rotation.z = -0.22 - flutter;
+        this.glidePonchoRig.tail.rotation.x = 0.28 + Math.cos(this.elapsed * 14) * 0.14;
+        this.playerRig.leftArm.rotation.z = -1.05;
+        this.playerRig.rightArm.rotation.z = 1.05;
+        this.playerRig.leftArm.rotation.x = -0.25;
+        this.playerRig.rightArm.rotation.x = -0.25;
+        if (Math.random() < 0.3) {
+          this.spawnParticleBurst(this.px, this.py + 1.0, this.pz, 1, [0xfacc15, 0x38bdf8], 1.6);
+        }
+      }
     }
   }
 
@@ -3968,20 +4775,32 @@ export class CarondeletEngine {
         a.walkPhase += speed * dt * 3.0;
       }
 
-      // Allies automatically push & stun enemies that get too close!
-      if (a.bumpCooldown <= 0) {
+      // A5 — Subtle Ally Roles (empuje / distractor / apoyo)
+      a.roleCd = Math.max(0, a.roleCd - dt);
+      if (a.role === 'apoyo' && a.roleCd <= 0 && this.stats.hp === 1 && this.stats.hp < this.stats.maxHp) {
+        a.roleCd = 35;
+        this.stats.hp += 1;
+        this.spawnParticleBurst(a.x, 1.4, a.z, 10, [0x22c55e, 0x86efac], 3.2);
+        this.spawnFloatingText(a.x, 2.2, a.z, '¡Ánimo! +1', '#4ADE80');
+      } else if (a.roleCd <= 0 && a.bumpCooldown <= 0) {
         for (const e of this.enemies) {
           if (e.state === 'stunned') continue;
           const ed = Math.hypot(e.x - a.x, e.z - a.z);
-          if (ed < 1.9) {
-            a.bumpCooldown = 1.6;
+          if (ed < (a.role === 'distractor' ? 3.2 : 2.0)) {
+            a.bumpCooldown = 2.0;
+            a.roleCd = a.role === 'distractor' ? 11.0 : 9.5;
             e.state = 'stunned';
-            e.stateTimer = 1.3;
+            e.stateTimer = a.role === 'distractor' ? 1.0 : 0.85;
             e.hasToken = false;
-            e.vx = ((e.x - a.x) / Math.max(0.1, ed)) * 10;
-            e.vz = ((e.z - a.z) / Math.max(0.1, ed)) * 10;
-            triggerCharacterHitFlash(e.rig, 0.09);
-            this.spawnParticleBurst(e.x, 1.3, e.z, 8, [0xf4c430, 0x16a34a], 4.0);
+            if (a.role === 'empuje') {
+              e.vx = ((e.x - a.x) / Math.max(0.1, ed)) * 7.5;
+              e.vz = ((e.z - a.z) / Math.max(0.1, ed)) * 7.5;
+              this.spawnFloatingText(a.x, 2.1, a.z, '¡Pasa!', '#FACC15');
+            } else {
+              this.spawnParticleBurst(e.x, 1.5, e.z, 10, [0xf8fafc, 0x38bdf8], 3.4);
+              this.spawnFloatingText(a.x, 2.1, a.z, '¡Volantes!', '#38BDF8');
+            }
+            triggerCharacterHitFlash(e.rig, 0.08);
             break;
           }
         }
@@ -4137,6 +4956,29 @@ export class CarondeletEngine {
         }
       }
 
+      // 2.3 Hydrant water spray slows & pushes back enemies; Camaretas lure guards!
+      if (this.hydrantSprayTimer > 0) {
+        const hdx = e.x - this.hydrantPos.x;
+        const hdz = e.z - this.hydrantPos.z;
+        const hDist = Math.hypot(hdx, hdz);
+        if (hDist < 6.5 && hDist > 0.01) {
+          e.vx = (hdx / hDist) * 4.5;
+          e.vz = (hdz / hDist) * 4.5;
+        }
+      } else if (this.fireworksDistractTimer > 0 && e.state !== 'stunned') {
+        const fdx = this.fireworksPos.x - e.x;
+        const fdz = this.fireworksPos.z - e.z;
+        const fDist = Math.hypot(fdx, fdz);
+        if (fDist > 1.8) {
+          e.vx = (fdx / fDist) * 4.8;
+          e.vz = (fdz / fDist) * 4.8;
+          e.facing = Math.atan2(fdx, fdz);
+        } else {
+          e.vx = 0;
+          e.vz = 0;
+        }
+      }
+
       const resolved = resolvePlazaPosition(e.x + e.vx * dt, e.z + e.vz * dt, 0.7, era.venue);
       const moved = Math.hypot(resolved.x - e.x, resolved.z - e.z);
       e.x = resolved.x;
@@ -4145,6 +4987,7 @@ export class CarondeletEngine {
 
       e.rig.root.position.set(e.x, 0, e.z);
       e.rig.root.rotation.y = e.facing;
+      e.hpBarGroup.lookAt(this.camera.position);
       e.telegraphRing.position.set(e.x, 0.055, e.z);
 
       if (e.visionCone) {
@@ -4218,13 +5061,9 @@ export class CarondeletEngine {
 
       if (p.deflected) {
         let hitEnemy = false;
-        for (const en of this.enemies) {
+        for (const en of [...this.enemies]) {
           if (Math.hypot(p.x - en.x, p.z - en.z) < 1.35) {
-            en.state = 'stunned';
-            en.stateTimer = 2.2;
-            en.hasToken = false;
-            triggerCharacterHitFlash(en.rig, 0.14);
-            this.spawnParticleBurst(en.x, 1.3, en.z, 14, [0x38bdf8, 0xfacc15], 5.5);
+            this.damageEnemy(en, 2, p.vx, p.vz, 2.2);
             hitEnemy = true;
             this.registerWaveStuns(1);
             break;
@@ -4264,6 +5103,17 @@ export class CarondeletEngine {
       return;
     }
     if (this.invulnTimer > 0 || this.phase !== 'playing') return;
+    // 2.2 Tortuga active shield absorbs 1 hit for 0 damage!
+    if (this.selectedPetId === 'tortuga' && this.tortugaShieldReady) {
+      this.tortugaShieldReady = false;
+      this.petSkillTimer = 25;
+      this.invulnTimer = 1.4;
+      this.spawnParticleBurst(this.px, 1.2, this.pz, 22, [0x22c55e, 0x86efac, 0xfacc15], 5.5);
+      this.audio.playPickup();
+      void hapticTap('medium');
+      this.showCallout('¡ESCUDO TORTUGA! 0 DAÑO', '#22C55E');
+      return;
+    }
     // Taking damage interrupts active vigil channeling or timing minigame!
     this.channelProgress = 0;
     this.channelTarget = null;
@@ -4366,6 +5216,12 @@ export class CarondeletEngine {
       if (this.cutscene.kind === 'tiktok' || this.cutscene.kind === 'intro_dance') {
         _v1.set(LEADER_POS.x, 1.55, LEADER_POS.z + 3.4);
         _v2.set(LEADER_POS.x, 1.25, LEADER_POS.z);
+        this.camPos.lerp(_v1, 1 - Math.exp(-8 * dt));
+        this.camLook.lerp(_v2, 1 - Math.exp(-8 * dt));
+      } else if (this.cutscene.kind === 'musicos_fp') {
+        // 1.4 True First-Person close-up watching the street musicians strum their guitars!
+        _v1.set(this.musiciansPos.x + Math.sin(this.elapsed * 0.9) * 0.45, 1.52, this.musiciansPos.z + 2.35);
+        _v2.set(this.musiciansPos.x, 1.26, this.musiciansPos.z);
         this.camPos.lerp(_v1, 1 - Math.exp(-8 * dt));
         this.camLook.lerp(_v2, 1 - Math.exp(-8 * dt));
       } else if (this.cutscene.kind === 'gol_2001' && this.cutscene.shot === 'crowd') {
@@ -4531,7 +5387,7 @@ export class CarondeletEngine {
       },
     ];
     for (const cfg of configs) {
-      const safe = resolvePlazaPosition(cfg.x, cfg.z, 0.8, era.venue);
+      const safe = getSafeOutdoorAnchor(era.venue, cfg.x, cfg.z, 1.2);
       const rig = buildAnimatedCharacter(cfg.look, 'ally', this.shadowTex, 0.94);
       rig.root.position.set(safe.x, 0, safe.z);
       this.eraActorsGroup.add(rig.root);
@@ -4613,6 +5469,9 @@ export class CarondeletEngine {
     telegraphRing.rotation.x = -Math.PI / 2;
     telegraphRing.position.set(pos.x, 0.055, pos.z);
     this.eraActorsGroup.add(telegraphRing);
+    const waveHpBar = createEnemyHealthBar();
+    rig.root.add(waveHpBar.group);
+    const waveMaxHp = label.includes('Jefe') ? 5 : 3;
     this.enemies.push({
       archetype: arch,
       name: label,
@@ -4634,6 +5493,11 @@ export class CarondeletEngine {
       chargeDirZ: 1,
       telegraphRing,
       hasToken: false,
+      hp: waveMaxHp,
+      maxHp: waveMaxHp,
+      hpBarGroup: waveHpBar.group,
+      hpBarFill: waveHpBar.fill,
+      hpBarMat: waveHpBar.fillMat,
     });
     this.spawnParticleBurst(pos.x, 1.2, pos.z, 10, [0xef4444, 0xfacc15], 4.0);
   }
@@ -4658,7 +5522,7 @@ export class CarondeletEngine {
       npc.rig.root.rotation.y = npc.facing;
       npc.halo.position.set(npc.x, 0.04, npc.z);
       animateCharacterRig(npc.rig, dt, this.elapsed, 0.8, npc.walkPhase, {
-        cheering: npc.kind === 'musico',
+        cheering: npc.kind === 'musico' || this.crowdCheerTimer > 0,
         baseScale: 0.94,
       });
     }
@@ -4734,6 +5598,8 @@ export class CarondeletEngine {
     });
     if (this.relayRing) this.relayRing.visible = false;
     this.missionTimerSec = null;
+    this.fireworksShowTimer = 4.5;
+    this.triggerCrowdCheer();
     if (!era.isMemorial) {
       this.walletPlatica += 60;
       this.callbacks.onWalletChange(60);
@@ -4829,6 +5695,16 @@ export class CarondeletEngine {
       // B1.2 — FÍSICA REAL DE COCHES DE MADERA EN CIRCUITO URBANO (COLISIONES CON CASAS Y COCHES + ERRORES IA)
       if (era.missionMode === 'coches_madera') {
         this.raceOffTrack = false;
+    this.freeRoamVehicle = 'foot';
+    this.airJumpsLeft = 1;
+    this.gliding = false;
+    if (this.glidePonchoRig) this.glidePonchoRig.root.visible = false;
+    this.raceElapsedSec = 0;
+    this.ghostSampleAccum = 0;
+    this.ghostRecord = [];
+    this.ghostPlayback = [];
+    this.ghostBestTime = null;
+    this.ghostMesh = null;
         let aheadCount = 0;
 
         // 1. Mover los 3 coches de madera rivales con física real y errores de manejo en curvas
@@ -5035,6 +5911,34 @@ export class CarondeletEngine {
         }
       }
 
+      // A6 — Record & replay Personal-Best Ghost Racer!
+      if (!this.raceFinished) {
+        this.raceElapsedSec += dt;
+        this.ghostSampleAccum += dt;
+        if (this.ghostSampleAccum >= 0.15) {
+          this.ghostSampleAccum -= 0.15;
+          this.ghostRecord.push([
+            Math.round(this.px * 100) / 100,
+            Math.round(this.pz * 100) / 100,
+            Math.round(this.pFacing * 100) / 100,
+          ]);
+        }
+        if (this.ghostMesh && this.ghostPlayback.length > 1) {
+          const idxF = this.raceElapsedSec / 0.15;
+          const i0 = Math.min(this.ghostPlayback.length - 1, Math.floor(idxF));
+          const i1 = Math.min(this.ghostPlayback.length - 1, i0 + 1);
+          const frac = idxF - Math.floor(idxF);
+          const p0 = this.ghostPlayback[i0];
+          const p1 = this.ghostPlayback[i1];
+          this.ghostMesh.position.set(
+            p0[0] + (p1[0] - p0[0]) * frac,
+            0,
+            p0[1] + (p1[1] - p0[1]) * frac,
+          );
+          this.ghostMesh.rotation.y = p0[2];
+        }
+      }
+
       // 3. Pulse active checkpoint gate & check player crossing
       if (!this.raceFinished && this.raceWaypoints.length > 0) {
         const activeSlot = this.raceGateIndex % gatesPerLap;
@@ -5069,7 +5973,30 @@ export class CarondeletEngine {
               return;
             }
             this.slowMoTimer = 0.35;
+            this.fireworksShowTimer = 4.5;
             this.audio.playStadiumGoalRoar();
+            // A6 — Save new personal-best Ghost Racer if faster!
+            if (
+              this.ghostRecord.length > 4 &&
+              (this.ghostBestTime === null || this.raceElapsedSec < this.ghostBestTime)
+            ) {
+              this.ghostBestTime = this.raceElapsedSec;
+              try {
+                window.localStorage.setItem(
+                  `cronicas_ghost_v1_${era.id}`,
+                  JSON.stringify({ time: Math.round(this.raceElapsedSec * 10) / 10, pts: this.ghostRecord }),
+                );
+              } catch {
+                // Ignore storage quota
+              }
+              this.spawnFloatingText(
+                this.px,
+                2.6,
+                this.pz,
+                `¡RÉCORD ${this.raceElapsedSec.toFixed(1)}s!`,
+                '#38BDF8',
+              );
+            }
             this.spawnParticleBurst(this.px, 2.2, this.pz, 40, [0xfacc15, 0x1d4ed8, 0xdc2626], 7.5);
             const placeTag = this.racePlace === 1 ? '¡1.º LUGAR · ORO!' : this.racePlace === 2 ? '¡2.º LUGAR · PLATA!' : '¡3.º LUGAR · BRONCE!';
             this.showCallout(placeTag, '#FACC15');
@@ -5308,6 +6235,7 @@ export class CarondeletEngine {
         this.world.setStadiumGoalScored(true, this.renderer.capabilities.getMaxAnisotropy());
         this.audio.playStadiumGoalRoar();
         this.audio.playStadiumHorn();
+        this.fireworksShowTimer = 5.5;
         this.callbacks.onAchievement?.('gol_2001');
         void hapticTap('heavy');
 
@@ -5485,11 +6413,53 @@ export class CarondeletEngine {
     ) return null;
 
     if (
+      this.hasOutdoorProps &&
       this.foodStallCooldown <= 0 &&
-      Math.hypot(this.px - 15.6, this.pz - 16.4) < 3.5 &&
-      era.venue !== 'taller_guayasamin_1950'
+      Math.hypot(this.px - this.foodPos.x, this.pz - this.foodPos.z) < 3.5
     ) {
       return 'Probar Comida Típica · +1 Vida';
+    }
+    if (
+      this.hasOutdoorProps &&
+      this.espumillaCooldown <= 0 &&
+      Math.hypot(this.px - this.espumillaPos.x, this.pz - this.espumillaPos.z) < 3.5
+    ) {
+      return 'Probar Espumilla · Súper Velocidad';
+    }
+    if (
+      this.hasOutdoorProps &&
+      this.musiciansCooldown <= 0 &&
+      Math.hypot(this.px - this.musiciansPos.x, this.pz - this.musiciansPos.z) < 3.6
+    ) {
+      return 'Escuchar Músicos · Reclutar Vecinos';
+    }
+    if (
+      this.hasOutdoorProps &&
+      this.hydrantCooldown <= 0 &&
+      Math.hypot(this.px - this.hydrantPos.x, this.pz - this.hydrantPos.z) < 3.4
+    ) {
+      return 'Abrir Hidrante · Mojar Guardias';
+    }
+    if (
+      this.hasOutdoorProps &&
+      this.fireworksCooldown <= 0 &&
+      Math.hypot(this.px - this.fireworksPos.x, this.pz - this.fireworksPos.z) < 3.4
+    ) {
+      return 'Encender Camaretas · Distraer Guardias';
+    }
+    if (
+      this.hasOutdoorProps &&
+      !this.easterEggFound &&
+      Math.hypot(this.px - this.easterEggPos.x, this.pz - this.easterEggPos.z) < 3.2
+    ) {
+      return 'Explorar Secreto Ecuatoriano · +$35';
+    }
+    if (
+      this.petRig &&
+      this.petPetCooldown <= 0 &&
+      Math.hypot(this.px - this.petX, this.pz - this.petZ) < 2.9
+    ) {
+      return 'Acariciar a tu Mascota · ♥';
     }
 
     if (era.missionMode === 'tertulia_vasija_1950') {
@@ -5589,6 +6559,7 @@ export class CarondeletEngine {
       if (pWin) {
         this.walletPlatica += 150;
         this.callbacks.onWalletChange(150);
+        this.fireworksShowTimer = 4.5;
         this.spawnParticleBurst(this.px, 2.2, this.pz, 40, [0xfacc15, 0x1d4ed8, 0xdc2626], 6.8);
         this.showCallout('¡CAMPEÓN DE ECUAVÓLEY! +150 PLATICA', '#FACC15');
       } else {
@@ -5829,6 +6800,20 @@ export class CarondeletEngine {
         pet.wingL.rotation.z = flap;
         pet.wingR.rotation.z = -flap;
       }
+      // 2.2 Cóndor active skill: signals hidden Relic location with a golden beacon pillar!
+      if (this.phase === 'playing' && !this.activeDialogue && !this.cutscene) {
+        this.petSkillTimer -= dt;
+        if (this.petSkillTimer <= 0) {
+          this.petSkillTimer = 18;
+          if (this.relicMesh && !this.relicCollected) {
+            const rx = this.relicMesh.position.x;
+            const rz = this.relicMesh.position.z;
+            this.spawnParticleBurst(rx, 2.2, rz, 26, [0xfacc15, 0x38bdf8, 0xffffff], 6.0);
+            this.audio.playPickup();
+            this.showCallout('¡CÓNDOR SEÑALA LA RELIQUIA!', '#38BDF8');
+          }
+        }
+      }
       return;
     }
 
@@ -5843,10 +6828,59 @@ export class CarondeletEngine {
       this.petZ += (dz / dist) * Math.min(dist, spd * dt);
       pet.root.rotation.y = Math.atan2(dx, dz);
     }
-    const hop = dist > 0.45 ? Math.abs(Math.sin(this.elapsed * (pet.petId === 'cuy' ? 14 : 10))) * (pet.petId === 'tortuga' ? 0.04 : 0.16) : 0;
+    const happyHop = this.petHappyTimer > 0 ? Math.abs(Math.sin(this.elapsed * 16)) * 0.42 : 0;
+    const hop = happyHop > 0
+      ? happyHop
+      : dist > 0.45
+        ? Math.abs(Math.sin(this.elapsed * (pet.petId === 'cuy' ? 14 : 10))) * (pet.petId === 'tortuga' ? 0.04 : 0.16)
+        : 0;
     pet.root.position.set(this.petX, hop, this.petZ);
     if (pet.tail) {
-      pet.tail.rotation.z = Math.sin(this.elapsed * 12) * 0.45;
+      pet.tail.rotation.z = Math.sin(this.elapsed * (this.petHappyTimer > 0 ? 22 : 12)) * 0.5;
+    }
+
+    // 2.2 Active Pet Skills during live gameplay!
+    if (this.phase === 'playing' && !this.activeDialogue && !this.cutscene) {
+      this.petSkillTimer -= dt;
+      if (this.petSkillTimer <= 0) {
+        if (pet.petId === 'firulais') {
+          let nearest: EnemyActor | null = null;
+          let bestD = 9.5;
+          for (const en of this.enemies) {
+            if (en.state === 'stunned') continue;
+            const d = Math.hypot(en.x - this.px, en.z - this.pz);
+            if (d < bestD) { bestD = d; nearest = en; }
+          }
+          if (nearest) {
+            this.petSkillTimer = 14;
+            nearest.state = 'stunned';
+            nearest.stateTimer = 2.4;
+            nearest.hasToken = false;
+            triggerCharacterHitFlash(nearest.rig, 0.14);
+            this.spawnParticleBurst(nearest.x, 1.3, nearest.z, 14, [0xfacc15, 0xf97316], 4.8);
+            this.audio.playPickup();
+            this.showCallout('¡GUAU! FIRULAIS TE DEFIENDE', '#FACC15');
+          } else {
+            this.petSkillTimer = 3;
+          }
+        } else if (pet.petId === 'cuy') {
+          this.petSkillTimer = 10;
+          this.walletPlatica += 12;
+          this.stats.platica += 12;
+          this.callbacks.onWalletChange(12);
+          this.spawnFloatingText(this.petX, 1.2, this.petZ, '+$12', '#FB923C');
+          this.spawnParticleBurst(this.petX, 0.6, this.petZ, 12, [0xfacc15, 0x22c55e], 3.8);
+          this.audio.playOnomatopoeia('billete');
+          this.showCallout('¡CUY ENCONTRÓ PLATICA! +12', '#FB923C');
+        } else if (pet.petId === 'tortuga') {
+          this.petSkillTimer = 25;
+          if (!this.tortugaShieldReady) {
+            this.tortugaShieldReady = true;
+            this.spawnParticleBurst(this.px, 1.0, this.pz, 14, [0x22c55e, 0x86efac], 4.0);
+            this.showCallout('¡ESCUDO TORTUGA LISTO!', '#22C55E');
+          }
+        }
+      }
     }
   }
 
@@ -5910,6 +6944,7 @@ export class CarondeletEngine {
       relicFound: this.relicCollected,
       isEndless: this.isEndless,
       isFreeRoam: this.isFreeRoam,
+      freeRoamVehicle: this.freeRoamVehicle,
       nearBall: this.nearBall,
       soccerScoreText:
         era.missionMode === 'partido_gol_2001'

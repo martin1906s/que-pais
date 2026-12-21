@@ -428,7 +428,12 @@ function mountLandmark(
     }
   });
 
-  holder.position.set(spec.x, 0, spec.z);
+  const scaledHalfDepth = (size.z * s) * 0.5;
+  // Guarantee EVERY GLB landmark's front edge stays strictly behind the playable plaza (z <= -8.8)
+  // so domes/buildings like LM_AgoraArbolito (Oct 2019) never jut over the player or objectives!
+  const maxAllowedFrontZ = spec.nodeName === 'LM_EstadioAtahualpa' ? -18.0 : -8.8;
+  const safeZ = Math.min(spec.z, maxAllowedFrontZ - scaledHalfDepth);
+  holder.position.set(spec.x, 0, safeZ);
   holder.rotation.y = spec.rotY ?? 0;
 
   if (spec.hideBackdropZ !== undefined) {

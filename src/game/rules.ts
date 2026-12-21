@@ -218,6 +218,39 @@ export function isInsideCollider(x: number, z: number, box: ColliderBox, radius 
   );
 }
 
+/**
+ * Returns a guaranteed walkable, unblocked plaza coordinate for any venue
+ * (respecting narrow streets like Las Peñas houses, waterfront seawalls, and all colliders).
+ */
+export function getSafeOutdoorAnchor(
+  venue: VenueTheme,
+  desiredX: number,
+  desiredZ: number,
+  margin = 1.35,
+): { x: number; z: number } {
+  let x = desiredX;
+  let z = desiredZ;
+  if (venue === 'las_penas_guayaquil') {
+    x = clamp(x, -7.8, 7.8);
+    z = clamp(z, -4.5, 18.2);
+  } else if (venue === 'taller_guayasamin_1950') {
+    x = clamp(x, -15.2, 15.2);
+    z = clamp(z, -4.2, 18.0);
+  }
+  if (
+    venue === 'cruces_guayaquil_1922' ||
+    venue === 'malecon_abdala' ||
+    venue === 'galapagos_tortugas'
+  ) {
+    z = clamp(z, -4.5, 13.8);
+  } else if (venue === 'laguna_yambo_avc' || venue === 'mataje_frontera') {
+    if (Math.abs(x) > 3.0) {
+      z = clamp(z, -4.5, 11.2);
+    }
+  }
+  return resolvePlazaPosition(x, z, margin, venue);
+}
+
 export function resolvePlazaPosition(
   x: number,
   z: number,
