@@ -211,7 +211,7 @@ export function SettingsModal({ open, save, onUpdate, onResetProgress, onOpenHel
             <div className="p-3 rounded-lg border-2 border-dashed border-[var(--ec-red)]/60 self-start">
               <p className="text-[12px] font-bold uppercase tracking-widest text-[var(--ec-red)] mb-0.5">Zona de peligro</p>
               <p className="text-[12px] text-white/65 mb-2">
-                Borra capítulos, platica, skins y logros. No se puede deshacer.
+                Borra capítulos, platica, skins, logros y tu pasaporte. No se puede deshacer.
               </p>
               <HoldButton
                 icon={RotateCcw}

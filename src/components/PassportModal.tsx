@@ -1,4 +1,4 @@
-import { BookMarked, Car, Flame, Gem, IdCard, Pencil, Star, Trophy, Volleyball, type LucideIcon } from 'lucide-react';
+import { BookMarked, Car, Flame, Gem, Pencil, Star, Trophy, Volleyball, X, type LucideIcon } from 'lucide-react';
 import { ACHIEVEMENTS } from '../game/achievements';
 import { ERAS } from '../game/eras';
 import { getPlayerName } from '../game/rules';
@@ -107,8 +107,11 @@ export function PassportModal({ open, save, onEdit, onClose }: PassportModalProp
   ];
 
   return (
-    <Modal open={open} onClose={onClose} title="Pasaporte" icon={IdCard} size="lg">
+    <Modal open={open} onClose={onClose} title="Pasaporte" size="lg" bare className="pp-modal">
       <div className="pp-book">
+        <button type="button" className="pp-close" onClick={onClose} aria-label="Cerrar pasaporte" autoFocus>
+          <X className="w-5 h-5" aria-hidden="true" />
+        </button>
         <div className="pp-cover" aria-hidden="true">
           <span className="pp-cover-text">República del Ecuador</span>
           <span className="pp-emblem">

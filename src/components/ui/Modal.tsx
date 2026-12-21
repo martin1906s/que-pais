@@ -15,6 +15,11 @@ export interface ModalProps {
   size?: 'sm' | 'md' | 'lg';
   children: ReactNode;
   className?: string;
+  /**
+   * Sin caja ni encabezado: el contenido (p. ej. el pasaporte) es la ventana y trae
+   * su propio botón de cerrar. El título queda solo para lectores de pantalla.
+   */
+  bare?: boolean;
 }
 
 const SIZE_CLASS = {
@@ -27,13 +32,36 @@ const SIZE_CLASS = {
  * Ventana modal: se cierra tocando fuera, con Escape o con la X (44 px).
  * El contenido se desplaza si la pantalla es baja; el encabezado queda fijo.
  */
-export function Modal({ open, title, icon: Icon, meta, onClose, size = 'md', children, className }: ModalProps) {
+export function Modal({ open, title, icon: Icon, meta, onClose, size = 'md', children, className, bare = false }: ModalProps) {
   const titleId = useId();
   const panelRef = useRef<HTMLDivElement>(null);
   // Escape / botón atrás cierran solo esta ventana si está encima; foco atrapado dentro.
   useOverlay(open, onClose, panelRef);
 
   if (!open) return null;
+
+  if (bare) {
+    return (
+      <div
+        className="modal-backdrop fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/80 safe-hud"
+        onClick={onClose}
+      >
+        <div
+          ref={panelRef}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby={titleId}
+          className={cx('modal-panel w-full max-h-full overflow-y-auto', SIZE_CLASS[size], className)}
+          onClick={(e) => e.stopPropagation()}
+        >
+          <h2 id={titleId} className="sr-only">
+            {title}
+          </h2>
+          {children}
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div

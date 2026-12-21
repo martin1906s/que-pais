@@ -2696,3 +2696,27 @@ button.stall-item:active { transform: translate(2px, 2px); box-shadow: 0 0 0 var
   .pps-preview { padding: 8px; }
   .pps-preview .pp-photo { width: 64px; height: 81px; }
 }
+/* Pasaporte sin caja de modal: la X va pegada a la esquina del librito */
+.pp-book { margin: 16px 16px 10px 10px; }
+.pp-close {
+  position: absolute;
+  top: -14px;
+  right: -14px;
+  z-index: 4;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 999px;
+  background: #0b2a5b;
+  color: #e9c46a;
+  border: 3px solid #e9c46a;
+  box-shadow: 3px 3px 0 #000;
+  cursor: pointer;
+  transition: transform 90ms ease, box-shadow 90ms ease;
+}
+.pp-close:active { transform: translate(2px, 2px); box-shadow: 1px 1px 0 #000; }
+.pp-close:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+.pp-modal { scrollbar-width: none; }
+.pp-modal::-webkit-scrollbar { display: none; }
+.pp-visas-head { padding-right: 34px; }

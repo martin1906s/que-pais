@@ -518,8 +518,11 @@ export default function App() {
   }, []);
 
   const handleResetProgress = useCallback(() => {
+    // Borra todo, también el pasaporte, y vuelve a pedir «Crea tu pasaporte» de una.
     const fresh = { ...createDefaultSave(), disclaimerAccepted: true };
     commitSave(() => fresh);
+    setPassportOpen(false);
+    setPassportSetup('create');
   }, [commitSave]);
 
   const handleToggleCamera = useCallback(() => {
