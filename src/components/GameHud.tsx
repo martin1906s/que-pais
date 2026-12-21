@@ -29,6 +29,10 @@ interface GameHudProps {
   onProtestAction: (slot: 1 | 2 | 3) => void;
 }
 
+/** Cuánto se ve la tarjeta de misión y cuánto tarda en encogerse. */
+const BRIEFING_SHOW_MS = 4200;
+const BRIEFING_LEAVE_MS = 280;
+
 function HeartIcon({ filled }: { filled: boolean }) {
   return (
     <svg viewBox="0 0 24 24" className={`hud-heart ${filled ? 'is-full' : ''}`} aria-hidden="true">
@@ -127,6 +131,22 @@ export function GameHud({
   const lookPointerRef = useRef<{ id: number; x: number; y: number } | null>(null);
   const [photoMode, setPhotoMode] = useState(false);
   const [introToastEra, setIntroToastEra] = useState<number | null>(null);
+  const [briefingLeaving, setBriefingLeaving] = useState(false);
+  const leaveTimer = useRef<number | null>(null);
+
+  // La tarjeta de misión se encoge hacia la píldora del objetivo antes de irse.
+  const dismissBriefing = () => {
+    if (leaveTimer.current !== null) return;
+    setBriefingLeaving(true);
+    leaveTimer.current = window.setTimeout(() => {
+      leaveTimer.current = null;
+      setBriefingLeaving(false);
+      setIntroToastEra(null);
+    }, BRIEFING_LEAVE_MS);
+  };
+  useEffect(() => () => {
+    if (leaveTimer.current !== null) window.clearTimeout(leaveTimer.current);
+  }, []);
 
   useEffect(() => {
     if (photoRequest > 0) setPhotoMode(true);
@@ -135,7 +155,8 @@ export function GameHud({
   useEffect(() => {
     if (hud.cutscene || hud.isFreeRoam) return;
     setIntroToastEra(hud.eraIndex);
-    const t = window.setTimeout(() => setIntroToastEra(null), 3800);
+    setBriefingLeaving(false);
+    const t = window.setTimeout(dismissBriefing, BRIEFING_SHOW_MS);
     return () => window.clearTimeout(t);
   }, [hud.eraIndex, hud.isFreeRoam, Boolean(hud.cutscene)]);
 
@@ -310,26 +331,31 @@ export function GameHud({
 
         {/* Top-Center: Dynamic Floating Objective / Timer / Wave / Event / Combo / Minigame */}
         <div className="flex flex-col items-center gap-1.5 flex-1 min-w-0">
-          <div className="hud-objective max-w-full">
-            <span className="hud-objective-icon" aria-hidden="true">
-              <Target className="w-3.5 h-3.5" />
-            </span>
-            <span className="line-clamp-2">{liveHint}</span>
-          </div>
-
-          {introToastEra === hud.eraIndex && hud.missionSummary && (
+          {introToastEra === hud.eraIndex && hud.missionSummary ? (
+            /* Una sola tarjeta: la misión completa al empezar; luego se encoge en el objetivo */
             <button
               type="button"
-              onClick={() => setIntroToastEra(null)}
-              className="hud-mission-card pointer-events-auto floating-glass px-3.5 py-1.5 rounded-xl border-amber-400/60 bg-slate-950/85 text-center shadow-xl"
+              onClick={dismissBriefing}
+              className={`hud-briefing pointer-events-auto ${briefingLeaving ? 'is-leaving' : ''}`}
+              aria-label={`Misión: ${hud.missionSummary}. Toca para empezar`}
             >
-              <div className="text-[12px] font-black uppercase tracking-wider text-amber-300">
-                {hud.eraTitle} · {hud.missionModeLabel}
-              </div>
-              <div className="text-[12px] text-slate-100 leading-snug mt-0.5">
-                {hud.missionSummary}
-              </div>
+              <span className="hud-briefing-head">
+                <span className="hud-objective-icon" aria-hidden="true">
+                  <Target className="w-3.5 h-3.5" />
+                </span>
+                <span className="hud-briefing-title">{hud.eraTitle}</span>
+                {hud.missionModeLabel && <span className="hud-briefing-mode">{hud.missionModeLabel}</span>}
+              </span>
+              <span className="hud-briefing-text">{hud.missionSummary}</span>
+              <span className="hud-briefing-hint" aria-hidden="true">Toca para empezar ▸</span>
             </button>
+          ) : (
+            <div className="hud-objective max-w-full">
+              <span className="hud-objective-icon" aria-hidden="true">
+                <Target className="w-3.5 h-3.5" />
+              </span>
+              <span className="line-clamp-2">{liveHint}</span>
+            </div>
           )}
 
           <div className="flex items-center gap-1.5 flex-wrap justify-center">
