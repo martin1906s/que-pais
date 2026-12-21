@@ -1446,6 +1446,7 @@ button.stall-item:active { transform: translate(2px, 2px); box-shadow: 0 0 0 var
   box-shadow: 3px 3px 0 rgba(0, 0, 0, 0.85);
 }
 .hud-chapter-year {
+  white-space: nowrap;
   display: grid;
   place-items: center;
   padding: 0 9px;
@@ -1488,4 +1489,251 @@ button.stall-item:active { transform: translate(2px, 2px); box-shadow: 0 0 0 var
 @media (prefers-reduced-motion: reduce) {
   .hud-meter > span { transition: none; }
   .hud-meter-row.is-ready .hud-meter-fury > span, .hud-map-target, .hud-timer.is-urgent { animation: none; }
+}
+
+/* ───────── Escenas cortas (intro del capítulo, gol, memoria, parodia) ───────── */
+.skip-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 48px;
+  padding: 0 16px 0 18px;
+  font-family: var(--font-headline);
+  font-size: 20px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ink);
+  background: var(--paper);
+  border: 2px solid var(--ink);
+  border-radius: 10px;
+  box-shadow: 3px 3px 0 rgba(0, 0, 0, 0.9);
+  animation: skipIn 260ms ease-out 200ms both;
+  transition: transform 90ms ease, box-shadow 90ms ease;
+}
+.skip-btn:active { transform: translate(2px, 2px); box-shadow: 1px 1px 0 rgba(0, 0, 0, 0.9); }
+.skip-btn:focus-visible { outline: 3px solid var(--ec-yellow); outline-offset: 2px; }
+@keyframes skipIn {
+  from { opacity: 0; transform: translateX(12px); }
+  to { opacity: 1; transform: none; }
+}
+
+.cutscene-bar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 10vh;
+  background: #0b0b0b;
+  animation: barIn 320ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.cutscene-bar.is-top { top: 0; transform-origin: top; }
+.cutscene-bar.is-bottom { bottom: 0; transform-origin: bottom; }
+.cutscene.is-memorial .cutscene-bar { height: 14vh; }
+@keyframes barIn {
+  from { transform: scaleY(0); }
+  to { transform: scaleY(1); }
+}
+
+.cutscene-stage {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: flex-end;
+  justify-content: flex-start;
+  padding-bottom: calc(10vh + 14px);
+}
+.cutscene.is-memorial .cutscene-stage,
+.cutscene.is-gol_2001 .cutscene-stage {
+  align-items: center;
+  justify-content: center;
+  padding-bottom: 0;
+}
+
+/* Intro del capítulo: sello del año + titular + franja tricolor + etiqueta */
+.cutscene-title {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  max-width: min(760px, 86vw);
+}
+.cutscene-stamp {
+  display: inline-block;
+  padding: 2px 12px;
+  font-family: var(--font-headline);
+  font-size: clamp(20px, 3.4vw, 30px);
+  letter-spacing: 0.06em;
+  line-height: 1.15;
+  color: var(--ink);
+  background: var(--ec-yellow);
+  border: 3px solid var(--ink);
+  border-radius: 6px;
+  box-shadow: 3px 3px 0 var(--ink);
+  transform: rotate(-3deg);
+  animation: stampDrop 380ms cubic-bezier(0.3, 1.5, 0.5, 1) 120ms both;
+}
+@keyframes stampDrop {
+  from { opacity: 0; transform: rotate(-3deg) translateY(-18px) scale(1.4); }
+  to { opacity: 1; transform: rotate(-3deg); }
+}
+.cutscene-headline {
+  font-family: var(--font-headline);
+  font-weight: 400;
+  font-size: clamp(30px, 6.2vw, 58px);
+  line-height: 1.12;
+  letter-spacing: 0.01em;
+  text-transform: uppercase;
+  color: #fff;
+  text-shadow: 3px 3px 0 var(--ink), 0 6px 22px rgba(0, 0, 0, 0.6);
+  padding-top: 0.08em;
+  animation: headlineReveal 520ms cubic-bezier(0.2, 0.8, 0.2, 1) 260ms both;
+}
+@keyframes headlineReveal {
+  from { opacity: 0; transform: translateX(-24px); clip-path: inset(0 100% 0 0); }
+  to { opacity: 1; transform: none; clip-path: inset(-20% -5% -20% 0); }
+}
+.cutscene-rule {
+  display: block;
+  width: min(320px, 50vw);
+  height: 6px;
+  border: 2px solid var(--ink);
+  border-radius: 3px;
+  transform-origin: left;
+  animation: ruleIn 360ms ease-out 560ms both;
+}
+@keyframes ruleIn {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+.cutscene-tag {
+  display: inline-block;
+  padding: 3px 12px;
+  font-size: clamp(13px, 1.9vw, 16px);
+  font-weight: 800;
+  color: #fff;
+  background: var(--ec-red);
+  border: 2px solid var(--ink);
+  border-radius: 6px;
+  box-shadow: 2px 2px 0 var(--ink);
+  animation: tagIn 300ms ease-out 720ms both;
+}
+.cutscene-tag.is-blue { background: var(--ec-blue); }
+@keyframes tagIn {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: none; }
+}
+
+/* ¡GOOOOOL! */
+.cutscene-goal {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  text-align: center;
+}
+.cutscene-goal-shout {
+  font-family: var(--font-headline);
+  font-size: clamp(56px, 13vw, 128px);
+  line-height: 1.05;
+  color: var(--ec-yellow);
+  -webkit-text-stroke: 3px var(--ink);
+  paint-order: stroke fill;
+  text-shadow: 5px 5px 0 var(--ink), 0 10px 30px rgba(0, 0, 0, 0.55);
+  animation: goalPop 520ms cubic-bezier(0.3, 1.6, 0.5, 1) both, goalShake 0.5s ease-in-out 0.55s 3;
+}
+@keyframes goalPop {
+  from { opacity: 0; transform: scale(0.3) rotate(-8deg); }
+  to { opacity: 1; transform: rotate(-3deg); }
+}
+@keyframes goalShake {
+  0%, 100% { transform: rotate(-3deg); }
+  25% { transform: rotate(-1deg) translateX(3px); }
+  75% { transform: rotate(-5deg) translateX(-3px); }
+}
+
+/* Memoria cívica: sobria, sin rebotes */
+.cutscene.is-memorial::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: rgba(10, 10, 14, 0.35);
+  animation: modalFade 700ms ease-out both;
+}
+.cutscene-memorial {
+  position: relative;
+  max-width: min(640px, 84vw);
+  text-align: center;
+  color: #f4f1ea;
+  animation: memorialIn 900ms ease-out 200ms both;
+}
+.cutscene-memorial-kicker {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.32em;
+  text-transform: uppercase;
+  color: rgba(244, 241, 234, 0.75);
+}
+.cutscene-memorial-text {
+  margin-top: 8px;
+  font-family: Georgia, 'Noto Serif', 'Times New Roman', serif;
+  font-style: italic;
+  font-size: clamp(22px, 4vw, 36px);
+  line-height: 1.25;
+  text-shadow: 0 2px 14px rgba(0, 0, 0, 0.75);
+}
+.cutscene-memorial-sub {
+  display: inline-block;
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px solid rgba(244, 241, 234, 0.45);
+  font-size: 14px;
+  color: rgba(244, 241, 234, 0.85);
+}
+@keyframes memorialIn {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+
+/* Video parodia */
+.cutscene-social {
+  position: absolute;
+  right: 18px;
+  bottom: 96px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 800;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.9);
+}
+.cutscene-social > span { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.cutscene-post {
+  max-width: min(520px, 70vw);
+  color: #fff;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.9);
+  animation: tagIn 320ms ease-out 150ms both;
+}
+.cutscene-handle {
+  display: inline-block;
+  padding: 2px 10px;
+  font-size: 13px;
+  font-weight: 900;
+  background: var(--ec-red);
+  border: 2px solid var(--ink);
+  border-radius: 999px;
+  text-shadow: none;
+}
+.cutscene-post-caption { margin-top: 6px; font-size: clamp(16px, 2.6vw, 22px); font-weight: 800; line-height: 1.25; }
+.cutscene-post-sound { margin-top: 4px; display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 700; }
+
+@media (max-height: 380px) {
+  .cutscene-bar { height: 8vh; }
+  .cutscene-stage { padding-bottom: calc(8vh + 8px); }
+  .skip-btn { min-height: 44px; font-size: 18px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .skip-btn, .cutscene-bar, .cutscene-stamp, .cutscene-headline, .cutscene-rule, .cutscene-tag,
+  .cutscene-goal-shout, .cutscene-memorial, .cutscene.is-memorial::before, .cutscene-post {
+    animation: none;
+  }
 }

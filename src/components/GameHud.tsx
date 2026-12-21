@@ -1,9 +1,10 @@
-import { Clock, Coins, Eye, FastForward, Flag, Flame, Heart, MessageCircle, Music, Pause, Share2, Shield, Star, Swords, Target, Users, Zap } from 'lucide-react';
+import { Clock, Coins, Eye, Flag, Flame, Pause, Shield, Star, Swords, Target, Users, Zap } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { isTouchDevice } from '../game/native';
 import { computeAdjustedActionCost } from '../game/rules';
 import { getPlayerUpgradeModifiers } from '../game/skinsAndShop';
 import type { HudSnapshot, ShopUpgradeId } from '../game/types';
+import { CutsceneOverlay } from './CutsceneOverlay';
 import { TouchControls } from './TouchControls';
 
 interface GameHudProps {
@@ -164,84 +165,12 @@ export function GameHud({
     hud.integridad >= 65 ? '#10b981' : hud.integridad <= 35 ? '#ef4444' : '#f59e0b';
 
   if (hud.cutscene) {
-    const cs = hud.cutscene;
     return (
-      <div className="fixed inset-0 z-40 pointer-events-none flex flex-col justify-between safe-hud">
-        {/* Top Skip Pill */}
-        <div className="flex justify-end pointer-events-auto">
-          <button
-            type="button"
-            onPointerDown={(e) => {
-              e.preventDefault();
-              onSkipCutscene();
-            }}
-            className="game-btn game-btn-dark text-xs px-4 py-1.5"
-          >
-            <span>Saltar</span>
-            <FastForward className="w-3.5 h-3.5" />
-          </button>
-        </div>
-
-        {/* TikTok Parody Right Icons */}
-        {cs.kind === 'tiktok' && (
-          <div className="absolute right-4 bottom-20 flex flex-col items-center gap-4 text-white hud-shadow">
-            <div className="flex flex-col items-center">
-              <Heart className="w-7 h-7 text-rose-500 fill-rose-500 animate-bounce" />
-              <span className="text-[10px] font-bold">142K</span>
-            </div>
-            <div className="flex flex-col items-center">
-              <MessageCircle className="w-7 h-7" />
-              <span className="text-[10px] font-bold">8.4K</span>
-            </div>
-            <div className="flex flex-col items-center">
-              <Share2 className="w-7 h-7" />
-              <span className="text-[10px] font-bold">21K</span>
-            </div>
-          </div>
-        )}
-
-        {/* Bottom Caption (cinematic bars for story_pan / memorial / gol_2001) */}
-        <div
-          className={`max-w-2xl ${
-            cs.kind === 'gol_2001' || cs.kind === 'memorial' || cs.kind === 'story_pan'
-              ? 'mx-auto text-center mb-4'
-              : 'mb-2 pr-16'
-          } hud-shadow`}
-        >
-          {cs.kind === 'memorial' && (
-            <div className="text-[10px] font-bold uppercase tracking-[0.28em] text-purple-200/80 mb-1.5">
-              Memoria Cívica
-            </div>
-          )}
-          {cs.handle && (
-            <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-rose-600/90 text-white text-[11px] font-black mb-1">
-              <span>●</span>
-              <span>{cs.handle}</span>
-            </div>
-          )}
-          <div
-            className={`font-game font-black ${
-              cs.kind === 'gol_2001'
-                ? 'text-2xl sm:text-4xl text-amber-300'
-                : cs.kind === 'memorial'
-                  ? 'text-lg sm:text-2xl text-slate-100 font-semibold italic'
-                  : 'text-base sm:text-xl text-white'
-            }`}
-          >
-            {cs.caption}
-          </div>
-          {cs.subtext && (
-            <div
-              className={`text-xs sm:text-sm font-semibold text-slate-200 mt-1 flex items-center gap-1.5 ${
-                cs.kind === 'tiktok' ? 'justify-start' : 'justify-center'
-              }`}
-            >
-              {cs.kind === 'tiktok' && <Music className="w-3.5 h-3.5 text-amber-300" />}
-              <span>{cs.subtext}</span>
-            </div>
-          )}
-        </div>
-      </div>
+      <CutsceneOverlay
+        key={`${hud.cutscene.kind}-${hud.cutscene.caption}`}
+        cutscene={hud.cutscene}
+        onSkip={onSkipCutscene}
+      />
     );
   }
 
