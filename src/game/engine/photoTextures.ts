@@ -3,12 +3,17 @@ import cobbleDiffUrl from '../../assets/textures/cobblestone_floor_03_diff.jpg';
 import cobbleNorUrl from '../../assets/textures/cobblestone_floor_03_nor.jpg';
 import roofDiffUrl from '../../assets/textures/clay_roof_tiles_02_diff.jpg';
 import roofNorUrl from '../../assets/textures/clay_roof_tiles_02_nor.jpg';
+import feltDetailUrl from '../../assets/textures/felt_detail.jpg';
+import feltNorUrl from '../../assets/textures/felt_nor.jpg';
+import clayNorUrl from '../../assets/textures/clay_nor.jpg';
 
 /**
  * Photo-scanned PBR textures from Poly Haven (CC0, https://polyhaven.com):
  * - "Cobblestone Floor 03" by Rob Tuytel (2.4 m tile)
  * - "Clay Roof Tiles 02" by Amal Kumar (2.5 m tile)
- * Downscaled to 1K / 512 px JPG to stay light on mobile.
+ * - "Caban" wool fleece by Rico Cilliers / colormass, as felt detail for clothes
+ * Downscaled to 1K / 512 px JPG to stay light on mobile. clay_nor.jpg (plasticine
+ * lumps, thumb presses and fingerprints) is generated, not scanned.
  *
  * TextureLoader returns the texture at once and fills it in when the image arrives,
  * so materials can use these immediately.
@@ -62,4 +67,26 @@ export function withRepeat(pair: PhotoTexturePair, u: number, v: number): PhotoT
   map.repeat.set(u, v);
   normalMap.repeat.set(u, v);
   return { map, normalMap, tileMetres: pair.tileMetres };
+}
+
+let felt: PhotoTexturePair | null = null;
+let clay: THREE.Texture | null = null;
+
+/** Felt/wool cloth for the stop-motion look: grey detail (tinted by the material colour) + normal. */
+export function getFeltTextures(aniso: number): PhotoTexturePair {
+  if (!felt) {
+    felt = { map: load(feltDetailUrl, true, aniso), normalMap: load(feltNorUrl, false, aniso), tileMetres: 0.27 };
+    felt.map.repeat.set(1.6, 1.6);
+    felt.normalMap.repeat.set(1.6, 1.6);
+  }
+  return felt;
+}
+
+/** Plasticine skin/hair normal map: soft lumps, thumb presses and fingerprints. */
+export function getClayNormalMap(aniso: number): THREE.Texture {
+  if (!clay) {
+    clay = load(clayNorUrl, false, aniso);
+    clay.repeat.set(1.2, 1.2);
+  }
+  return clay;
 }

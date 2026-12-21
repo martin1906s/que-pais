@@ -3,6 +3,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import type { CharacterLook } from '../types';
 import type { AnimatedCharacterRig } from './characters';
+import { getClayNormalMap, getFeltTextures } from './photoTextures';
 
 const CHULLA_GLB_URL = new URL('../../assets/models/chulla_quiteno.glb', import.meta.url).href;
 const OUTFITS_GLB_URL = new URL('../../assets/models/pack_outfits_hats.glb', import.meta.url).href;
@@ -104,14 +105,43 @@ function buildPaletteMaterials(
       const hit = sharedMatPool.get(key);
       if (hit) return hit;
     }
-    const bumpMap = bumpKind === 'fabric' ? fabricBump : bumpKind === 'skin' ? skinBump : null;
-    const mat = new THREE.MeshStandardMaterial({
-      color,
-      roughness,
-      metalness,
-      ...(bumpMap ? { bumpMap, bumpScale } : {}),
-      ...(emissive ? { emissive, emissiveIntensity } : {}),
-    });
+    // Stop-motion look: clothes read as felt/wool, skin and hair as plasticine.
+    void fabricBump;
+    void skinBump;
+    void bumpScale;
+    let mat: THREE.MeshStandardMaterial;
+    if (bumpKind === 'fabric') {
+      const felt = getFeltTextures(4);
+      // Sheen = the soft velvet rim light of felt and wool, the key cue of the puppet look
+      mat = new THREE.MeshPhysicalMaterial({
+        color,
+        map: felt.map,
+        normalMap: felt.normalMap,
+        normalScale: new THREE.Vector2(1.2, 1.2),
+        roughness: Math.max(roughness, 0.95),
+        metalness: 0,
+        sheen: 1,
+        sheenRoughness: 0.75,
+        sheenColor: new THREE.Color(color).lerp(new THREE.Color(0xffffff), 0.45),
+        ...(emissive ? { emissive, emissiveIntensity } : {}),
+      });
+    } else if (bumpKind === 'skin') {
+      mat = new THREE.MeshStandardMaterial({
+        color,
+        normalMap: getClayNormalMap(4),
+        normalScale: new THREE.Vector2(0.9, 0.9),
+        roughness: 0.6,
+        metalness: 0,
+        ...(emissive ? { emissive, emissiveIntensity } : {}),
+      });
+    } else {
+      mat = new THREE.MeshStandardMaterial({
+        color,
+        roughness,
+        metalness,
+        ...(emissive ? { emissive, emissiveIntensity } : {}),
+      });
+    }
     if (!uniqueForFlash) sharedMatPool.set(key, mat);
     return mat;
   };
@@ -130,26 +160,27 @@ function buildPaletteMaterials(
     look.accentColor === 0xfacc15 ? 0x14264f : darkenHex(look.accentColor, 0.65),
     0.66,
     0.03,
+    'fabric',
   );
   const skin = make(look.skinColor, 0.58, 0.0, 'skin', 0.004);
-  const hair = make(look.hairColor ?? 0x1f1916, 0.72, 0.02);
-  const hairGray = make(0x94a3b8, 0.68, 0.02);
-  const dark = make(0x1e222b, 0.58, 0.05);
+  const hair = make(look.hairColor ?? 0x1f1916, 0.72, 0.02, 'skin');
+  const hairGray = make(0x94a3b8, 0.68, 0.02, 'skin');
+  const dark = make(0x1e222b, 0.58, 0.05, 'fabric');
   const brown = make(0x4a2f1d, 0.65, 0.04);
-  const white = make(0xf4f4f0, 0.78, 0.0);
+  const white = make(0xf4f4f0, 0.78, 0.0, 'fabric');
   const eyeWhite = make(0xffffff, 0.14, 0.0);
   const eyeDark = make(0x1a120d, 0.08, 0.05);
-  const mouth = make(0x7a3b2e, 0.65, 0.0);
-  const red = make(0xcc2929, 0.55, 0.05);
-  const blue = make(0x1546a0, 0.55, 0.05);
-  const yellow = make(0xf7c41f, 0.48, 0.06);
+  const mouth = make(0x7a3b2e, 0.65, 0.0, 'skin');
+  const red = make(0xcc2929, 0.55, 0.05, 'fabric');
+  const blue = make(0x1546a0, 0.55, 0.05, 'fabric');
+  const yellow = make(0xf7c41f, 0.48, 0.06, 'fabric');
   const cyan = make(0x0ea5e9, 0.52, 0.04);
   const caneWood = make(0x26140b, 0.24, 0.12);
   const flame = make(0xffb703, 0.15, 0.0, 'none', 0, 0xff9f1c, 2.2);
-  const navy = make(0x1e1b4b, 0.72, 0.04);
-  const green = make(0x10b981, 0.55, 0.04);
+  const navy = make(0x1e1b4b, 0.72, 0.04, 'fabric');
+  const green = make(0x10b981, 0.55, 0.04, 'fabric');
   const pink = make(0xec4899, 0.34, 0.16);
-  const orange = make(0xf97316, 0.55, 0.04);
+  const orange = make(0xf97316, 0.55, 0.04, 'fabric');
   const khaki = make(0xa68a64, 0.80, 0.02, 'fabric', 0.008);
 
   return {
@@ -364,6 +395,16 @@ function mountGlbOntoRig(
     role === 'hero' &&
     (skinId === 'chulla_quiteno' || skinId === 'leyenda_tricolor' || skinId === 'alfarista_gala');
 
+  // Plasticine moustache (like a stop-motion puppet): the chulla, historical leaders
+  // and about a third of the other men; never with a pollera, braids or long hair.
+  const feminine = isPollera || look.hairStyle === 'braids' || look.hairStyle === 'long';
+  const showMustache =
+    !feminine &&
+    skinId !== 'diablo_huma' &&
+    (role === 'hero'
+      ? skinId === 'chulla_quiteno' || skinId === 'alfarista_gala'
+      : role === 'leader' || ((look.coatColor ^ look.pantsColor) >>> 0) % 3 === 0);
+
   const keepPivots = new Set<THREE.Object3D>([
     rig.headGroup,
     rig.leftArm,
@@ -416,11 +457,12 @@ function mountGlbOntoRig(
     if (/^CQ_Scarf/.test(n) && (!showScarf || isPoncho || isPollera || isTunic)) continue;
     if (/^CQ_(Lapel_|PocketSq_|Button_)/.test(n) && (isGuayabera || isPoncho || isPollera || isTunic)) continue;
     if (/^CQ_(Belt|BeltBuckle)/.test(n) && (isPoncho || isPollera || isTunic)) continue;
+    if (n === 'CQ_Mustache' && !showMustache) continue;
     if (/^CQ_HairCap/.test(n) && (look.hatStyle === 'hood' || look.hatStyle === 'beanie' || skinId === 'diablo_huma' || skinId === 'ciclista_rosa')) continue;
 
     // 2. Assign PBR material
     if (/^CQ_(Head|Neck|Ear_|Nose|Hand_|Thumb_)/.test(n)) m.material = mats.skin;
-    else if (/^CQ_(HairCap|Sideburn_|Brow_)/.test(n)) m.material = mats.hair;
+    else if (/^CQ_(HairCap|Sideburn_|Brow_|Mustache)/.test(n)) m.material = mats.hair;
     else if (/^CQ_(EyeWhite_|EyeSpark_)/.test(n)) m.material = mats.eyeWhite;
     else if (/^CQ_EyeIris_/.test(n)) m.material = mats.eyeDark;
     else if (n === 'CQ_Smile') m.material = mats.mouth;
@@ -445,7 +487,7 @@ function mountGlbOntoRig(
     if ((m as THREE.SkinnedMesh).isSkinnedMesh) {
       m.frustumCulled = false;
       rig.bodyPivot.attach(m);
-    } else if (/^CQ_(Head|Ear_|Nose|Eye|Brow_|Smile|HairCap|Sideburn_|Hat)/.test(n)) {
+    } else if (/^CQ_(Head|Ear_|Nose|Eye|Brow_|Smile|HairCap|Sideburn_|Hat|Mustache)/.test(n)) {
       rig.headGroup.attach(m);
     } else if (/^CQ_(Shoulder_L|Sleeve_L|Cuff_L|Hand_L|Thumb_L)/.test(n)) {
       rig.leftArm.attach(m);
