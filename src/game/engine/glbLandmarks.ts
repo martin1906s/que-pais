@@ -555,19 +555,81 @@ function applyTint(geo: THREE.BufferGeometry, seed: number): void {
   geo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(count * 3).fill(tint), 3));
 }
 
+type Reshape = (mesh: string, x: number, y: number, z: number) => number;
+
+/** Front edge of the Quilotoa trail: it starts 4.3 m above the ground and is eased down over 14 m. */
+const TRAIL_EASE_DROP = 4.3;
+const TRAIL_EASE_DEPTH = 14;
+
 /**
- * Geometry corrections for pack defects that would seal an entrance. Each receives a vertex in
- * landmark meters (`depth` = distance behind the front edge) and returns its new height.
+ * The crater trail is partly buried by the flank and starts above the ground: ease its first
+ * metres down to the plaza, cut the flank just below it and close the floating outer edge.
  */
-const LANDMARK_FIXUPS: Partial<Record<string, (material: string, x: number, y: number, depth: number) => number>> = {
+function quilotoaReshape(root: THREE.Object3D): Reshape {
+  const box = new THREE.Box3().setFromObject(root);
+  const front = box.max.z;
+  const radius = Math.min(box.max.x, box.max.z);
+  const ground = 2.12;
+  const ease = (x: number, y: number, z: number): number => {
+    const depth = Math.max(0, front - z);
+    if (Math.abs(x) >= 3 || depth >= TRAIL_EASE_DEPTH) return y;
+    return Math.max(Math.min(y, ground), y - TRAIL_EASE_DROP * (1 - depth / TRAIL_EASE_DEPTH));
+  };
+  const bucket = 3;
+  const tops = new Map<string, THREE.Vector3[]>();
+  const v = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+  const normal = new THREE.Vector3();
+  const edge = new THREE.Vector3();
+  root.traverse((obj) => {
+    const mesh = obj as THREE.Mesh;
+    if (!mesh.isMesh || !mesh.name.includes('_Trail')) return;
+    const pos = mesh.geometry.getAttribute('position');
+    const idx = mesh.geometry.getIndex();
+    const count = idx ? idx.count : pos.count;
+    for (let t = 0; t < count; t += 3) {
+      for (let i = 0; i < 3; i++) v[i].fromBufferAttribute(pos, idx ? idx.getX(t + i) : t + i).applyMatrix4(mesh.matrixWorld);
+      normal.subVectors(v[1], v[0]).cross(edge.subVectors(v[2], v[0])).normalize();
+      if (normal.y < 0.55) continue;
+      for (const [i, j] of [[0, 0], [1, 1], [2, 2], [0, 1], [1, 2], [2, 0]]) {
+        const p = new THREE.Vector3().addVectors(v[i], v[j]).multiplyScalar(0.5);
+        p.y = ease(p.x, p.y, p.z);
+        const key = `${Math.floor(p.x / bucket)},${Math.floor(p.z / bucket)}`;
+        const list = tops.get(key);
+        if (list) list.push(p);
+        else tops.set(key, [p]);
+      }
+    }
+  });
+  const cut = (x: number, y: number, z: number): number => {
+    let out = y;
+    const bx = Math.floor(x / bucket);
+    const bz = Math.floor(z / bucket);
+    for (let i = bx - 1; i <= bx + 1; i++) {
+      for (let j = bz - 1; j <= bz + 1; j++) {
+        for (const p of tops.get(`${i},${j}`) ?? []) {
+          if (p.y - 0.35 < out && y - p.y < 5 && Math.hypot(p.x - x, p.z - z) < 2.8) out = p.y - 0.35;
+        }
+      }
+    }
+    return out;
+  };
+  return (mesh, x, y, z) => {
+    if (mesh.includes('_Trail') || mesh.includes('_Curbs')) return ease(x, y, z);
+    if (!mesh.includes('_CraterWalls') && !mesh.includes('_Paramo')) return y;
+    if (Math.hypot(x, z) > radius - 3 && y < 8) return ground - 0.1;
+    return cut(x, y, z);
+  };
+}
+
+/** Geometry corrections for pack defects that would seal an entrance (landmark meters, before mounting). */
+const LANDMARK_FIXUPS: Partial<Record<string, (root: THREE.Object3D) => Reshape>> = {
   // A 1 m marble base course runs straight across the three doorways: lower it to the threshold.
-  LM_CatedralCuenca: (material, _x, y, depth) =>
-    material === 'Marble' && depth > 17.2 && depth < 18.1 && y > 2.2 && y < 2.4 ? 1.33 : y,
-  // The crater entry stair starts 4 m above the ground: ease its first 14 m down to the plaza.
-  LM_Quilotoa: (material, x, y, depth) =>
-    material !== 'Water' && Math.abs(x) < (material === 'Rock' ? 4 : 3) && depth < 14
-      ? Math.max(Math.min(y, 2.12), y - 4 * (1 - Math.max(0, depth) / 14))
-      : y,
+  LM_CatedralCuenca: (root) => {
+    const front = new THREE.Box3().setFromObject(root).max.z;
+    return (mesh, _x, y, z) =>
+      mesh.includes('_Marble') && front - z > 17.2 && front - z < 18.1 && y > 2.2 && y < 2.4 ? 1.33 : y;
+  },
+  LM_Quilotoa: quilotoaReshape,
 };
 
 function buildMergedLandmark(
@@ -588,15 +650,16 @@ function buildMergedLandmark(
     else buckets.set(mat, [m]);
   });
 
-  const fix = LANDMARK_FIXUPS[nodeName];
-  const front = fix ? new THREE.Box3().setFromObject(root).max.z : 0;
+  const fix = LANDMARK_FIXUPS[nodeName]?.(root);
   const group = new THREE.Group();
   group.name = `${nodeName}_merged`;
   for (const [mat, meshes] of buckets) {
     const withUv = !!mat.map || !!mat.normalMap || !!mat.roughnessMap;
     const matName = Object.keys(mats).find((k) => mats[k] === mat) ?? 'Mat';
-    const reshape = fix && ((x: number, y: number, z: number) => fix(matName, x, y, front - z));
-    const geoms = meshes.map((m) => toPlainGeometry(m.geometry, m.matrixWorld, withUv, mat.userData.uvMeters, reshape));
+    const geoms = meshes.map((m) => {
+      const reshape = fix && ((x: number, y: number, z: number) => fix(m.name, x, y, z));
+      return toPlainGeometry(m.geometry, m.matrixWorld, withUv, mat.userData.uvMeters, reshape);
+    });
     if (mat.vertexColors) geoms.forEach(applyTint);
     const geo = mergeGeometries(geoms, false);
     for (const g of geoms) g.dispose();
@@ -654,6 +717,8 @@ function buildWalkField(nodeName: string, merged: THREE.Object3D): WalkField {
   const ox = box.min.x;
   const oz = box.min.z;
   const half = cell * 0.5;
+  const flankSpans: (number[] | undefined)[] = new Array(cols * rows);
+  const trailCells = new Set<number>();
 
   // Distance from a point to segment (2D), used to catch near-vertical faces.
   const segDist = (px: number, pz: number, x1: number, z1: number, x2: number, z2: number): number => {
@@ -671,6 +736,8 @@ function buildWalkField(nodeName: string, merged: THREE.Object3D): WalkField {
     const pos = mesh.geometry.getAttribute('position');
     const idx = mesh.geometry.getIndex();
     const count = idx ? idx.count : pos.count;
+    const flank = nodeName === 'LM_Quilotoa' && /_(Rock|Grass)$/.test(mesh.name);
+    const trail = nodeName === 'LM_Quilotoa' && mesh.name.endsWith('_Andesite');
     for (let t = 0; t < count; t += 3) {
       const ia = idx ? idx.getX(t) : t;
       const ib = idx ? idx.getX(t + 1) : t + 1;
@@ -687,8 +754,6 @@ function buildWalkField(nodeName: string, merged: THREE.Object3D): WalkField {
       const nlen = Math.hypot(nx, ny, nz);
       if (nlen < 1e-12) continue;
       const isFloor = Math.abs(ny) / nlen > 0.55;
-      // Crater rock under the eased entry stair: block only around its local surface, not the whole triangle.
-      const underStair = nodeName === 'LM_Quilotoa' && mesh.name.endsWith('_Rock') && !isFloor && Math.abs(ny) / nlen > 0.15;
       const x0 = Math.max(0, Math.floor((Math.min(ax, bx, cx) - ox) / cell));
       const x1 = Math.min(cols - 1, Math.ceil((Math.max(ax, bx, cx) - ox) / cell));
       const z0 = Math.max(0, Math.floor((Math.min(az, bz, cz) - oz) / cell));
@@ -715,6 +780,7 @@ function buildWalkField(nodeName: string, merged: THREE.Object3D): WalkField {
           if (isFloor) {
             if (!inside) continue;
             (floorLists[k] ??= []).push(y);
+            if (trail) trailCells.add(k);
           } else {
             if (
               !inside &&
@@ -724,12 +790,19 @@ function buildWalkField(nodeName: string, merged: THREE.Object3D): WalkField {
             ) {
               continue;
             }
-            if (underStair && inside && Math.abs(px) < 4) (spanLists[k] ??= []).push(y - half, y);
+            if (flank) (flankSpans[k] ??= []).push(yMin, yMax);
             else (spanLists[k] ??= []).push(yMin, yMax);
           }
         }
       }
     }
+  });
+
+  // The flank's steep faces block everywhere except along the trail cut into it.
+  const onTrail = (k: number): boolean =>
+    [0, 1, -1, cols, -cols, 2, -2, 2 * cols, -2 * cols].some((d) => trailCells.has(k + d));
+  flankSpans.forEach((spansOfCell, k) => {
+    if (!onTrail(k)) (spanLists[k] ??= []).push(...spansOfCell!);
   });
 
   const floors: (Float32Array | null)[] = new Array(cols * rows).fill(null);
