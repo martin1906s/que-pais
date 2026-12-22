@@ -741,115 +741,162 @@ export function animateCharacterRig(
 
   const moving = speed > 0.35;
   const amp = Math.min(1, speed / 7.5);
+  // Per-character offset so a crowd never moves in lockstep
+  const seed = (rig.root.id * 2.399) % (Math.PI * 2);
+  const P = _pose;
+  P.bodyY = 0; P.bodyRX = 0; P.bodyRY = 0; P.bodyRZ = 0;
+  P.headRX = 0; P.headRY = 0; P.headRZ = 0;
+  // Relaxed default: arms hang a little away from the hips, feet slightly apart
+  P.lArmX = 0; P.lArmZ = -0.03; P.rArmX = 0; P.rArmZ = 0.03;
+  P.lLegX = 0; P.lLegZ = -0.03; P.rLegX = 0; P.rLegZ = 0.03;
+  P.lKnee = 0; P.rKnee = 0;
+  let rate = 16;
 
   if (options?.stunned) {
-    rig.bodyPivot.position.y = Math.abs(Math.sin(elapsed * 16)) * 0.08;
-    rig.bodyPivot.rotation.z = Math.sin(elapsed * 22) * 0.16;
-    rig.headGroup.rotation.y = Math.sin(elapsed * 18) * 0.38;
-    rig.leftArm.rotation.x = -2.0;
-    rig.rightArm.rotation.x = -2.0;
-    rig.leftLeg.rotation.x = 0.14;
-    rig.rightLeg.rotation.x = -0.14;
-    return;
-  }
-
-  if (options?.dancing) {
-    // Expressive TikTok-style dance routine: hip sway, alternating arm waves, head bob, bounce!
-    const beat = elapsed * 8.5;
-    rig.bodyPivot.position.y = Math.abs(Math.sin(beat)) * 0.11;
-    rig.bodyPivot.rotation.set(Math.sin(beat * 0.5) * 0.08, Math.sin(beat * 0.5) * 0.35, Math.sin(beat) * 0.14);
-    rig.leftArm.rotation.x = -1.7 + Math.sin(beat) * 0.95;
-    rig.leftArm.rotation.z = 0.45 + Math.cos(beat) * 0.45;
-    rig.rightArm.rotation.x = -1.7 - Math.sin(beat) * 0.95;
-    rig.rightArm.rotation.z = -0.45 - Math.cos(beat) * 0.45;
-    rig.leftLeg.rotation.x = Math.sin(beat) * 0.28;
-    rig.rightLeg.rotation.x = -Math.sin(beat) * 0.28;
-    rig.headGroup.rotation.set(Math.sin(beat * 2) * 0.09, Math.sin(beat) * 0.22, Math.cos(beat) * 0.12);
-    return;
-  }
-
-  if (options?.celebratingGoal) {
-    // Iconic 2001 airplane/open-arms ecstatic sprint celebration!
-    rig.bodyPivot.position.y = Math.abs(Math.sin(elapsed * 12)) * 0.18;
-    rig.bodyPivot.rotation.set(0.18, 0, Math.sin(elapsed * 7) * 0.18);
-    rig.leftArm.rotation.x = -0.35;
-    rig.leftArm.rotation.z = 1.42;
-    rig.rightArm.rotation.x = -0.35;
-    rig.rightArm.rotation.z = -1.42;
-    rig.leftLeg.rotation.x = Math.sin(elapsed * 14) * 0.78;
-    rig.rightLeg.rotation.x = -Math.sin(elapsed * 14) * 0.78;
-    rig.headGroup.rotation.set(-0.22, Math.sin(elapsed * 5) * 0.25, 0);
-    return;
-  }
-
-  if (options?.cheering) {
-    rig.bodyPivot.position.y = Math.abs(Math.sin(elapsed * 8)) * 0.1;
-    rig.bodyPivot.rotation.set(0, 0, Math.sin(elapsed * 6) * 0.05);
-    rig.leftArm.rotation.x = -2.25 + Math.sin(elapsed * 11) * 0.22;
-    rig.rightArm.rotation.x = -2.35 + Math.cos(elapsed * 11) * 0.22;
-    rig.leftLeg.rotation.x = Math.sin(walkPhase) * 0.45 * amp;
-    rig.rightLeg.rotation.x = -Math.sin(walkPhase) * 0.45 * amp;
-    rig.headGroup.rotation.set(0, Math.sin(elapsed * 4) * 0.14, 0);
-    return;
-  }
-
-  if (options?.inAir) {
-    rig.bodyPivot.position.y = 0;
-    rig.bodyPivot.rotation.set(0.12, 0, 0);
-    rig.leftArm.rotation.x = -1.05;
-    rig.rightArm.rotation.x = -1.05;
-    rig.leftLeg.rotation.x = 0.4;
-    rig.rightLeg.rotation.x = -0.34;
-    return;
-  }
-
-  if (options?.dashing) {
-    rig.bodyPivot.position.y = -0.05;
-    rig.bodyPivot.rotation.set(0.32, 0, 0);
-    rig.leftArm.rotation.x = 1.0;
-    rig.rightArm.rotation.x = 1.0;
-    rig.leftLeg.rotation.x = -0.48;
-    rig.rightLeg.rotation.x = 0.48;
-    return;
-  }
-
-  if (options?.charging) {
-    rig.bodyPivot.position.y = -0.04;
-    rig.bodyPivot.rotation.set(0.22, 0, Math.sin(elapsed * 30) * 0.07);
-    rig.leftArm.rotation.x = -0.85;
-    rig.rightArm.rotation.x = -0.85;
-    return;
-  }
-
-  if (moving) {
+    P.bodyY = Math.abs(Math.sin(elapsed * 16)) * 0.08;
+    P.bodyRZ = Math.sin(elapsed * 22) * 0.16;
+    P.headRY = Math.sin(elapsed * 18) * 0.38;
+    P.lArmX = -2.0; P.rArmX = -2.0;
+    P.lArmZ = -0.25; P.rArmZ = 0.25;
+    P.lLegX = 0.14; P.rLegX = -0.14;
+    P.lKnee = 0.25; P.rKnee = 0.25;
+    rate = 24;
+  } else if (options?.dancing) {
+    // Hip sway, alternating arm waves, head bob, bounce on bent knees
+    const beat = elapsed * 8.5 + seed;
+    const bounce = Math.abs(Math.sin(beat));
+    P.bodyY = bounce * 0.11 - 0.04;
+    P.bodyRX = Math.sin(beat * 0.5) * 0.08;
+    P.bodyRY = Math.sin(beat * 0.5) * 0.35;
+    P.bodyRZ = Math.sin(beat) * 0.14;
+    P.lArmX = -1.7 + Math.sin(beat) * 0.95;
+    P.lArmZ = 0.45 + Math.cos(beat) * 0.45;
+    P.rArmX = -1.7 - Math.sin(beat) * 0.95;
+    P.rArmZ = -0.45 - Math.cos(beat) * 0.45;
+    P.lLegX = Math.sin(beat) * 0.28; P.rLegX = -Math.sin(beat) * 0.28;
+    P.lKnee = (1 - bounce) * 0.45; P.rKnee = (1 - bounce) * 0.45;
+    P.headRX = Math.sin(beat * 2) * 0.09; P.headRY = Math.sin(beat) * 0.22; P.headRZ = Math.cos(beat) * 0.12;
+    rate = 22;
+  } else if (options?.celebratingGoal) {
+    // Open-arms "airplane" sprint celebration
+    const run = Math.sin(elapsed * 14);
+    P.bodyY = Math.abs(Math.sin(elapsed * 12)) * 0.18;
+    P.bodyRX = 0.18; P.bodyRZ = Math.sin(elapsed * 7) * 0.18;
+    P.lArmX = -0.35; P.lArmZ = 1.42; P.rArmX = -0.35; P.rArmZ = -1.42;
+    P.lLegX = run * 0.78; P.rLegX = -run * 0.78;
+    P.lKnee = Math.max(0, -Math.cos(elapsed * 14)) * 0.9;
+    P.rKnee = Math.max(0, Math.cos(elapsed * 14)) * 0.9;
+    P.headRX = -0.22; P.headRY = Math.sin(elapsed * 5) * 0.25;
+    rate = 22;
+  } else if (options?.cheering) {
+    const hop = Math.abs(Math.sin(elapsed * 8 + seed));
+    P.bodyY = hop * 0.1;
+    P.bodyRZ = Math.sin(elapsed * 6 + seed) * 0.05;
+    P.lArmX = -2.25 + Math.sin(elapsed * 11 + seed) * 0.22; P.lArmZ = -0.2;
+    P.rArmX = -2.35 + Math.cos(elapsed * 11 + seed) * 0.22; P.rArmZ = 0.2;
+    P.lLegX = Math.sin(walkPhase) * 0.45 * amp; P.rLegX = -Math.sin(walkPhase) * 0.45 * amp;
+    P.lKnee = (1 - hop) * 0.35; P.rKnee = (1 - hop) * 0.35;
+    P.headRX = -0.1; P.headRY = Math.sin(elapsed * 4 + seed) * 0.14;
+    rate = 20;
+  } else if (options?.inAir) {
+    P.bodyRX = 0.12;
+    P.lArmX = -1.05; P.rArmX = -1.05; P.lArmZ = -0.35; P.rArmZ = 0.35;
+    P.lLegX = 0.4; P.rLegX = -0.34;
+    P.lKnee = 0.55; P.rKnee = 0.35;
+    rate = 18;
+  } else if (options?.dashing) {
+    P.bodyY = -0.05; P.bodyRX = 0.32;
+    P.lArmX = 1.0; P.rArmX = 1.0; P.lArmZ = -0.2; P.rArmZ = 0.2;
+    P.lLegX = -0.48; P.rLegX = 0.48;
+    P.lKnee = 0.3; P.rKnee = 0.55;
+    rate = 24;
+  } else if (options?.charging) {
+    P.bodyY = -0.06;
+    P.bodyRX = 0.22; P.bodyRZ = Math.sin(elapsed * 30) * 0.07;
+    P.lArmX = -0.85; P.rArmX = -0.85; P.lArmZ = -0.15; P.rArmZ = 0.15;
+    P.lLegX = -0.12; P.rLegX = 0.1;
+    P.lKnee = 0.35; P.rKnee = 0.35;
+    rate = 20;
+  } else if (moving) {
     const stride = Math.sin(walkPhase);
-    rig.bodyPivot.position.y = Math.abs(Math.cos(walkPhase)) * 0.085 * amp;
-    rig.bodyPivot.rotation.set(0.07 * amp, 0, stride * 0.04 * amp);
-    rig.leftLeg.rotation.x = stride * 0.7 * amp;
-    rig.rightLeg.rotation.x = -stride * 0.7 * amp;
-    rig.leftArm.rotation.x = -stride * 0.62 * amp;
-    rig.rightArm.rotation.x = stride * 0.62 * amp;
-    rig.headGroup.rotation.y = Math.sin(walkPhase * 0.5) * 0.05;
-    rig.headGroup.rotation.x = 0;
+    const swing = Math.cos(walkPhase);
+    P.bodyY = Math.abs(swing) * 0.085 * amp - 0.02 * amp;
+    P.bodyRX = 0.08 * amp;
+    P.bodyRY = stride * 0.09 * amp;      // hips twist with the stride
+    P.bodyRZ = stride * 0.045 * amp;
+    P.lLegX = stride * 0.78 * amp;
+    P.rLegX = -stride * 0.78 * amp;
+    // The swinging leg lifts its knee; the planted one stays almost straight
+    P.lKnee = Math.max(0, -swing) * 0.85 * amp;
+    P.rKnee = Math.max(0, swing) * 0.85 * amp;
+    P.lArmX = -stride * 0.7 * amp - 0.06; P.rArmX = stride * 0.7 * amp - 0.06;
+    P.lArmZ = -0.04 - Math.abs(stride) * 0.04 * amp; P.rArmZ = 0.04 + Math.abs(stride) * 0.04 * amp;
+    P.headRY = -stride * 0.06 * amp + Math.sin(walkPhase * 0.5) * 0.04;
+    P.headRX = -0.02;
+    rate = 26;
   } else {
-    const breath = Math.sin(elapsed * 2.5);
-    rig.bodyPivot.position.y = breath * 0.022;
-    rig.bodyPivot.rotation.set(0, 0, 0);
-    rig.leftLeg.rotation.x = 0;
-    rig.rightLeg.rotation.x = 0;
+    // Idle that never freezes: breathing, slow weight shift between the feet,
+    // a soft knee on the free leg, arms swaying and the head looking around.
+    const t = elapsed + seed;
+    const breath = Math.sin(t * 2.4);
+    const shift = Math.sin(t * 0.75);       // -1 = weight on the left foot, +1 = right
+    P.bodyY = breath * 0.014 - 0.012;
+    P.bodyRX = 0.02 + breath * 0.012;
+    P.bodyRZ = shift * 0.04;
+    P.bodyRY = Math.sin(t * 0.43) * 0.05;
+    P.lKnee = 0.1 + Math.max(0, shift) * 0.22;
+    P.rKnee = 0.1 + Math.max(0, -shift) * 0.22;
+    P.lLegX = -0.04 - Math.max(0, shift) * 0.08;
+    P.rLegX = -0.04 - Math.max(0, -shift) * 0.08;
+    P.lLegZ = -0.04 - Math.max(0, -shift) * 0.03;
+    P.rLegZ = 0.04 + Math.max(0, shift) * 0.03;
     if (options?.talking) {
-      rig.rightArm.rotation.x = -0.9 + Math.sin(elapsed * 9.0) * 0.32;
-      rig.leftArm.rotation.x = -0.32 + Math.cos(elapsed * 7.0) * 0.18;
-      rig.headGroup.rotation.x = Math.sin(elapsed * 7.5) * 0.07;
-      rig.headGroup.rotation.y = Math.sin(elapsed * 3.2) * 0.14;
+      P.rArmX = -0.9 + Math.sin(t * 9.0) * 0.32; P.rArmZ = 0.18 + Math.sin(t * 4.5) * 0.08;
+      P.lArmX = -0.32 + Math.cos(t * 7.0) * 0.18; P.lArmZ = -0.16;
+      P.headRX = Math.sin(t * 7.5) * 0.07;
+      P.headRY = Math.sin(t * 3.2) * 0.14;
+      P.headRZ = Math.sin(t * 2.1) * 0.05;
     } else {
-      rig.leftArm.rotation.x = breath * 0.04;
-      rig.rightArm.rotation.x = -breath * 0.04;
-      rig.headGroup.rotation.x = 0;
-      rig.headGroup.rotation.y = Math.sin(elapsed * 0.85) * 0.08;
+      P.lArmX = Math.sin(t * 1.3) * 0.07 - 0.05 + breath * 0.03;
+      P.rArmX = Math.sin(t * 1.3 + 1.9) * 0.07 - 0.05 - breath * 0.03;
+      P.lArmZ = -0.03 - Math.max(0, shift) * 0.03 - breath * 0.012;
+      P.rArmZ = 0.03 + Math.max(0, -shift) * 0.03 + breath * 0.012;
+      // Glances around: a slow wander plus an occasional quicker look
+      P.headRY = Math.sin(t * 0.55) * 0.2 + Math.sin(t * 1.7) * 0.05;
+      P.headRX = Math.sin(t * 0.9) * 0.05 - 0.02;
+      P.headRZ = -shift * 0.04;
     }
   }
+
+  // Ease every channel toward its target so no pose (glide, airplane, dance…) ever
+  // sticks after its state ends, and state changes blend instead of snapping.
+  const k = dt > 0 ? 1 - Math.exp(-rate * dt) : 1;
+  const ease = (o: THREE.Object3D, x: number, y: number, z: number) => {
+    o.rotation.x += (x - o.rotation.x) * k;
+    o.rotation.y += (y - o.rotation.y) * k;
+    o.rotation.z += (z - o.rotation.z) * k;
+  };
+  rig.bodyPivot.position.y += (P.bodyY - rig.bodyPivot.position.y) * k;
+  ease(rig.bodyPivot, P.bodyRX, P.bodyRY, P.bodyRZ);
+  ease(rig.headGroup, P.headRX, P.headRY, P.headRZ);
+  ease(rig.leftArm, P.lArmX, 0, P.lArmZ);
+  ease(rig.rightArm, P.rArmX, 0, P.rArmZ);
+  ease(rig.leftLeg, P.lLegX, 0, P.lLegZ);
+  ease(rig.rightLeg, P.rLegX, 0, P.rLegZ);
+  // Extra knee bend read by the skeleton sync (glbCharacter.ts)
+  const lk = (rig.leftLeg.userData.kneeExtra as number | undefined) ?? 0;
+  const rk = (rig.rightLeg.userData.kneeExtra as number | undefined) ?? 0;
+  rig.leftLeg.userData.kneeExtra = lk + (P.lKnee - lk) * k;
+  rig.rightLeg.userData.kneeExtra = rk + (P.rKnee - rk) * k;
 }
+
+const _pose = {
+  bodyY: 0, bodyRX: 0, bodyRY: 0, bodyRZ: 0,
+  headRX: 0, headRY: 0, headRZ: 0,
+  lArmX: 0, lArmZ: 0, rArmX: 0, rArmZ: 0,
+  lLegX: 0, lLegZ: 0, rLegX: 0, rLegZ: 0,
+  lKnee: 0, rKnee: 0,
+};
 
 /**
  * Equips visible 3D upgrade props onto the player's character rig (both for

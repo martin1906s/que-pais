@@ -6,6 +6,8 @@ import roofNorUrl from '../../assets/textures/clay_roof_tiles_02_nor.jpg';
 import feltDetailUrl from '../../assets/textures/felt_detail.jpg';
 import feltNorUrl from '../../assets/textures/felt_nor.jpg';
 import clayNorUrl from '../../assets/textures/clay_nor.jpg';
+import tweedDiffUrl from '../../assets/textures/tweed_diff.jpg';
+import tweedNorUrl from '../../assets/textures/tweed_nor.jpg';
 
 /**
  * Photo-scanned PBR textures from Poly Haven (CC0, https://polyhaven.com):
@@ -13,7 +15,8 @@ import clayNorUrl from '../../assets/textures/clay_nor.jpg';
  * - "Clay Roof Tiles 02" by Amal Kumar (2.5 m tile)
  * - "Caban" wool fleece by Rico Cilliers / colormass, as felt detail for clothes
  * Downscaled to 1K / 512 px JPG to stay light on mobile. clay_nor.jpg (plasticine
- * lumps, thumb presses and fingerprints) is generated, not scanned.
+ * lumps, thumb presses and fingerprints) and tweed_* (herringbone wool with flecks
+ * and soft cloth folds, for suits and trousers) are generated, not scanned.
  *
  * TextureLoader returns the texture at once and fills it in when the image arrives,
  * so materials can use these immediately.
@@ -89,4 +92,16 @@ export function getClayNormalMap(aniso: number): THREE.Texture {
     clay.repeat.set(1.2, 1.2);
   }
   return clay;
+}
+
+let tweed: PhotoTexturePair | null = null;
+
+/** Herringbone tweed for coats and trousers: grey detail with wool flecks + weave and fold normals. */
+export function getTweedTextures(aniso: number): PhotoTexturePair {
+  if (!tweed) {
+    tweed = { map: load(tweedDiffUrl, true, aniso), normalMap: load(tweedNorUrl, false, aniso), tileMetres: 0.3 };
+    tweed.map.repeat.set(1.5, 1.5);
+    tweed.normalMap.repeat.set(1.5, 1.5);
+  }
+  return tweed;
 }

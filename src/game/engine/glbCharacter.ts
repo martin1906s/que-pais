@@ -3,7 +3,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import type { CharacterLook } from '../types';
 import type { AnimatedCharacterRig } from './characters';
-import { getClayNormalMap, getFeltTextures } from './photoTextures';
+import { getClayNormalMap, getFeltTextures, getTweedTextures } from './photoTextures';
 
 const CHULLA_GLB_URL = new URL('../../assets/models/chulla_quiteno.glb', import.meta.url).href;
 const OUTFITS_GLB_URL = new URL('../../assets/models/pack_outfits_hats.glb', import.meta.url).href;
@@ -85,6 +85,14 @@ function clearChildrenExcept(group: THREE.Object3D, keep: Set<THREE.Object3D>): 
 // Shared material pool for non-flashing static/crowd actors (saves GPU memory on mobile)
 const sharedMatPool = new Map<string, THREE.MeshStandardMaterial>();
 
+const _hsl = { h: 0, s: 0, l: 0 };
+/** Palette colour as dyed wool: less saturated and a touch darker than the flat UI colour. */
+function clothDye(hex: number): THREE.Color {
+  const c = new THREE.Color(hex);
+  c.getHSL(_hsl);
+  return c.setHSL(_hsl.h, _hsl.s * 0.7, Math.min(_hsl.l * 0.92, 0.82));
+}
+
 function buildPaletteMaterials(
   look: CharacterLook,
   fabricBump: THREE.CanvasTexture | null,
@@ -95,7 +103,7 @@ function buildPaletteMaterials(
     color: number,
     roughness: number,
     metalness = 0.02,
-    bumpKind: 'none' | 'fabric' | 'skin' = 'none',
+    bumpKind: 'none' | 'fabric' | 'tweed' | 'skin' = 'none',
     bumpScale = 0.008,
     emissive = 0x000000,
     emissiveIntensity = 0,
@@ -110,19 +118,21 @@ function buildPaletteMaterials(
     void skinBump;
     void bumpScale;
     let mat: THREE.MeshStandardMaterial;
-    if (bumpKind === 'fabric') {
-      const felt = getFeltTextures(4);
+    if (bumpKind === 'fabric' || bumpKind === 'tweed') {
+      const cloth = bumpKind === 'tweed' ? getTweedTextures(4) : getFeltTextures(4);
+      // Real cloth is dyed, not painted: mute the saturated palette colours a little
+      const dyed = clothDye(color);
       // Sheen = the soft velvet rim light of felt and wool, the key cue of the puppet look
       mat = new THREE.MeshPhysicalMaterial({
-        color,
-        map: felt.map,
-        normalMap: felt.normalMap,
-        normalScale: new THREE.Vector2(1.2, 1.2),
+        color: dyed,
+        map: cloth.map,
+        normalMap: cloth.normalMap,
+        normalScale: new THREE.Vector2(1, 1),
         roughness: Math.max(roughness, 0.95),
         metalness: 0,
         sheen: 1,
-        sheenRoughness: 0.75,
-        sheenColor: new THREE.Color(color).lerp(new THREE.Color(0xffffff), 0.45),
+        sheenRoughness: 0.6,
+        sheenColor: dyed.clone().lerp(new THREE.Color(0xffffff), 0.3),
         ...(emissive ? { emissive, emissiveIntensity } : {}),
       });
     } else if (bumpKind === 'skin') {
@@ -146,18 +156,18 @@ function buildPaletteMaterials(
     return mat;
   };
 
-  const coat = make(look.coatColor, 0.72, 0.03, 'fabric', 0.008);
-  const coatDark = make(darkenHex(look.coatColor, 0.68), 0.76, 0.03, 'fabric', 0.008);
+  const coat = make(look.coatColor, 0.72, 0.03, 'tweed', 0.008);
+  const coatDark = make(darkenHex(look.coatColor, 0.68), 0.76, 0.03, 'tweed', 0.008);
   const shirt = make(look.shirtColor ?? 0xf4f4f0, 0.80, 0.0, 'fabric', 0.005);
   const accent = make(look.accentColor, 0.56, 0.04, 'fabric', 0.006);
-  const pants = make(look.pantsColor, 0.78, 0.02, 'fabric', 0.008);
-  const shoe = make(0x3a2214, 0.34, 0.08);
+  const pants = make(look.pantsColor, 0.78, 0.02, 'tweed', 0.008);
+  const shoe = make(0x4a2914, 0.3, 0.06);
   const sole = make(0x181210, 0.86, 0.0);
   const gold = make(0xe6b422, 0.24, 0.85);
   const silver = make(0xcbd5e1, 0.22, 0.86);
   const hat = make(look.hatColor, 0.84, 0.0, 'fabric', 0.009);
   const hatBand = make(
-    look.accentColor === 0xfacc15 ? 0x14264f : darkenHex(look.accentColor, 0.65),
+    look.hatBandColor ?? (look.accentColor === 0xfacc15 ? 0x14264f : darkenHex(look.accentColor, 0.65)),
     0.66,
     0.03,
     'fabric',
@@ -175,13 +185,16 @@ function buildPaletteMaterials(
   const blue = make(0x1546a0, 0.55, 0.05, 'fabric');
   const yellow = make(0xf7c41f, 0.48, 0.06, 'fabric');
   const cyan = make(0x0ea5e9, 0.52, 0.04);
-  const caneWood = make(0x26140b, 0.24, 0.12);
+  const caneWood = make(0x5a2c16, 0.36, 0.04);
   const flame = make(0xffb703, 0.15, 0.0, 'none', 0, 0xff9f1c, 2.2);
   const navy = make(0x1e1b4b, 0.72, 0.04, 'fabric');
   const green = make(0x10b981, 0.55, 0.04, 'fabric');
   const pink = make(0xec4899, 0.34, 0.16);
   const orange = make(0xf97316, 0.55, 0.04, 'fabric');
   const khaki = make(0xa68a64, 0.80, 0.02, 'fabric', 0.008);
+  const tie = make(look.tieColor ?? darkenHex(look.accentColor, 0.45), 0.7, 0.02, 'fabric');
+  const horn = make(0x2a1a12, 0.35, 0.05);
+  const blush = make(new THREE.Color(look.skinColor).lerp(new THREE.Color(0xd9605a), 0.12).getHex(), 0.6, 0.0, 'skin');
 
   return {
     coat,
@@ -215,6 +228,9 @@ function buildPaletteMaterials(
     pink,
     orange,
     khaki,
+    tie,
+    horn,
+    blush,
     pollera: make(look.outfitStyle === 'pollera' ? look.pantsColor : look.coatColor, 0.62, 0.04, 'fabric', 0.008),
     flashList: uniqueForFlash ? [coat, coatDark, shirt, accent, pants, hat, skin, hair] : [],
   };
@@ -387,10 +403,11 @@ function mountGlbOntoRig(
   const isGuayabera = outfit === 'guayabera';
 
   const useBasePanama = look.hatStyle === 'panama';
-  const showScarf =
-    Boolean(look.hasScarf) ||
-    skinId === 'chulla_quiteno' ||
-    skinId === 'leyenda_tricolor';
+  const showScarf = Boolean(look.hasScarf) || skinId === 'leyenda_tricolor';
+  // Three-piece suit (vest, tie, collar points, flap pockets) for every jacket look;
+  // a scarf replaces the tie.
+  const isSuit = !(isGuayabera || isPoncho || isPollera || isTunic);
+  const showTie = isSuit && !showScarf;
   const showCane =
     role === 'hero' &&
     (skinId === 'chulla_quiteno' || skinId === 'leyenda_tricolor' || skinId === 'alfarista_gala');
@@ -425,6 +442,31 @@ function mountGlbOntoRig(
   rig.rightArm.position.set(0.26, 1.26, 0);
   rig.leftLeg.position.set(-0.125, 0.78, 0);
   rig.rightLeg.position.set(0.125, 0.78, 0);
+  // Limb pivots sit on the model's own shoulder and hip joints, so props held in the
+  // hand swing about the same point as the skinned arm.
+  const jointPos = (bone: string) => {
+    const b = clone.getObjectByName(bone);
+    return b ? b.getWorldPosition(new THREE.Vector3()) : null;
+  };
+  for (const [pivot, bone] of [
+    [rig.leftArm, 'upperarmL'],
+    [rig.rightArm, 'upperarmR'],
+    [rig.leftLeg, 'thighL'],
+    [rig.rightLeg, 'thighR'],
+  ] as const) {
+    const at = jointPos(bone);
+    if (at) pivot.position.copy(at);
+  }
+  // Hand-held props were placed for a hand at (0.26, -0.48, 0.03) from the shoulder.
+  const handAt = jointPos('handR');
+  const handShift = handAt
+    ? handAt.sub(rig.rightArm.position).sub(new THREE.Vector3(0.26, -0.48, 0.03))
+    : new THREE.Vector3();
+  const inHand = (p: [number, number, number]): [number, number, number] => [
+    p[0] + handShift.x,
+    p[1] + handShift.y,
+    p[2] + handShift.z,
+  ];
 
   const prevParent = rig.bodyPivot.parent;
   stage.add(rig.bodyPivot);
@@ -457,11 +499,19 @@ function mountGlbOntoRig(
     if (/^CQ_Scarf/.test(n) && (!showScarf || isPoncho || isPollera || isTunic)) continue;
     if (/^CQ_(Lapel_|PocketSq_|Button_)/.test(n) && (isGuayabera || isPoncho || isPollera || isTunic)) continue;
     if (/^CQ_(Belt|BeltBuckle)/.test(n) && (isPoncho || isPollera || isTunic)) continue;
+    if (/^CQ_(Belt|BeltBuckle)$/.test(n) && isSuit) continue; // the longer coat covers it
+    if (/^CQ_(Vest|PocketFlap)/.test(n) && !isSuit) continue;
+    if (/^CQ_(Tie|ShirtCollar)/.test(n) && !showTie) continue;
+    if (/^CQ_PocketSq_/.test(n) && showTie) continue;
     if (n === 'CQ_Mustache' && !showMustache) continue;
     if (/^CQ_HairCap/.test(n) && (look.hatStyle === 'hood' || look.hatStyle === 'beanie' || skinId === 'diablo_huma' || skinId === 'ciclista_rosa')) continue;
 
     // 2. Assign PBR material
-    if (/^CQ_(Head|Neck|Ear_|Nose|Hand_|Thumb_)/.test(n)) m.material = mats.skin;
+    if (/^CQ_(Head|Neck|Ear_|Nose|Hand_|Thumb_|Eyelid_)/.test(n)) m.material = mats.skin;
+    else if (/^CQ_Cheek_/.test(n)) m.material = mats.blush;
+    else if (n === 'CQ_Tie') m.material = mats.tie;
+    else if (n === 'CQ_VestButton' || (/^CQ_Button_/.test(n) && showTie)) m.material = mats.horn;
+    else if (n === 'CQ_ShirtCollar') m.material = mats.shirt;
     else if (/^CQ_(HairCap|Sideburn_|Brow_|Mustache)/.test(n)) m.material = mats.hair;
     else if (/^CQ_(EyeWhite_|EyeSpark_)/.test(n)) m.material = mats.eyeWhite;
     else if (/^CQ_EyeIris_/.test(n)) m.material = mats.eyeDark;
@@ -487,7 +537,7 @@ function mountGlbOntoRig(
     if ((m as THREE.SkinnedMesh).isSkinnedMesh) {
       m.frustumCulled = false;
       rig.bodyPivot.attach(m);
-    } else if (/^CQ_(Head|Ear_|Nose|Eye|Brow_|Smile|HairCap|Sideburn_|Hat|Mustache)/.test(n)) {
+    } else if (/^CQ_(Head|Ear_|Nose|Eye|Brow_|Smile|HairCap|Sideburn_|Hat|Mustache|Cheek_)/.test(n)) {
       rig.headGroup.attach(m);
     } else if (/^CQ_(Shoulder_L|Sleeve_L|Cuff_L|Hand_L|Thumb_L)/.test(n)) {
       rig.leftArm.attach(m);
@@ -510,13 +560,24 @@ function mountGlbOntoRig(
     registerSkeleton(rig);
   }
 
+  // 5. Mount modular Pack 1 hats & hairstyles onto headGroup. They were sized for a head
+  //    whose top sat 0.37 above the pivot; scale them to this head and lift them onto it.
+  const hairCap = clone.getObjectByName('CQ_HairCap');
+  const headTop = hairCap ? new THREE.Box3().setFromObject(hairCap).max.y - rig.headGroup.position.y : 0.37;
+  const dressScale = 0.86;
+  const headDress = new THREE.Group();
+  headDress.name = 'HeadDress';
+  headDress.scale.setScalar(dressScale);
+  headDress.position.y = headTop - 0.37 * dressScale;
+  rig.headGroup.add(headDress);
+
   // 4. Mount modular Pack 1 outfits onto bodyPivot
   if (isPoncho) {
     attachPackPiece(outfitsRoot, 'OUT_Poncho', rig.bodyPivot, mats, s, [0, 0.74, 0]);
-    attachPackPiece(outfitsRoot, 'HAIR_OtavaloBraid', rig.headGroup, mats, s, [0, -0.05, -0.17]);
+    attachPackPiece(outfitsRoot, 'HAIR_OtavaloBraid', headDress, mats, s, [0, -0.05, -0.17]);
   } else if (isPollera) {
     attachPackPiece(outfitsRoot, 'OUT_Pollera', rig.bodyPivot, mats, s, [0, 0.34, 0]);
-    attachPackPiece(outfitsRoot, 'HAIR_Braids', rig.headGroup, mats, s, [0, -0.10, 0.02]);
+    attachPackPiece(outfitsRoot, 'HAIR_Braids', headDress, mats, s, [0, -0.10, 0.02]);
   } else if (isTunic) {
     attachPackPiece(outfitsRoot, 'OUT_Tunic', rig.bodyPivot, mats, s, [0, 0.66, 0]);
   }
@@ -528,43 +589,43 @@ function mountGlbOntoRig(
     attachPackPiece(outfitsRoot, 'OUT_Vest', rig.bodyPivot, mats, s, [0, 0.90, 0]);
   }
 
-  // 5. Mount modular Pack 1 hats & hairstyles onto headGroup (headGroup pivot is y=1.40, top ~y=0.37)
+  // 5. Hats & hairstyles (onto headDress, see above)
   const hs = look.hatStyle;
   if (hs === 'bicorne') {
-    attachPackPiece(outfitsRoot, 'HAT_Bicorne', rig.headGroup, mats, s, [0, 0.28, -0.01]);
+    attachPackPiece(outfitsRoot, 'HAT_Bicorne', headDress, mats, s, [0, 0.28, -0.01]);
   } else if (hs === 'sombrero_alfaro') {
-    attachPackPiece(outfitsRoot, 'HAT_SombreroAlfaro', rig.headGroup, mats, s, [0, 0.25, -0.01], [-0.08, 0, 0]);
+    attachPackPiece(outfitsRoot, 'HAT_SombreroAlfaro', headDress, mats, s, [0, 0.25, -0.01], [-0.08, 0, 0]);
   } else if (hs === 'military_cap') {
-    attachPackPiece(outfitsRoot, 'HAT_MilitaryCap', rig.headGroup, mats, s, [0, 0.28, 0.04]);
+    attachPackPiece(outfitsRoot, 'HAT_MilitaryCap', headDress, mats, s, [0, 0.28, 0.04]);
   } else if (hs === 'police_cap') {
-    attachPackPiece(outfitsRoot, 'HAT_PoliceCap', rig.headGroup, mats, s, [0, 0.28, 0.04]);
+    attachPackPiece(outfitsRoot, 'HAT_PoliceCap', headDress, mats, s, [0, 0.28, 0.04]);
   } else if (hs === 'andino') {
-    attachPackPiece(outfitsRoot, 'HAT_Andino', rig.headGroup, mats, s, [0, 0.28, -0.01]);
+    attachPackPiece(outfitsRoot, 'HAT_Andino', headDress, mats, s, [0, 0.28, -0.01]);
   } else if (hs === 'cap' && skinId !== 'ciclista_rosa') {
-    attachPackPiece(outfitsRoot, 'HAT_Cap', rig.headGroup, mats, s, [0, 0.26, 0.05]);
+    attachPackPiece(outfitsRoot, 'HAT_Cap', headDress, mats, s, [0, 0.26, 0.05]);
   } else if (hs === 'beanie') {
-    attachPackPiece(outfitsRoot, 'HAT_Beanie', rig.headGroup, mats, s, [0, 0.24, -0.01]);
+    attachPackPiece(outfitsRoot, 'HAT_Beanie', headDress, mats, s, [0, 0.24, -0.01]);
   } else if (hs === 'feather_band') {
-    attachPackPiece(outfitsRoot, 'HAT_FeatherBand', rig.headGroup, mats, s, [0, 0.28, -0.02]);
+    attachPackPiece(outfitsRoot, 'HAT_FeatherBand', headDress, mats, s, [0, 0.28, -0.02]);
   } else if (hs === 'hood') {
-    attachPackPiece(outfitsRoot, 'HAT_Hood', rig.headGroup, mats, s, [0, 0.06, -0.04]);
+    attachPackPiece(outfitsRoot, 'HAT_Hood', headDress, mats, s, [0, 0.06, -0.04]);
   } else if (hs === 'banker_hair') {
-    attachPackPiece(outfitsRoot, 'HAIR_Banker', rig.headGroup, mats, s, [0, 0.24, -0.01]);
+    attachPackPiece(outfitsRoot, 'HAIR_Banker', headDress, mats, s, [0, 0.24, -0.01]);
   } else if (hs === 'sabatina_hair') {
-    attachPackPiece(outfitsRoot, 'HAIR_Sabatina', rig.headGroup, mats, s, [0, 0.23, 0.02]);
+    attachPackPiece(outfitsRoot, 'HAIR_Sabatina', headDress, mats, s, [0, 0.23, 0.02]);
   }
 
   if (look.hairStyle === 'braids' && !isPollera) {
-    attachPackPiece(outfitsRoot, 'HAIR_Braids', rig.headGroup, mats, s, [0, -0.10, 0.02]);
+    attachPackPiece(outfitsRoot, 'HAIR_Braids', headDress, mats, s, [0, -0.10, 0.02]);
   } else if (look.hairStyle === 'long') {
-    attachPackPiece(outfitsRoot, 'HAIR_Long', rig.headGroup, mats, s, [0, 0.02, -0.08]);
+    attachPackPiece(outfitsRoot, 'HAIR_Long', headDress, mats, s, [0, 0.02, -0.08]);
   }
 
   // Dedicated Spline GLB accessories from pack_skins_extra.glb for the 4 iconic bonus skins
   if (skinId === 'diablo_huma') {
-    attachPackPiece(extraSkinsRoot, 'SKIN_DiabloHuma', rig.headGroup, mats, s, [0, 0.03, 0]);
+    attachPackPiece(extraSkinsRoot, 'SKIN_DiabloHuma', headDress, mats, s, [0, 0.03, 0]);
   } else if (skinId === 'ciclista_rosa') {
-    attachPackPiece(extraSkinsRoot, 'SKIN_CiclistaHelmet', rig.headGroup, mats, s, [0, 0.16, 0.02]);
+    attachPackPiece(extraSkinsRoot, 'SKIN_CiclistaHelmet', headDress, mats, s, [0, 0.16, 0.02]);
   } else if (skinId === 'cientifico_galapagos') {
     attachPackPiece(extraSkinsRoot, 'SKIN_CientificoPack', rig.bodyPivot, mats, s, [0, 0.86, -0.22]);
   } else if (skinId === 'futbolista_2001') {
@@ -573,11 +634,11 @@ function mountGlbOntoRig(
 
   // 6. Contextual hand props (rightArm pivot at +0.26, 1.26, 0; hand at local +0.26, -0.48, 0.03)
   if (role === 'enemy' && look.hatStyle === 'police_cap') {
-    attachPackPiece(outfitsRoot, 'PROP_Baton', rightHand, mats, s, [0.26, -0.62, 0.14], [1.1, 0, 0]);
+    attachPackPiece(outfitsRoot, 'PROP_Baton', rightHand, mats, s, inHand([0.26, -0.62, 0.14]), [1.1, 0, 0]);
   } else if (role === 'enemy' && look.hatStyle === 'banker_hair') {
-    attachPackPiece(outfitsRoot, 'PROP_Briefcase', rightHand, mats, s, [0.29, -0.72, 0.04]);
+    attachPackPiece(outfitsRoot, 'PROP_Briefcase', rightHand, mats, s, inHand([0.29, -0.72, 0.04]));
   } else if (role === 'informant') {
-    attachPackPiece(outfitsRoot, 'PROP_Mic', rightHand, mats, s, [0.25, -0.52, 0.10], [0.55, 0, 0]);
+    attachPackPiece(outfitsRoot, 'PROP_Mic', rightHand, mats, s, inHand([0.25, -0.52, 0.10]), [0.55, 0, 0]);
   }
 
   rig.root.userData._hasCane = showCane;
@@ -674,7 +735,8 @@ function elbowBend(arm: THREE.Object3D): number {
 }
 function kneeBend(leg: THREE.Object3D): number {
   const x = leg.rotation.x;
-  return Math.min(1.5, 0.06 + Math.max(0, -x) * 0.95 + Math.max(0, x) * 0.3);
+  const extra = (leg.userData.kneeExtra as number | undefined) ?? 0;
+  return Math.min(1.5, 0.06 + extra + Math.max(0, -x) * 0.95 + Math.max(0, x) * 0.3);
 }
 
 function syncSkeleton(rig: AnimatedCharacterRig, sk: SkeletonSync): void {
