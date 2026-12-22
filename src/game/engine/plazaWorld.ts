@@ -1555,10 +1555,11 @@ export function buildPlazaWorld(
       const flowers = new THREE.Mesh(new THREE.CylinderGeometry(2.5, 2.5, 0.35, 14), mats.grassField);
       flowers.position.set(0, 0.9, 11.5);
       venueGroup.add(planter, flowers);
-      // Mirador perimeter railing
+      // Mirador perimeter railing (removed when the walkable HD Panecillo hill is mounted behind it)
       for (let i = -20; i <= 20; i += 2.5) {
         const rail = new THREE.Mesh(new THREE.BoxGeometry(2.4, 1.0, 0.16), mats.iron);
         rail.position.set(i, 0.5, -6.8);
+        rail.userData.replacedByLandmark = true;
         venueGroup.add(rail);
       }
       addSignboard('MIRADOR DE QUITO · 1975', 'EL PANECILLO · VIRGEN ALADA', 0, 5.2, -7.2, 11, 1.5, 0, aniso);
@@ -1730,6 +1731,8 @@ export function buildPlazaWorld(
       const ring = new THREE.Mesh(new THREE.TorusGeometry(2.8, 0.14, 8, 24), mats.gold);
       ring.position.set(0, 19.2, 10.5);
       ring.rotation.x = Math.PI * 0.35;
+      // Fallback centrepiece: hidden once the walkable HD monument is mounted behind the plaza.
+      for (const m of [base, shaft, cap, globe, ring]) m.userData.replacedByLandmark = true;
       venueGroup.add(base, shaft, cap, globe, ring);
       addSignboard('LATITUD 0° 00\' 00"', 'MITAD DEL MUNDO · QUITO', 0, 6.2, -10.0, 14, 1.8, 0, aniso);
       addInstancedLamps([[-14, 2], [14, 2], [-14, 16], [14, 16]]);

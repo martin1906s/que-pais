@@ -39,6 +39,18 @@ const VENUE_REGION: Partial<Record<VenueTheme, SurroundRegion>> = {
 };
 
 /** Venues with a river/sea strip in front of the plaza (z ≈ 13…48) that must stay flat. */
+/**
+ * Venues with a walkable, real-scale HD landmark behind the plaza (see glbLandmarks.ts): keep the
+ * ground flat and free of houses and trees down to this depth so the landmark has room to stand.
+ */
+const LANDMARK_FLAT_ZMIN: Partial<Record<VenueTheme, number>> = {
+  carondelet: -30,
+  gradas_garcia_moreno: -30,
+  panecillo_quito: -60,
+  mitad_del_mundo: -34,
+  las_penas_guayaquil: -47,
+};
+
 const FRONT_WATER = new Set<VenueTheme>([
   'cruces_guayaquil_1922',
   'laguna_yambo_avc',
@@ -547,10 +559,11 @@ export function createSurroundings(parent: THREE.Group): Surroundings {
       active = null;
       if (!region) return false;
       const water = FRONT_WATER.has(venue);
-      const key = `${region}:${water ? 'w' : 'd'}`;
+      const zMin = LANDMARK_FLAT_ZMIN[venue] ?? -19;
+      const key = `${region}:${water ? 'w' : 'd'}:${zMin}`;
       let built = cache.get(key);
       if (!built) {
-        built = buildRegion(region, { x: water ? 41 : 30, zMin: -19, zMax: water ? 60 : 30 });
+        built = buildRegion(region, { x: water ? 41 : 30, zMin, zMax: water ? 60 : 30 });
         cache.set(key, built);
         parent.add(built.group);
       }

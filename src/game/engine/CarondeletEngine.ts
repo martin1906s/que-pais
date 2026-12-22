@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { getLandmarkWalk, LANDMARK_STEP, type LandmarkWalk } from './glbLandmarks';
 import { ARCADE_COCHES_ERA, ARCADE_ECUAVOLEY_ERA } from '../arcadeEras';
 import { EcuadorAudioSynth } from '../audio';
 import { ERAS } from '../eras';
@@ -20,6 +21,7 @@ import {
   LEADER_POS,
   PLAYER_SPAWN,
   resolvePlazaPosition,
+  PLAZA_BOUNDS,
 } from '../rules';
 import {
   getDifficultyConfig,
@@ -46,6 +48,7 @@ import type {
   QuickEmoteId,
   RunStats,
   ShopUpgradeId,
+  VenueTheme,
 } from '../types';
 import {
   animateCharacterRig,
@@ -199,6 +202,8 @@ interface Particle {
 }
 
 // Reusable scratch vectors (zero GC in hot loop)
+/** Max drop the player follows while walking down (stairs/ramps); more than this is a fall. */
+const LANDMARK_STEP_DOWN = 0.75;
 const _v1 = new THREE.Vector3();
 const _v2 = new THREE.Vector3();
 const _dummy = new THREE.Object3D();
@@ -4487,9 +4492,11 @@ export class CarondeletEngine {
       if (this.gliding && this.pvy < -2.35 && !this.groundSlamActive) {
         this.pvy = -2.35;
       }
+      const prevPy = this.py;
       this.py += this.pvy * dt;
-      if (this.py <= 0) {
-        this.py = 0;
+      const landY = this.getGroundY(this.px, this.pz, prevPy);
+      if (this.py <= landY) {
+        this.py = landY;
         this.pvy = 0;
         this.grounded = true;
         this.airJumpsLeft = 1;
@@ -4528,15 +4535,22 @@ export class CarondeletEngine {
     }
 
     const venue = this.getActiveEra().venue;
-    const resolved = resolvePlazaPosition(
-      this.px + this.pvx * dt,
-      this.pz + this.pvz * dt,
-      0.65,
-      venue,
-    );
+    const walk = getLandmarkWalk(venue);
+    let resolved: { x: number; z: number };
+    if (walk) {
+      resolved = this.resolveLandmarkMove(walk, venue, this.px + this.pvx * dt, this.pz + this.pvz * dt);
+    } else {
+      resolved = resolvePlazaPosition(this.px + this.pvx * dt, this.pz + this.pvz * dt, 0.65, venue);
+    }
     const movedDist = Math.hypot(resolved.x - this.px, resolved.z - this.pz);
     this.px = resolved.x;
     this.pz = resolved.z;
+    if (walk && this.grounded && this.pvy <= 0) {
+      // Follow stairs, ramps and terraces; walk off a ledge → start falling.
+      const g = this.landmarkStandY(walk, this.px, this.pz, this.py, LANDMARK_STEP);
+      if (g !== null && g >= this.py - LANDMARK_STEP_DOWN) this.py = g;
+      else this.grounded = false;
+    }
 
     const hSpeed = Math.hypot(this.pvx, this.pvz);
     if (this.cameraMode === 'first') {
@@ -5203,6 +5217,50 @@ export class CarondeletEngine {
     (this.shockwaveRing.material as THREE.MeshBasicMaterial).opacity = Math.max(0, (1 - t) * 0.85);
   }
 
+  /**
+   * Floor under the player at (x, z) when a walkable landmark is mounted: the landmark's layered
+   * floor where it has one, the plaza floor (y = 0) elsewhere inside the plaza, null for walls/void.
+   */
+  private landmarkStandY(walk: LandmarkWalk, x: number, z: number, fromY: number, reach: number): number | null {
+    const inPlaza = z >= PLAZA_BOUNDS.minZ;
+    if (!walk.covers(x, z)) return inPlaza ? 0 : null;
+    const g = walk.standAt(x, z, fromY, reach);
+    if (g === null && inPlaza && fromY < LANDMARK_STEP) return 0;
+    return g;
+  }
+
+  /** Height the player lands on at (x, z) (plaza floor when there is no landmark). */
+  private getGroundY(x: number, z: number, fromY = this.py): number {
+    const walk = getLandmarkWalk(this.getActiveEra().venue);
+    if (!walk) return 0;
+    return this.landmarkStandY(walk, x, z, fromY, 0.05) ?? 0;
+  }
+
+  /** Player movement over a walkable landmark: climbs stair steps, slides along walls, columns and railings. */
+  private resolveLandmarkMove(walk: LandmarkWalk, venue: VenueTheme, nx: number, nz: number): { x: number; z: number } {
+    const bounds = {
+      minX: Math.min(PLAZA_BOUNDS.minX, walk.minX),
+      maxX: Math.max(PLAZA_BOUNDS.maxX, walk.maxX),
+      minZ: Math.min(PLAZA_BOUNDS.minZ, walk.minZ),
+      maxZ: PLAZA_BOUNDS.maxZ,
+    };
+    const reach = this.grounded ? LANDMARK_STEP : 0.05;
+    const ok = (x: number, z: number): boolean => {
+      // Probe the body footprint so the player can't clip half into a wall or railing.
+      const r = 0.3;
+      const pts: [number, number][] = [[x, z], [x + r, z], [x - r, z], [x, z + r], [x, z - r]];
+      for (const [qx, qz] of pts) {
+        if (this.landmarkStandY(walk, qx, qz, this.py, reach) === null) return false;
+      }
+      return true;
+    };
+    const target = resolvePlazaPosition(nx, nz, 0.65, venue, bounds);
+    if (ok(target.x, target.z)) return target;
+    if (ok(target.x, this.pz)) return { x: target.x, z: this.pz };
+    if (ok(this.px, target.z)) return { x: this.px, z: target.z };
+    return { x: this.px, z: this.pz };
+  }
+
   private updateCamera(dt: number): void {
     const damp = 1 - Math.exp(-6.5 * dt);
 
@@ -5321,9 +5379,10 @@ export class CarondeletEngine {
       this.camPos.lerp(_v1, chaseDamp);
       this.camLook.lerp(_v2, chaseDamp);
     } else {
-      let targetCamX = clamp(this.px * 0.9, -21, 21);
-      let targetCamZ = clamp(this.pz + 10.6, 0.5, 27.5);
-      let targetCamY = 9.4 + this.py * 0.35;
+      const onLandmark = getLandmarkWalk(this.getActiveEra().venue) !== null;
+      let targetCamX = onLandmark ? clamp(this.px * 0.9, -40, 40) : clamp(this.px * 0.9, -21, 21);
+      let targetCamZ = onLandmark ? Math.min(27.5, this.pz + 10.6) : clamp(this.pz + 10.6, 0.5, 27.5);
+      let targetCamY = onLandmark ? 9.4 + this.py : 9.4 + this.py * 0.35;
 
       const monDx = targetCamX - 0;
       const monDz = targetCamZ - 11.5;
@@ -5335,7 +5394,7 @@ export class CarondeletEngine {
       }
 
       _v1.set(targetCamX, targetCamY, targetCamZ);
-      _v2.set(this.px, 1.8 + this.py * 0.35, this.pz - 2.4);
+      _v2.set(this.px, 1.8 + (onLandmark ? this.py : this.py * 0.35), this.pz - 2.4);
       this.camPos.lerp(_v1, damp);
       this.camLook.lerp(_v2, damp);
     }
