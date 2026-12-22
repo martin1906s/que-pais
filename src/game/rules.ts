@@ -229,6 +229,8 @@ export function getSafeOutdoorAnchor(
   if (venue === 'las_penas_guayaquil') {
     x = clamp(x, -7.8, 7.8);
     z = clamp(z, -4.5, 18.2);
+    // The food stall's usual corner lands on the far race checkpoint in this narrow street.
+    if (desiredX > 15 && desiredZ > 16) return { x: 4.2, z: 9.4 };
   } else if (venue === 'taller_guayasamin_1950') {
     x = clamp(x, -15.2, 15.2);
     z = clamp(z, -4.2, 18.0);

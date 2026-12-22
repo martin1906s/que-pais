@@ -439,6 +439,9 @@ function resolveMaterial(meshName: string, mats: Record<string, THREE.MeshStanda
 function hideProceduralBackdrop(venueGroup: THREE.Group, maxZ: number, skip: THREE.Object3D): void {
   const box = new THREE.Box3();
   const center = new THREE.Vector3();
+  // Backdrop mountain cones are wide enough to pierce an enterable landmark's halls.
+  skip.updateMatrixWorld(true);
+  const landmark = new THREE.Box3().setFromObject(skip).expandByScalar(-0.5);
   for (const child of venueGroup.children) {
     if (child === skip) continue;
     if (child.userData?.keepWithGlb || child.userData?.isSignboard) continue;
@@ -448,7 +451,8 @@ function hideProceduralBackdrop(venueGroup: THREE.Group, maxZ: number, skip: THR
     if (box.isEmpty()) continue;
     box.getCenter(center);
     // Keep very distant mountain cones (z < -40) and floor-level water strips
-    if (center.z < maxZ && center.z > -38 && center.y > 0.08) {
+    const pierces = !landmark.isEmpty() && box.intersectsBox(landmark) && box.max.y > 2;
+    if (center.z < maxZ && center.y > 0.08 && (center.z > -38 || pierces)) {
       child.visible = false;
     }
   }
@@ -557,23 +561,54 @@ function applyTint(geo: THREE.BufferGeometry, seed: number): void {
 
 type Reshape = (mesh: string, x: number, y: number, z: number) => number;
 
-/** Front edge of the Quilotoa trail: it starts 4.3 m above the ground and is eased down over 14 m. */
-const TRAIL_EASE_DROP = 4.3;
-const TRAIL_EASE_DEPTH = 14;
+/**
+ * The Quilotoa entry stair as modelled: [depth behind the front edge, step top height]. Every step is
+ * a 4 m tall box, so tops and bottoms of one step share the same entry.
+ */
+const TRAIL_PROFILE = [
+  [0.54, 6.12], [6.62, 8.02], [7.9, 9.11], [8.86, 10.06], [10.14, 11.5], [11.42, 13.08], [12.06, 13.92],
+  [27.1, 33.66], [27.74, 34.45], [28.38, 34.89], [29.02, 35.27], [29.66, 35.58], [30.62, 35.93], [35.74, 37.53],
+] as const;
+const TRAIL_STEP_HEIGHT = 4;
+const TRAIL_END_DEPTH = 36.1;
+const TRAIL_RIM_Y = 36.02;
+
+function piecewise(value: number, from: 0 | 1, to: 0 | 1): number {
+  let i = 1;
+  while (i < TRAIL_PROFILE.length - 1 && value > TRAIL_PROFILE[i][from]) i++;
+  const a = TRAIL_PROFILE[i - 1];
+  const b = TRAIL_PROFILE[i];
+  const t = Math.max(0, Math.min(1, (value - a[from]) / (b[from] - a[from])));
+  return a[to] + (b[to] - a[to]) * t;
+}
 
 /**
- * The crater trail is partly buried by the flank and starts above the ground: ease its first
- * metres down to the plaza, cut the flank just below it and close the floating outer edge.
+ * The crater trail is partly buried by the flank, starts above the ground and is too steep to walk:
+ * relevel the entry climb into an even 43° stair from the plaza to the rim, cut the flank just
+ * below the trail and close the floating outer edge.
  */
 function quilotoaReshape(root: THREE.Object3D): Reshape {
   const box = new THREE.Box3().setFromObject(root);
   const front = box.max.z;
   const radius = Math.min(box.max.x, box.max.z);
   const ground = 2.12;
-  const ease = (x: number, y: number, z: number): number => {
+  const first = TRAIL_PROFILE[0][0];
+  const last = TRAIL_PROFILE[TRAIL_PROFILE.length - 1][0];
+  const releveled = (modelDepth: number): number =>
+    ground + 0.15 + ((TRAIL_RIM_Y - ground - 0.15) * (modelDepth - first)) / (last - first);
+  const onClimb = (x: number, y: number, depth: number): boolean =>
+    Math.abs(x) < 3 && depth < TRAIL_END_DEPTH && !(depth > 35.9 && Math.abs(y - TRAIL_RIM_Y) < 0.2);
+  const easeStep = (x: number, y: number, z: number): number => {
     const depth = Math.max(0, front - z);
-    if (Math.abs(x) >= 3 || depth >= TRAIL_EASE_DEPTH) return y;
-    return Math.max(Math.min(y, ground), y - TRAIL_EASE_DROP * (1 - depth / TRAIL_EASE_DEPTH));
+    if (!onClimb(x, y, depth)) return y;
+    const isTop = y > piecewise(depth, 0, 1) - TRAIL_STEP_HEIGHT / 2;
+    const top = releveled(piecewise(isTop ? y : y + TRAIL_STEP_HEIGHT, 1, 0));
+    return isTop ? top : Math.max(ground, top - TRAIL_STEP_HEIGHT);
+  };
+  const easeTrim = (x: number, y: number, z: number): number => {
+    const depth = Math.max(0, front - z);
+    if (!onClimb(x, y, depth)) return y;
+    return Math.max(ground, y - piecewise(depth, 0, 1) + releveled(depth));
   };
   const bucket = 3;
   const tops = new Map<string, THREE.Vector3[]>();
@@ -582,7 +617,7 @@ function quilotoaReshape(root: THREE.Object3D): Reshape {
   const edge = new THREE.Vector3();
   root.traverse((obj) => {
     const mesh = obj as THREE.Mesh;
-    if (!mesh.isMesh || !mesh.name.includes('_Trail')) return;
+    if (!mesh.isMesh || !mesh.name.includes('Andesite_Trail')) return;
     const pos = mesh.geometry.getAttribute('position');
     const idx = mesh.geometry.getIndex();
     const count = idx ? idx.count : pos.count;
@@ -592,7 +627,7 @@ function quilotoaReshape(root: THREE.Object3D): Reshape {
       if (normal.y < 0.55) continue;
       for (const [i, j] of [[0, 0], [1, 1], [2, 2], [0, 1], [1, 2], [2, 0]]) {
         const p = new THREE.Vector3().addVectors(v[i], v[j]).multiplyScalar(0.5);
-        p.y = ease(p.x, p.y, p.z);
+        p.y = easeStep(p.x, p.y, p.z);
         const key = `${Math.floor(p.x / bucket)},${Math.floor(p.z / bucket)}`;
         const list = tops.get(key);
         if (list) list.push(p);
@@ -602,19 +637,23 @@ function quilotoaReshape(root: THREE.Object3D): Reshape {
   });
   const cut = (x: number, y: number, z: number): number => {
     let out = y;
+    const reachAbove = front - z < TRAIL_END_DEPTH ? 10 : 5;
     const bx = Math.floor(x / bucket);
     const bz = Math.floor(z / bucket);
     for (let i = bx - 1; i <= bx + 1; i++) {
       for (let j = bz - 1; j <= bz + 1; j++) {
         for (const p of tops.get(`${i},${j}`) ?? []) {
-          if (p.y - 0.35 < out && y - p.y < 5 && Math.hypot(p.x - x, p.z - z) < 2.8) out = p.y - 0.35;
+          if (p.y - 0.35 < out && y - p.y < reachAbove && Math.hypot(p.x - x, p.z - z) < 2.8) out = p.y - 0.35;
         }
       }
     }
     return out;
   };
   return (mesh, x, y, z) => {
-    if (mesh.includes('_Trail') || mesh.includes('_Curbs')) return ease(x, y, z);
+    if (mesh.includes('Andesite_Trail')) return easeStep(x, y, z);
+    if (mesh.includes('_Trail') || mesh.includes('_Curbs')) return easeTrim(x, y, z);
+    // The rim lookout deck roofs over the first switchbacks and seals the way down to the lake.
+    if ((mesh.includes('_DeckPlanks') || mesh.includes('_Mirador')) && front - z > 39 && front - z < 45 && y > 28) return ground - 0.1;
     if (!mesh.includes('_CraterWalls') && !mesh.includes('_Paramo')) return y;
     if (Math.hypot(x, z) > radius - 3 && y < 8) return ground - 0.1;
     return cut(x, y, z);
@@ -631,6 +670,91 @@ const LANDMARK_FIXUPS: Partial<Record<string, (root: THREE.Object3D) => Reshape>
   },
   LM_Quilotoa: quilotoaReshape,
 };
+
+/** Slabs missing from a pack, in landmark meters; `depth` is measured behind the front edge. */
+const LANDMARK_PATCHES: Partial<Record<string, { material: string; x: [number, number]; y: [number, number]; depth: [number, number] }[]>> = {
+  // Gap between the rim landing and the first switchback down to the lake.
+  LM_Quilotoa: [{ material: 'Andesite', x: [-5.6, 1.7], y: [35.6, 36], depth: [37.8, 39.9] }],
+  // Threshold under the basilica main door.
+  LM_Basilica: [{ material: 'Stone', x: [-2.8, 2.8], y: [2.9, 3.08], depth: [30.2, 31.3] }],
+  // Threshold under the palace main door.
+  LM_Carondelet: [{ material: 'Andesite', x: [-1.8, 1.8], y: [0, 0.17], depth: [5.8, 7.2] }],
+};
+
+interface Doorway {
+  material: string;
+  /** Centre of the opening across the facade. */
+  x?: number;
+  halfWidth: number;
+  y: [number, number];
+  depth: [number, number];
+}
+
+/** Openings missing from a pack: mouldings across doors, sealed walls and stair hatches (landmark meters). */
+const LANDMARK_DOORWAYS: Partial<Record<string, Doorway[]>> = {
+  // The museum's switchback stair ends under a roof terrace slab with no hatch.
+  LM_Panecillo: [{ material: 'Concrete', x: 6.85, halfWidth: 0.9, y: [31.6, 32.2], depth: [65.4, 68.4] }],
+  // The lighthouse has no doorway: open one in front of its first spiral step.
+  LM_LasPenas: [
+    { material: 'White', x: 8.25, halfWidth: 0.85, y: [65.2, 68.1], depth: [63.8, 66.4] },
+    { material: 'Blue', x: 8.25, halfWidth: 0.85, y: [65.2, 68.1], depth: [63.8, 66.4] },
+  ],
+  // The joint lines cross the door and the arcades like bars, so they go entirely; the plinth only opens at the door.
+  LM_Carondelet: [
+    { material: 'Andesite', halfWidth: Infinity, y: [0.95, 3.65], depth: [5.9, 6.05] },
+    { material: 'Andesite', halfWidth: 1.8, y: [0.14, 0.76], depth: [5.8, 6.15] },
+  ],
+  LM_CasaArbol: [{ material: 'Wood', x: -4, halfWidth: 0.6, y: [13.52, 15.65], depth: [37.05, 37.45] }],
+};
+
+/** Splits the triangles inside the opening's height band into the parts around it. */
+function openDoorway(geo: THREE.BufferGeometry, door: Doorway, front: number): THREE.BufferGeometry {
+  const indexed = geo.index !== null;
+  const flat = indexed ? geo.toNonIndexed() : geo;
+  if (flat !== geo) geo.dispose();
+  const pos = flat.getAttribute('position');
+  const names = Object.keys(flat.attributes);
+  const data: number[][] = names.map(() => []);
+  const x0 = (door.x ?? 0) - door.halfWidth;
+  const x1 = (door.x ?? 0) + door.halfWidth;
+  const [d0, d1] = door.depth;
+  const same = (v: number): number => v;
+  const emit = (t: number, clampX = same, clampZ = same): void => {
+    names.forEach((name, a) => {
+      const attr = flat.getAttribute(name);
+      for (let i = t; i < t + 3; i++) {
+        for (let c = 0; c < attr.itemSize; c++) {
+          const v = attr.getComponent(i, c);
+          if (name !== 'position') data[a].push(v);
+          else data[a].push(c === 0 ? clampX(v) : c === 2 ? clampZ(v) : v);
+        }
+      }
+    });
+  };
+  for (let t = 0; t < pos.count; t += 3) {
+    const xs = [pos.getX(t), pos.getX(t + 1), pos.getX(t + 2)];
+    const ys = [pos.getY(t), pos.getY(t + 1), pos.getY(t + 2)];
+    const depths = [front - pos.getZ(t), front - pos.getZ(t + 1), front - pos.getZ(t + 2)];
+    const minX = Math.min(...xs);
+    const maxX = Math.max(...xs);
+    const near = Math.min(...depths);
+    const far = Math.max(...depths);
+    if (Math.min(...ys) < door.y[0] || Math.max(...ys) > door.y[1] || maxX <= x0 || minX >= x1 || far < d0 || near > d1) {
+      emit(t);
+      continue;
+    }
+    if (minX < x0) emit(t, (x) => Math.min(x, x0));
+    if (maxX > x1) emit(t, (x) => Math.max(x, x1));
+    const inside = (x: number): number => Math.max(x0, Math.min(x1, x));
+    if (near < d0) emit(t, inside, (z) => Math.max(z, front - d0));
+    if (far > d1) emit(t, inside, (z) => Math.min(z, front - d1));
+  }
+  const out = new THREE.BufferGeometry();
+  names.forEach((name, a) => out.setAttribute(name, new THREE.Float32BufferAttribute(data[a], flat.getAttribute(name).itemSize)));
+  if (indexed) out.setIndex(Array.from({ length: data[names.indexOf('position')].length / 3 }, (_, i) => i));
+  flat.dispose();
+  return out;
+}
 
 function buildMergedLandmark(
   nodeName: string,
@@ -651,6 +775,9 @@ function buildMergedLandmark(
   });
 
   const fix = LANDMARK_FIXUPS[nodeName]?.(root);
+  const patches = LANDMARK_PATCHES[nodeName] ?? [];
+  const doorways = LANDMARK_DOORWAYS[nodeName] ?? [];
+  const front = patches.length || doorways.length ? new THREE.Box3().setFromObject(root).max.z : 0;
   const group = new THREE.Group();
   group.name = `${nodeName}_merged`;
   for (const [mat, meshes] of buckets) {
@@ -658,8 +785,17 @@ function buildMergedLandmark(
     const matName = Object.keys(mats).find((k) => mats[k] === mat) ?? 'Mat';
     const geoms = meshes.map((m) => {
       const reshape = fix && ((x: number, y: number, z: number) => fix(m.name, x, y, z));
-      return toPlainGeometry(m.geometry, m.matrixWorld, withUv, mat.userData.uvMeters, reshape);
+      let geo = toPlainGeometry(m.geometry, m.matrixWorld, withUv, mat.userData.uvMeters, reshape);
+      for (const door of doorways) if (door.material === matName) geo = openDoorway(geo, door, front);
+      return geo;
     });
+    for (const { material, x, y, depth } of patches) {
+      if (material !== matName) continue;
+      const slab = new THREE.BoxGeometry(x[1] - x[0], y[1] - y[0], depth[1] - depth[0]);
+      const at = new THREE.Matrix4().makeTranslation((x[0] + x[1]) / 2, (y[0] + y[1]) / 2, front - (depth[0] + depth[1]) / 2);
+      geoms.push(toPlainGeometry(slab, at, withUv, mat.userData.uvMeters));
+      slab.dispose();
+    }
     if (mat.vertexColors) geoms.forEach(applyTint);
     const geo = mergeGeometries(geoms, false);
     for (const g of geoms) g.dispose();
@@ -719,6 +855,7 @@ function buildWalkField(nodeName: string, merged: THREE.Object3D): WalkField {
   const half = cell * 0.5;
   const flankSpans: (number[] | undefined)[] = new Array(cols * rows);
   const trailCells = new Set<number>();
+  const waterLevels = new Map<number, number>();
 
   // Distance from a point to segment (2D), used to catch near-vertical faces.
   const segDist = (px: number, pz: number, x1: number, z1: number, x2: number, z2: number): number => {
@@ -738,6 +875,7 @@ function buildWalkField(nodeName: string, merged: THREE.Object3D): WalkField {
     const count = idx ? idx.count : pos.count;
     const flank = nodeName === 'LM_Quilotoa' && /_(Rock|Grass)$/.test(mesh.name);
     const trail = nodeName === 'LM_Quilotoa' && mesh.name.endsWith('_Andesite');
+    const lake = nodeName === 'LM_Quilotoa' && mesh.name.endsWith('_Water');
     for (let t = 0; t < count; t += 3) {
       const ia = idx ? idx.getX(t) : t;
       const ib = idx ? idx.getX(t + 1) : t + 1;
@@ -779,6 +917,10 @@ function buildWalkField(nodeName: string, merged: THREE.Object3D): WalkField {
           }
           if (isFloor) {
             if (!inside) continue;
+            if (lake) {
+              waterLevels.set(k, y);
+              continue;
+            }
             (floorLists[k] ??= []).push(y);
             if (trail) trailCells.add(k);
           } else {
@@ -887,6 +1029,13 @@ function buildWalkField(nodeName: string, merged: THREE.Object3D): WalkField {
     else if (open(k, v)) floors[k] = Float32Array.from([...f, v]).sort().reverse();
   }
 
+  // Open water is not walkable: only decks and shores above the surface stay.
+  for (const [k, level] of waterLevels) {
+    if (floors[k]?.some((v) => v > level - 0.1)) continue;
+    floors[k] = null;
+    spans[k] = null;
+  }
+
   // Front ground level: median of the front rows' lowest floor across the central 40% of the width.
   const samples: number[] = [];
   for (let zi = rows - 4; zi < rows; zi++) {
@@ -961,6 +1110,12 @@ export function getLandmarkWalk(venue: VenueTheme): LandmarkWalk | null {
   return activeWalk && activeWalk.venue === venue ? activeWalk : null;
 }
 
+const activeLocalMatrix = new THREE.Matrix4();
+
+export function landmarkLocalToWorld(venue: VenueTheme, x: number, y: number, z: number): THREE.Vector3 | null {
+  return getLandmarkWalk(venue) ? new THREE.Vector3(x, y, z).applyMatrix4(activeLocalMatrix) : null;
+}
+
 function makeLandmarkWalk(venue: VenueTheme, f: WalkField, offX: number, offY: number, offZ: number): LandmarkWalk {
   const cellOf = (x: number, z: number): number => {
     const xi = Math.round((x - offX - f.minX) / f.cell);
@@ -974,7 +1129,6 @@ function makeLandmarkWalk(venue: VenueTheme, f: WalkField, offX: number, offY: n
     maxX: f.maxX + offX,
     minZ: f.minZ + offZ,
     maxZ: f.maxZ + offZ,
-    ...({ _dbg: (x: number, z: number) => { const k = cellOf(x, z); return k < 0 ? null : { f: Array.from(f.floors[k] ?? [], (v) => +(v + offY).toFixed(2)), s: Array.from(f.spans[k] ?? [], (v) => +(v + offY).toFixed(2)) }; } } as object),
     covers(x: number, z: number): boolean {
       return cellOf(x, z) >= 0;
     },
@@ -1106,7 +1260,8 @@ function mountLandmark(
 
   if (spec.walkable) {
     const field = buildWalkField(spec.nodeName, merged);
-    const offY = -field.frontY;
+    // The HD3 hills rest on large flats at their front level: lift them a hair so they never z-fight the venue ground.
+    const offY = -field.frontY + (spec.pack === 'hd3' ? 0.02 : 0);
     const offZ = spec.walkable.frontZ - field.maxZ;
     holder.position.set(spec.x, offY, offZ);
     activeWalk = makeLandmarkWalk(venue, field, spec.x, offY, offZ);
@@ -1121,6 +1276,12 @@ function mountLandmark(
     holder.position.set(spec.x, 0, safeZ);
   }
   holder.rotation.y = spec.rotY ?? 0;
+  holder.updateMatrix();
+  inner.updateMatrix();
+  activeLocalMatrix
+    .multiplyMatrices(holder.matrix, inner.matrix)
+    .multiply(new THREE.Matrix4().makeTranslation(src.position.clone().negate()))
+    .multiply(src.parent ? src.parent.matrixWorld.clone().invert() : new THREE.Matrix4());
 
   if (spec.hideBackdropZ !== undefined) {
     hideProceduralBackdrop(venueGroup, spec.hideBackdropZ, holder);

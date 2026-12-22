@@ -1,10 +1,12 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { getLandmarkWalk, LANDMARK_STEP, type LandmarkWalk } from './glbLandmarks';
+import { LandmarkNpcs } from './landmarkNpcs';
 import { ARCADE_COCHES_ERA, ARCADE_ECUAVOLEY_ERA } from '../arcadeEras';
 import { EcuadorAudioSynth } from '../audio';
 import { ERAS } from '../eras';
 import { historicalAudio } from '../historicalAudio';
+import { getEraTrackId, TITLE_TRACK_ID } from '../musicScores';
 import { hapticTap } from '../native';
 import {
   applyDenunciaBonus,
@@ -309,6 +311,7 @@ export class CarondeletEngine {
   private interiorLight: THREE.PointLight;
   /** 0 under open sky, 1 inside a roofed landmark (eased). */
   private indoorBlend = 0;
+  private camSideSign = 1;
   private world: PlazaWorldHandles;
   private shadowTex: THREE.CanvasTexture;
 
@@ -514,6 +517,7 @@ export class CarondeletEngine {
   private enemies: EnemyActor[] = [];
   private allies: AllyActor[] = [];
   private roleNpcs: RoleNpcActor[] = [];
+  private landmarkNpcs = new LandmarkNpcs();
   private bonusPickups: BonusPickup[] = [];
   private boostPads: Array<{ mesh: THREE.Mesh; x: number; z: number; cd: number }> = [];
   private extractionPortal: THREE.Group | null = null;
@@ -1962,11 +1966,12 @@ export class CarondeletEngine {
       era.venue !== 'taller_guayasamin_1950';
     if (isOutdoorPlaza) {
       this.hasOutdoorProps = true;
+      const narrow = era.venue === 'las_penas_guayaquil';
       this.foodPos = getSafeOutdoorAnchor(era.venue, 15.6, 16.4, 1.6);
-      this.espumillaPos = getSafeOutdoorAnchor(era.venue, -14.6, 15.6, 1.6);
+      this.espumillaPos = getSafeOutdoorAnchor(era.venue, narrow ? -4.2 : -14.6, narrow ? 9.4 : 15.6, 1.6);
       this.hydrantPos = getSafeOutdoorAnchor(era.venue, -11.2, 6.4, 1.3);
       this.fireworksPos = getSafeOutdoorAnchor(era.venue, 10.5, -1.2, 1.3);
-      this.musiciansPos = getSafeOutdoorAnchor(era.venue, 12.2, 5.2, 1.8);
+      this.musiciansPos = getSafeOutdoorAnchor(era.venue, 12.2, 8, 1.8);
       const photoPos = getSafeOutdoorAnchor(era.venue, -12.5, 10.5, 1.4);
 
       if (
@@ -2011,7 +2016,7 @@ export class CarondeletEngine {
       }
 
       // E2 — Hidden Interactive Ecuadorian Easter Egg Prop
-      this.easterEggPos = getSafeOutdoorAnchor(era.venue, -9.2, -1.8, 1.3);
+      this.easterEggPos = getSafeOutdoorAnchor(era.venue, narrow ? -4.5 : -9.2, narrow ? -3.6 : -1.8, 1.3);
       const eggMesh = createEasterEggPropMesh(Math.max(0, era.index));
       eggMesh.position.set(this.easterEggPos.x, 0, this.easterEggPos.z);
       this.eraActorsGroup.add(eggMesh);
@@ -2521,10 +2526,7 @@ export class CarondeletEngine {
       this.resetEcuavoleyPoint(true);
     }
 
-    // A1 — DIABLADA DE PÍLLARO: música festiva automática
-    if (era.missionMode === 'diablada_ritmo' && this.phase === 'playing') {
-      historicalAudio.playTrack('diablada_pillaro');
-    }
+    historicalAudio.setScene(this.phase === 'playing' ? getEraTrackId(era) : TITLE_TRACK_ID);
 
     if (era.missionMode === 'partido_gol_2001') {
       setRigCaneVisible(this.playerRig, false);
@@ -3324,7 +3326,7 @@ export class CarondeletEngine {
         }
         const isDanzante = nextStep.spec.id === 'vasija_6_danzante';
         if (isDanzante) {
-          historicalAudio.playTrack('danzante_barro');
+          historicalAudio.setScene('danzante_barro');
           this.showCallout('¡MARCA EL RITMO DEL DANZANTE!', '#22C55E');
         }
         this.timingGame = {
@@ -4234,6 +4236,12 @@ export class CarondeletEngine {
     }
 
     this.followSun();
+    this.landmarkNpcs.update(era.venue, dt, this.elapsed, _v1.set(this.px, this.py, this.pz), this.eraActorsGroup, this.shadowTex, () => [
+      ...this.objectives.map((o) => o.spec),
+      ...this.relayWaypoints,
+      LEADER_POS,
+      INFORMANT_POS,
+    ]);
     this.world.updateAmbient(this.elapsed, this.blackoutDark, this.isRaining, this.goalScored2001);
 
     if (this.leaderRig && !this.activeDialogue) {
@@ -4399,13 +4407,8 @@ export class CarondeletEngine {
       const right = ix;
       ix = forward * sinY - right * cosY;
       iz = forward * cosY + right * sinY;
-    } else if (
-      this.phase === 'playing' &&
-      (this.cameraMode === 'free' ||
-        this.getActiveEra().missionMode === 'marcha_olimpica' ||
-        this.getActiveEra().missionMode === 'ciclismo_cumbre')
-    ) {
-      // Transform joystick input relative to the live chase camera's forward/right axes
+    } else {
+      // Transform joystick input relative to the live camera's forward/right axes
       const camYaw = Math.atan2(this.camLook.x - this.camPos.x, this.camLook.z - this.camPos.z);
       const sinY = Math.sin(camYaw);
       const cosY = Math.cos(camYaw);
@@ -4467,8 +4470,8 @@ export class CarondeletEngine {
       const passive = getSkinPassive(this.selectedSkinId);
       this.dashCooldown = 1.15 * mods.dashCooldownMult * passive.dashCdMult;
       this.invulnTimer = Math.max(this.invulnTimer, 0.28);
-      const dx = len > 0 ? ix : Math.sin(this.pFacing);
-      const dz = len > 0 ? iz : Math.cos(this.pFacing);
+      const dx = len > 0 ? ix / Math.min(1, len) : Math.sin(this.pFacing);
+      const dz = len > 0 ? iz / Math.min(1, len) : Math.cos(this.pFacing);
       // A3 — Rain slippery hydro-slide dash (+32% speed + water splash!)
       const dashSpd = this.isRaining ? 24.4 : 18.5;
       this.pvx = dx * dashSpd;
@@ -4599,8 +4602,9 @@ export class CarondeletEngine {
     const hSpeed = Math.hypot(this.pvx, this.pvz);
     if (this.cameraMode === 'first') {
       this.pFacing = this.fpYaw;
-    } else if (hSpeed > 0.65) {
-      const targetAngle = Math.atan2(this.pvx, this.pvz);
+    } else if (len > 0 || hSpeed > 0.65) {
+      const steering = len > 0 && this.dashTimer <= 0;
+      const targetAngle = Math.atan2(steering ? ix : this.pvx, steering ? iz : this.pvz);
       let diff = targetAngle - this.pFacing;
       while (diff > Math.PI) diff -= Math.PI * 2;
       while (diff < -Math.PI) diff += Math.PI * 2;
@@ -5512,8 +5516,8 @@ export class CarondeletEngine {
       const monDz = targetCamZ - 11.5;
       const monDist = Math.hypot(monDx, monDz);
       if (monDist < 5.0) {
-        const sideSign = this.px >= 0 ? 1 : -1;
-        targetCamX += sideSign * (5.0 - monDist);
+        if (Math.abs(this.px) > 1.5) this.camSideSign = Math.sign(this.px);
+        targetCamX += this.camSideSign * (5.0 - monDist);
         targetCamY += (5.0 - monDist) * 0.35;
       }
 
