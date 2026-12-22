@@ -142,9 +142,8 @@ export function getVenueColliders(venue: VenueTheme): ColliderBox[] {
         { minX: -3.2, maxX: 3.2, minZ: 8.5, maxZ: 14.5 },
       ];
     case 'mitad_del_mundo':
-      return [
-        { minX: -4.2, maxX: 4.2, minZ: 6.5, maxZ: 14.5 },
-      ];
+      // The plaza is open: the monument now stands behind it as a walkable HD landmark.
+      return [];
     case 'catedral_cuenca':
       return [
         { minX: -14.5, maxX: -10.5, minZ: 7.5, maxZ: 11.5 },
@@ -256,9 +255,10 @@ export function resolvePlazaPosition(
   z: number,
   radius = 0.65,
   venue: VenueTheme = 'carondelet',
+  bounds: typeof PLAZA_BOUNDS = PLAZA_BOUNDS,
 ): { x: number; z: number } {
-  let rx = clamp(x, PLAZA_BOUNDS.minX + radius, PLAZA_BOUNDS.maxX - radius);
-  let rz = clamp(z, PLAZA_BOUNDS.minZ + radius, PLAZA_BOUNDS.maxZ - radius);
+  let rx = clamp(x, bounds.minX + radius, bounds.maxX - radius);
+  let rz = clamp(z, bounds.minZ + radius, bounds.maxZ - radius);
 
   const colliders = getVenueColliders(venue);
   for (const box of colliders) {
@@ -276,8 +276,8 @@ export function resolvePlazaPosition(
   }
 
   return {
-    x: clamp(rx, PLAZA_BOUNDS.minX + radius, PLAZA_BOUNDS.maxX - radius),
-    z: clamp(rz, PLAZA_BOUNDS.minZ + radius, PLAZA_BOUNDS.maxZ - radius),
+    x: clamp(rx, bounds.minX + radius, bounds.maxX - radius),
+    z: clamp(rz, bounds.minZ + radius, bounds.maxZ - radius),
   };
 }
 

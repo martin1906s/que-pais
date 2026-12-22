@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { VenueTheme } from '../types';
 import {
   createColonialStuccoTextures,
@@ -8,11 +9,13 @@ import {
   createWoodTextures,
 } from './textures';
 
-type PackId = 'sierra' | 'costa_nat' | 'urban_mem';
+type PackId = 'sierra' | 'costa_nat' | 'urban_mem' | 'hd';
 
 const SIERRA_URL = new URL('../../assets/models/pack_landmarks_sierra.glb', import.meta.url).href;
 const COSTA_NAT_URL = new URL('../../assets/models/pack_landmarks_costa_nat.glb', import.meta.url).href;
 const URBAN_MEM_URL = new URL('../../assets/models/pack_landmarks_urban_mem.glb', import.meta.url).href;
+/** Semi-realistic HD landmarks built in Spline (Carondelet, Panecillo, Mitad del Mundo, Las Peñas). */
+const HD_URL = new URL('../../assets/models/pack_landmarks_hd.glb', import.meta.url).href;
 
 interface LandmarkSpec {
   pack: PackId;
@@ -26,24 +29,33 @@ interface LandmarkSpec {
   rotY?: number;
   /** Hide existing procedural backdrop meshes with z < hideBackdropZ */
   hideBackdropZ?: number;
+  /** Uniform scale (model units → meters). Overrides targetWidth/targetHeight. */
+  scale?: number;
+  /**
+   * Walkable landmark: its front edge is placed at `frontZ` (the plaza's back edge), the front
+   * ground is levelled with the plaza and the player can walk on it (stairs, terraces, hills).
+   */
+  walkable?: { frontZ: number };
 }
 
 const VENUE_LANDMARKS: Partial<Record<VenueTheme, LandmarkSpec>> = {
   carondelet: {
-    pack: 'sierra',
+    pack: 'hd',
     nodeName: 'LM_Carondelet',
-    targetWidth: 40,
+    scale: 1,
     x: 0,
-    z: -13.2,
-    hideBackdropZ: -6.2,
+    z: -20,
+    walkable: { frontZ: -7.7 },
+    hideBackdropZ: -7.2,
   },
   gradas_garcia_moreno: {
-    pack: 'sierra',
+    pack: 'hd',
     nodeName: 'LM_Carondelet',
-    targetWidth: 40,
+    scale: 1,
     x: 0,
-    z: -13.2,
-    hideBackdropZ: -6.2,
+    z: -20,
+    walkable: { frontZ: -7.7 },
+    hideBackdropZ: -7.2,
   },
   taller_guayasamin_1950: {
     pack: 'sierra',
@@ -69,19 +81,21 @@ const VENUE_LANDMARKS: Partial<Record<VenueTheme, LandmarkSpec>> = {
     hideBackdropZ: -7.2,
   },
   panecillo_quito: {
-    pack: 'sierra',
+    pack: 'hd',
     nodeName: 'LM_Panecillo',
-    targetHeight: 24,
+    scale: 1,
     x: 0,
-    z: -14.5,
+    z: -20,
+    walkable: { frontZ: -7.7 },
     hideBackdropZ: -7.2,
   },
   mitad_del_mundo: {
-    pack: 'sierra',
+    pack: 'hd',
     nodeName: 'LM_MitadMundo',
-    targetHeight: 23,
+    scale: 1,
     x: 0,
-    z: -14.5,
+    z: -20,
+    walkable: { frontZ: -7.7 },
     hideBackdropZ: -7.2,
   },
   chimbacalle_tren: {
@@ -102,11 +116,12 @@ const VENUE_LANDMARKS: Partial<Record<VenueTheme, LandmarkSpec>> = {
   },
   // Pack 3 — Costa, Galápagos, Nature & Sports
   las_penas_guayaquil: {
-    pack: 'costa_nat',
+    pack: 'hd',
     nodeName: 'LM_LasPenas',
-    targetWidth: 36,
+    scale: 1,
     x: 0,
-    z: -14.5,
+    z: -20,
+    walkable: { frontZ: -7.7 },
     hideBackdropZ: -7.2,
   },
   galapagos_tortugas: {
@@ -250,6 +265,7 @@ function getPackUrl(pack: PackId): string | null {
   if (pack === 'sierra') return SIERRA_URL;
   if (pack === 'costa_nat') return COSTA_NAT_URL;
   if (pack === 'urban_mem') return URBAN_MEM_URL;
+  if (pack === 'hd') return HD_URL;
   return null;
 }
 
@@ -357,6 +373,10 @@ function getLandmarkMaterials(aniso: number): Record<string, THREE.MeshStandardM
     Teal: flat(0x0d9488, 0.60, 0.03),
     Pink: flat(0xdb2777, 0.60, 0.03),
     Flame: flat(0xffb703, 0.15, 0.0, 0xff9f1c, 2.2),
+    Andesite: flat(0x8f8b83, 0.9, 0.03),
+    Brass: flat(0xb08d57, 0.38, 0.85),
+    Grass: flat(0x5d7a4d, 0.95, 0.0),
+    Cobble: flat(0xa9a39a, 0.9, 0.02),
   };
   return sharedMats;
 }
@@ -386,7 +406,422 @@ function hideProceduralBackdrop(venueGroup: THREE.Group, maxZ: number, skip: THR
   }
 }
 
+/**
+ * Bakes every mesh of a landmark into one mesh per shared material so an HD landmark
+ * (hundreds of parts) renders in ~10-15 draw calls instead of one per part. Geometry and
+ * materials are untouched, so detail is preserved. Results are cached per node name.
+ */
+const mergedCache = new Map<string, THREE.Group>();
+
+function toPlainGeometry(src: THREE.BufferGeometry, matrix: THREE.Matrix4, withUv: boolean): THREE.BufferGeometry {
+  const pos = src.getAttribute('position');
+  const nor = src.getAttribute('normal');
+  const uv = src.getAttribute('uv');
+  const n = pos.count;
+  const out = new THREE.BufferGeometry();
+  const p = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) {
+    p[i * 3] = pos.getX(i);
+    p[i * 3 + 1] = pos.getY(i);
+    p[i * 3 + 2] = pos.getZ(i);
+  }
+  out.setAttribute('position', new THREE.BufferAttribute(p, 3));
+  if (nor) {
+    const q = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) {
+      q[i * 3] = nor.getX(i);
+      q[i * 3 + 1] = nor.getY(i);
+      q[i * 3 + 2] = nor.getZ(i);
+    }
+    out.setAttribute('normal', new THREE.BufferAttribute(q, 3));
+  }
+  if (withUv) {
+    const u = new Float32Array(n * 2);
+    if (uv) {
+      for (let i = 0; i < n; i++) {
+        u[i * 2] = uv.getX(i);
+        u[i * 2 + 1] = uv.getY(i);
+      }
+    }
+    out.setAttribute('uv', new THREE.BufferAttribute(u, 2));
+  }
+  const idx = src.getIndex();
+  if (idx) {
+    const a = n > 65535 ? new Uint32Array(idx.count) : new Uint16Array(idx.count);
+    for (let i = 0; i < idx.count; i++) a[i] = idx.getX(i);
+    out.setIndex(new THREE.BufferAttribute(a, 1));
+  } else {
+    out.setIndex(Array.from({ length: n }, (_, i) => i));
+  }
+  out.applyMatrix4(matrix);
+  if (!nor) out.computeVertexNormals();
+  return out;
+}
+
+function buildMergedLandmark(
+  nodeName: string,
+  root: THREE.Object3D,
+  mats: Record<string, THREE.MeshStandardMaterial>,
+): THREE.Group {
+  const cached = mergedCache.get(nodeName);
+  if (cached) return cached.clone(true);
+
+  const buckets = new Map<THREE.MeshStandardMaterial, THREE.Mesh[]>();
+  root.traverse((obj) => {
+    const m = obj as THREE.Mesh;
+    if (!m.isMesh || !m.geometry?.getAttribute('position')) return;
+    const mat = resolveMaterial(m.name || nodeName, mats);
+    const list = buckets.get(mat);
+    if (list) list.push(m);
+    else buckets.set(mat, [m]);
+  });
+
+  const group = new THREE.Group();
+  group.name = `${nodeName}_merged`;
+  for (const [mat, meshes] of buckets) {
+    const withUv = !!mat.map || !!mat.normalMap || !!mat.roughnessMap;
+    const geoms = meshes.map((m) => toPlainGeometry(m.geometry, m.matrixWorld, withUv));
+    const geo = mergeGeometries(geoms, false);
+    for (const g of geoms) g.dispose();
+    if (!geo) continue;
+    geo.computeBoundingSphere();
+    geo.computeBoundingBox();
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.name = `${nodeName}_${Object.keys(mats).find((k) => mats[k] === mat) ?? 'Mat'}`;
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    mesh.matrixAutoUpdate = false;
+    mesh.updateMatrix();
+    group.add(mesh);
+  }
+  mergedCache.set(nodeName, group);
+  return group.clone(true);
+}
+
+/**
+ * Layered walk field of a landmark, in holder-local meters. Every cell keeps all the floors
+ * (upward faces) and all the obstacle spans (walls, columns, railings, ceilings) above it, so
+ * the player can walk under roofs and balconies while columns and railings still block.
+ */
+interface WalkField {
+  minX: number;
+  minZ: number;
+  maxX: number;
+  maxZ: number;
+  cell: number;
+  cols: number;
+  rows: number;
+  /** Floor heights per cell, highest first. */
+  floors: (Float32Array | null)[];
+  /** Obstacle spans per cell as [bottom0, top0, bottom1, top1, ...]. */
+  spans: (Float32Array | null)[];
+  frontY: number;
+}
+
+const WALK_CELL = 0.25;
+/** Rise the player steps over (stair riser); obstacles shorter than this never block. */
+export const LANDMARK_STEP = 0.75;
+/** Free height the player needs above a floor. */
+const LANDMARK_HEADROOM = 1.7;
+const walkFieldCache = new Map<string, WalkField>();
+
+function buildWalkField(nodeName: string, merged: THREE.Object3D): WalkField {
+  const hit = walkFieldCache.get(nodeName);
+  if (hit) return hit;
+  const box = new THREE.Box3().setFromObject(merged);
+  const cell = WALK_CELL;
+  const cols = Math.ceil((box.max.x - box.min.x) / cell) + 1;
+  const rows = Math.ceil((box.max.z - box.min.z) / cell) + 1;
+  const floorLists: (number[] | undefined)[] = new Array(cols * rows);
+  const spanLists: (number[] | undefined)[] = new Array(cols * rows);
+  const ox = box.min.x;
+  const oz = box.min.z;
+  const half = cell * 0.5;
+
+  // Distance from a point to segment (2D), used to catch near-vertical faces.
+  const segDist = (px: number, pz: number, x1: number, z1: number, x2: number, z2: number): number => {
+    const dx = x2 - x1;
+    const dz = z2 - z1;
+    const len2 = dx * dx + dz * dz;
+    let t = len2 > 1e-12 ? ((px - x1) * dx + (pz - z1) * dz) / len2 : 0;
+    t = Math.max(0, Math.min(1, t));
+    return Math.hypot(px - (x1 + t * dx), pz - (z1 + t * dz));
+  };
+
+  merged.traverse((obj) => {
+    const mesh = obj as THREE.Mesh;
+    if (!mesh.isMesh) return;
+    const pos = mesh.geometry.getAttribute('position');
+    const idx = mesh.geometry.getIndex();
+    const count = idx ? idx.count : pos.count;
+    for (let t = 0; t < count; t += 3) {
+      const ia = idx ? idx.getX(t) : t;
+      const ib = idx ? idx.getX(t + 1) : t + 1;
+      const ic = idx ? idx.getX(t + 2) : t + 2;
+      const ax = pos.getX(ia), ay = pos.getY(ia), az = pos.getZ(ia);
+      const bx = pos.getX(ib), by = pos.getY(ib), bz = pos.getZ(ib);
+      const cx = pos.getX(ic), cy = pos.getY(ic), cz = pos.getZ(ic);
+      // Face normal (y share) decides floor vs obstacle; winding is unreliable, so use |ny|.
+      const ux = bx - ax, uy = by - ay, uz = bz - az;
+      const vx = cx - ax, vy = cy - ay, vz = cz - az;
+      const nx = uy * vz - uz * vy;
+      const ny = uz * vx - ux * vz;
+      const nz = ux * vy - uy * vx;
+      const nlen = Math.hypot(nx, ny, nz);
+      if (nlen < 1e-12) continue;
+      const isFloor = Math.abs(ny) / nlen > 0.55;
+      const x0 = Math.max(0, Math.floor((Math.min(ax, bx, cx) - ox) / cell));
+      const x1 = Math.min(cols - 1, Math.ceil((Math.max(ax, bx, cx) - ox) / cell));
+      const z0 = Math.max(0, Math.floor((Math.min(az, bz, cz) - oz) / cell));
+      const z1 = Math.min(rows - 1, Math.ceil((Math.max(az, bz, cz) - oz) / cell));
+      const d = (bz - cz) * (ax - cx) + (cx - bx) * (az - cz);
+      const yMin = Math.min(ay, by, cy);
+      const yMax = Math.max(ay, by, cy);
+      for (let zi = z0; zi <= z1; zi++) {
+        const pz = oz + zi * cell;
+        for (let xi = x0; xi <= x1; xi++) {
+          const px = ox + xi * cell;
+          const k = zi * cols + xi;
+          let inside = false;
+          let y = 0;
+          if (Math.abs(d) > 1e-9) {
+            const l1 = ((bz - cz) * (px - cx) + (cx - bx) * (pz - cz)) / d;
+            const l2 = ((cz - az) * (px - cx) + (ax - cx) * (pz - cz)) / d;
+            const l3 = 1 - l1 - l2;
+            if (l1 >= -1e-4 && l2 >= -1e-4 && l3 >= -1e-4) {
+              inside = true;
+              y = l1 * ay + l2 * by + l3 * cy;
+            }
+          }
+          if (isFloor) {
+            if (!inside) continue;
+            (floorLists[k] ??= []).push(y);
+          } else {
+            if (
+              !inside &&
+              segDist(px, pz, ax, az, bx, bz) > half &&
+              segDist(px, pz, bx, bz, cx, cz) > half &&
+              segDist(px, pz, cx, cz, ax, az) > half
+            ) {
+              continue;
+            }
+            (spanLists[k] ??= []).push(yMin, yMax);
+          }
+        }
+      }
+    }
+  });
+
+  const floors: (Float32Array | null)[] = new Array(cols * rows).fill(null);
+  const spans: (Float32Array | null)[] = new Array(cols * rows).fill(null);
+  for (let k = 0; k < cols * rows; k++) {
+    const f = floorLists[k];
+    if (f) {
+      f.sort((p, q) => q - p);
+      const out: number[] = [];
+      for (const v of f) if (!out.length || out[out.length - 1] - v > 0.05) out.push(v);
+      floors[k] = Float32Array.from(out);
+    }
+    const sp = spanLists[k];
+    if (sp) {
+      // Merge overlapping spans to keep queries cheap.
+      const pairs: [number, number][] = [];
+      for (let i = 0; i < sp.length; i += 2) pairs.push([sp[i], sp[i + 1]]);
+      pairs.sort((p, q) => p[0] - q[0]);
+      const out: number[] = [];
+      for (const [lo, hi] of pairs) {
+        if (out.length && lo <= out[out.length - 1] + 0.02) out[out.length - 1] = Math.max(out[out.length - 1], hi);
+        else out.push(lo, hi);
+      }
+      spans[k] = Float32Array.from(out);
+    }
+  }
+
+  // Close small seams (gaps between parts, the strip in front of the model) with the lowest
+  // neighbouring floor, up to 3 cells (0.75 m) wide.
+  for (let pass = 0; pass < 3; pass++) {
+    const fill: [number, number][] = [];
+    for (let zi = 0; zi < rows; zi++) {
+      for (let xi = 0; xi < cols; xi++) {
+        const k = zi * cols + xi;
+        if (floors[k]) continue;
+        let low = Infinity;
+        if (xi > 0 && floors[k - 1]) low = Math.min(low, floors[k - 1]![floors[k - 1]!.length - 1]);
+        if (xi < cols - 1 && floors[k + 1]) low = Math.min(low, floors[k + 1]![floors[k + 1]!.length - 1]);
+        if (zi > 0 && floors[k - cols]) low = Math.min(low, floors[k - cols]![floors[k - cols]!.length - 1]);
+        if (zi < rows - 1 && floors[k + cols]) low = Math.min(low, floors[k + cols]![floors[k + cols]!.length - 1]);
+        if (low < Infinity) fill.push([k, low]);
+      }
+    }
+    for (const [k, v] of fill) floors[k] = Float32Array.of(v);
+  }
+
+  // Bridge narrow seams (≤ 0.5 m) between two raised surfaces of similar height, e.g. the slit
+  // between a stair's last step and the terrace it leads to, so the player doesn't fall in.
+  const topOf = (k: number): number => {
+    const f = floors[k];
+    return f ? f[0] : -Infinity;
+  };
+  const bridges: [number, number][] = [];
+  for (let zi = 0; zi < rows; zi++) {
+    for (let xi = 0; xi < cols; xi++) {
+      const k = zi * cols + xi;
+      const here = topOf(k);
+      for (const [dx, dz] of [[1, 0], [0, 1]] as const) {
+        for (let gap = 1; gap <= 2; gap++) {
+          const ax = xi - dx, az = zi - dz, bx = xi + dx * gap, bz = zi + dz * gap;
+          if (ax < 0 || az < 0 || bx >= cols || bz >= rows) continue;
+          const a = topOf(az * cols + ax);
+          const b = topOf(bz * cols + bx);
+          if (a === -Infinity || b === -Infinity || Math.abs(a - b) > LANDMARK_STEP) continue;
+          const level = Math.min(a, b);
+          if (level - here > LANDMARK_STEP) bridges.push([k, level]);
+        }
+      }
+    }
+  }
+  for (const [k, v] of bridges) {
+    const f = floors[k];
+    if (!f) floors[k] = Float32Array.of(v);
+    else if (v > f[0]) floors[k] = Float32Array.from([v, ...f]);
+  }
+
+  // Front ground level: median of the front rows' lowest floor across the central 40% of the width.
+  const samples: number[] = [];
+  for (let zi = rows - 4; zi < rows; zi++) {
+    for (let xi = Math.floor(cols * 0.3); xi < Math.ceil(cols * 0.7); xi++) {
+      const f = floors[zi * cols + xi];
+      if (f) samples.push(f[f.length - 1]);
+    }
+  }
+  samples.sort((p, q) => p - q);
+  const frontY = samples.length ? samples[Math.floor(samples.length / 2)] : box.min.y;
+  const field: WalkField = { minX: ox, minZ: oz, maxX: box.max.x, maxZ: box.max.z, cell, cols, rows, floors, spans, frontY };
+  walkFieldCache.set(nodeName, field);
+  return field;
+}
+
+/**
+ * Highest surface of cell k the player can reach from fromY (rising at most `reach`) that has
+ * headroom; null = blocked. Candidate surfaces are the cell's floors plus the tops of obstacle
+ * spans, so the lip of a step whose top face falls in the next cell still counts as a step.
+ */
+function standOnCell(f: WalkField, k: number, fromY: number, reach: number): number | null {
+  const floors = f.floors[k];
+  const spans = f.spans[k];
+  if (!floors && !spans) return null;
+  let best: number | null = null;
+  const consider = (s: number): void => {
+    if (s > fromY + reach || (best !== null && s <= best)) return;
+    const lo = s + LANDMARK_STEP;
+    const hi = s + LANDMARK_HEADROOM;
+    if (floors) {
+      for (let j = 0; j < floors.length; j++) if (floors[j] > lo && floors[j] < hi) return;
+    }
+    if (spans) {
+      for (let j = 0; j < spans.length; j += 2) if (spans[j + 1] > lo && spans[j] < hi) return;
+    }
+    best = s;
+  };
+  // Only the highest reachable surface may be stood on: if it has no headroom the cell is a wall.
+  let top = -Infinity;
+  if (floors) for (let j = 0; j < floors.length; j++) if (floors[j] <= fromY + reach && floors[j] > top) top = floors[j];
+  if (spans) for (let j = 1; j < spans.length; j += 2) if (spans[j] <= fromY + reach && spans[j] > top) top = spans[j];
+  if (top === -Infinity) return null;
+  consider(top);
+  return best;
+}
+
+/** Walkable surface of the landmark mounted in the current venue (world coordinates). */
+export interface LandmarkWalk {
+  venue: VenueTheme;
+  minX: number;
+  maxX: number;
+  minZ: number;
+  maxZ: number;
+  /** True when (x, z) lies over the landmark's footprint. */
+  covers(x: number, z: number): boolean;
+  /**
+   * Floor the player stands on at (x, z) coming from height fromY and rising at most `reach`;
+   * null when it is a wall, a railing or empty space.
+   */
+  standAt(x: number, z: number, fromY: number, reach: number): number | null;
+}
+
+let activeWalk: LandmarkWalk | null = null;
+
+export function getLandmarkWalk(venue: VenueTheme): LandmarkWalk | null {
+  return activeWalk && activeWalk.venue === venue ? activeWalk : null;
+}
+
+function makeLandmarkWalk(venue: VenueTheme, f: WalkField, offX: number, offY: number, offZ: number): LandmarkWalk {
+  const cellOf = (x: number, z: number): number => {
+    const xi = Math.round((x - offX - f.minX) / f.cell);
+    const zi = Math.round((z - offZ - f.minZ) / f.cell);
+    if (xi < 0 || zi < 0 || xi >= f.cols || zi >= f.rows) return -1;
+    return zi * f.cols + xi;
+  };
+  return {
+    venue,
+    minX: f.minX + offX,
+    maxX: f.maxX + offX,
+    minZ: f.minZ + offZ,
+    maxZ: f.maxZ + offZ,
+    covers(x: number, z: number): boolean {
+      return cellOf(x, z) >= 0;
+    },
+    standAt(x: number, z: number, fromY: number, reach: number): number | null {
+      const k = cellOf(x, z);
+      if (k < 0) return null;
+      const s = standOnCell(f, k, fromY - offY, reach);
+      return s === null ? null : s + offY;
+    },
+  };
+}
+
+/**
+ * The venue's name signboard stands at the back of the plaza, right where a walkable landmark
+ * now begins: shrink it and move it to the plaza's back-left corner so it frames the monument
+ * instead of hiding it.
+ */
+/**
+ * Hides procedural pieces the walkable landmark replaces: anything tagged `replacedByLandmark`
+ * (duplicate centrepieces, the mirador railing) and any prop whose centre lies on its footprint.
+ */
+function hideReplacedByLandmark(venueGroup: THREE.Group, walk: LandmarkWalk): void {
+  const box = new THREE.Box3();
+  const center = new THREE.Vector3();
+  for (const child of venueGroup.children) {
+    if (child.userData?.keepWithGlb || child.userData?.isSignboard) continue;
+    if (child.userData?.replacedByLandmark) {
+      child.visible = false;
+      continue;
+    }
+    if ((child as THREE.InstancedMesh).isInstancedMesh || (child as THREE.Light).isLight) continue;
+    box.setFromObject(child);
+    if (box.isEmpty() || box.max.y < 0.1) continue;
+    box.getCenter(center);
+    if (center.x > walk.minX && center.x < walk.maxX && center.z > walk.minZ && center.z < walk.maxZ) {
+      child.visible = false;
+    }
+  }
+}
+
+function moveSignboardsAside(venueGroup: THREE.Group): void {
+  const signs = venueGroup.children.filter((c) => c.userData?.isSignboard && c.position.z < -4);
+  if (!signs.length || signs[0].userData.movedAside) return;
+  const anchor = signs[0].position.clone();
+  for (const sign of signs) {
+    const rel = sign.position.clone().sub(anchor).multiplyScalar(0.5);
+    sign.position.set(-15.5 + rel.x, 3.1 + rel.y, -7.2 + rel.z);
+    sign.scale.multiplyScalar(0.5);
+    sign.rotation.y = 0.35;
+    sign.userData.movedAside = true;
+  }
+}
+
 function mountLandmark(
+  venue: VenueTheme,
   packScene: THREE.Object3D,
   spec: LandmarkSpec,
   venueGroup: THREE.Group,
@@ -412,28 +847,39 @@ function mountLandmark(
   box.getCenter(center);
 
   let s = 0.1;
-  if (spec.targetHeight && size.y > 0.001) s = spec.targetHeight / size.y;
+  if (spec.scale) {
+    // Scale is relative to the pack's own units: include the export root's scale (Spline exports in cm).
+    const parentScale = new THREE.Vector3(1, 1, 1);
+    src.parent?.getWorldScale(parentScale);
+    s = spec.scale * parentScale.x;
+  } else if (spec.targetHeight && size.y > 0.001) s = spec.targetHeight / size.y;
   else if (spec.targetWidth && size.x > 0.001) s = spec.targetWidth / size.x;
 
   inner.scale.setScalar(s);
   inner.position.set(-center.x * s, -box.min.y * s, -center.z * s);
 
   const mats = getLandmarkMaterials(aniso);
-  clone.traverse((obj) => {
-    if ((obj as THREE.Mesh).isMesh) {
-      const m = obj as THREE.Mesh;
-      m.material = resolveMaterial(m.name || spec.nodeName, mats);
-      m.castShadow = true;
-      m.receiveShadow = true;
-    }
-  });
+  holder.updateMatrixWorld(true);
+  const merged = buildMergedLandmark(spec.nodeName, clone, mats);
+  holder.remove(inner);
+  holder.add(merged);
 
-  const scaledHalfDepth = (size.z * s) * 0.5;
-  // Guarantee EVERY GLB landmark's front edge stays strictly behind the playable plaza (z <= -8.8)
-  // so domes/buildings like LM_AgoraArbolito (Oct 2019) never jut over the player or objectives!
-  const maxAllowedFrontZ = spec.nodeName === 'LM_EstadioAtahualpa' ? -18.0 : -8.8;
-  const safeZ = Math.min(spec.z, maxAllowedFrontZ - scaledHalfDepth);
-  holder.position.set(spec.x, 0, safeZ);
+  if (spec.walkable) {
+    const field = buildWalkField(spec.nodeName, merged);
+    const offY = -field.frontY;
+    const offZ = spec.walkable.frontZ - field.maxZ;
+    holder.position.set(spec.x, offY, offZ);
+    activeWalk = makeLandmarkWalk(venue, field, spec.x, offY, offZ);
+    moveSignboardsAside(venueGroup);
+    hideReplacedByLandmark(venueGroup, activeWalk);
+  } else {
+    const scaledHalfDepth = (size.z * s) * 0.5;
+    // Guarantee EVERY non-walkable GLB landmark's front edge stays strictly behind the playable plaza (z <= -8.8)
+    // so domes/buildings like LM_AgoraArbolito (Oct 2019) never jut over the player or objectives!
+    const maxAllowedFrontZ = spec.nodeName === 'LM_EstadioAtahualpa' ? -18.0 : -8.8;
+    const safeZ = Math.min(spec.z, maxAllowedFrontZ - scaledHalfDepth);
+    holder.position.set(spec.x, 0, safeZ);
+  }
   holder.rotation.y = spec.rotY ?? 0;
 
   if (spec.hideBackdropZ !== undefined) {
@@ -449,16 +895,17 @@ export function attachVenueLandmarkGlb(
   venueGroup: THREE.Group,
   aniso: number,
 ): void {
+  activeWalk = null;
   const spec = VENUE_LANDMARKS[venue];
   if (!spec) return;
   const token = ++activeVenueToken;
   const hit = packCache.get(spec.pack);
   if (hit) {
-    mountLandmark(hit, spec, venueGroup, aniso);
+    mountLandmark(venue, hit, spec, venueGroup, aniso);
     return;
   }
   void loadPack(spec.pack).then((packScene) => {
     if (!packScene || token !== activeVenueToken) return;
-    mountLandmark(packScene, spec, venueGroup, aniso);
+    mountLandmark(venue, packScene, spec, venueGroup, aniso);
   });
 }
