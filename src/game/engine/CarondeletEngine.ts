@@ -1927,7 +1927,9 @@ export class CarondeletEngine {
 
     this.scene.background = new THREE.Color(era.skyHex);
     (this.scene.fog as THREE.FogExp2).color.setHex(era.fogHex);
-    (this.scene.fog as THREE.FogExp2).density = era.isBlackoutEra ? 0.011 : 0.0075;
+    // Giant walkable landmarks (Cerro Santa Ana ×3) need thinner haze so the summit stays readable.
+    const fogDensity = era.venue === 'las_penas_guayaquil' ? 0.0038 : 0.0075;
+    (this.scene.fog as THREE.FogExp2).density = era.isBlackoutEra ? 0.011 : fogDensity;
     this.keyLight.color.setHex(era.sunHex);
     this.keyLight.intensity = era.sunIntensity * SUN_SCALE;
     this.hemiLight.color.setHex(era.hemiSkyHex);
@@ -5373,11 +5375,33 @@ export class CarondeletEngine {
         while (diff < -Math.PI) diff += Math.PI * 2;
         this.orbitYaw += diff * (1 - Math.exp(-3.2 * dt));
       }
-      const radius = isRace ? 9.8 : 11.0;
+      let radius = isRace ? 9.8 : 11.0;
       const targetY = this.py + 1.55;
-      const horiz = Math.cos(this.orbitPitch) * radius;
+      // On a walkable landmark, lift the camera over walls and roofs between it and the player;
+      // if no pitch clears the view, pull it in close.
+      let camPitch = this.orbitPitch;
+      const camWalk = getLandmarkWalk(this.getActiveEra().venue);
+      if (camWalk) {
+        const blockedAt = (pitch: number): number => {
+          const ch = Math.cos(pitch);
+          const sy = Math.sin(pitch);
+          for (let t = 0.8; t <= radius; t += 0.4) {
+            const sx = this.px + Math.sin(this.orbitYaw) * ch * t;
+            const sz = this.pz + Math.cos(this.orbitYaw) * ch * t;
+            if (camWalk.topAt(sx, sz) > targetY + sy * t - 0.35) return t;
+          }
+          return Infinity;
+        };
+        let hit = blockedAt(camPitch);
+        while (hit !== Infinity && camPitch < 1.35) {
+          camPitch = Math.min(1.35, camPitch + 0.12);
+          hit = blockedAt(camPitch);
+        }
+        if (hit !== Infinity) radius = Math.max(1.2, hit - 0.5);
+      }
+      const horiz = Math.cos(camPitch) * radius;
       const targetCamX = this.px + Math.sin(this.orbitYaw) * horiz;
-      const targetCamY = Math.max(0.65, targetY + Math.sin(this.orbitPitch) * radius);
+      const targetCamY = Math.max(0.65, targetY + Math.sin(camPitch) * radius);
       const targetCamZ = this.pz + Math.cos(this.orbitYaw) * horiz;
       _v1.set(targetCamX, targetCamY, targetCamZ);
       _v2.set(this.px, targetY, this.pz);

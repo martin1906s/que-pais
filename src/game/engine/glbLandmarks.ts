@@ -118,7 +118,8 @@ const VENUE_LANDMARKS: Partial<Record<VenueTheme, LandmarkSpec>> = {
   las_penas_guayaquil: {
     pack: 'hd',
     nodeName: 'LM_LasPenas',
-    scale: 1,
+    // Cerro Santa Ana towers over the plaza: 3× the model (≈114 m wide, lighthouse ≈75 m up).
+    scale: 3,
     x: 0,
     z: -20,
     walkable: { frontZ: -7.7 },
@@ -746,6 +747,8 @@ export interface LandmarkWalk {
    * null when it is a wall, a railing or empty space.
    */
   standAt(x: number, z: number, fromY: number, reach: number): number | null;
+  /** Highest solid point of the landmark at (x, z) (roof, wall top…); -Infinity off the footprint. */
+  topAt(x: number, z: number): number;
 }
 
 let activeWalk: LandmarkWalk | null = null;
@@ -769,6 +772,16 @@ function makeLandmarkWalk(venue: VenueTheme, f: WalkField, offX: number, offY: n
     maxZ: f.maxZ + offZ,
     covers(x: number, z: number): boolean {
       return cellOf(x, z) >= 0;
+    },
+    topAt(x: number, z: number): number {
+      const k = cellOf(x, z);
+      if (k < 0) return -Infinity;
+      let top = -Infinity;
+      const fl = f.floors[k];
+      if (fl && fl.length) top = fl[0];
+      const sp = f.spans[k];
+      if (sp) for (let j = 1; j < sp.length; j += 2) if (sp[j] > top) top = sp[j];
+      return top === -Infinity ? -Infinity : top + offY;
     },
     standAt(x: number, z: number, fromY: number, reach: number): number | null {
       const k = cellOf(x, z);

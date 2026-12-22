@@ -48,7 +48,12 @@ const LANDMARK_FLAT_ZMIN: Partial<Record<VenueTheme, number>> = {
   gradas_garcia_moreno: -30,
   panecillo_quito: -60,
   mitad_del_mundo: -34,
-  las_penas_guayaquil: -47,
+  las_penas_guayaquil: -120,
+};
+
+/** Half-width of the flat zone for landmarks wider than the default 30 m. */
+const LANDMARK_FLAT_X: Partial<Record<VenueTheme, number>> = {
+  las_penas_guayaquil: 62,
 };
 
 const FRONT_WATER = new Set<VenueTheme>([
@@ -214,6 +219,8 @@ interface FlatZone {
   x: number;
   zMin: number;
   zMax: number;
+  /** Skip the terrain's stand-in Cerro Santa Ana bump (the venue shows the real HD hill). */
+  noSantaAnaBump?: boolean;
 }
 
 /** Distance from (x, z) to the flat, playable rectangle (0 inside). */
@@ -292,7 +299,7 @@ const buildRegion = (region: SurroundRegion, flat: FlatZone): BuiltRegion => {
     const rise = st.hillMax * (1 - Math.exp(-d / st.hillReach));
     const n = noise(x, z) * st.noiseAmp * smooth(0, 18, d);
     let h = SINK + rise + n;
-    if (region === 'guayaquil') {
+    if (region === 'guayaquil' && !flat.noSantaAnaBump) {
       // Cerro Santa Ana: one lone hill on the riverside skyline.
       const hd = Math.hypot(x + 74, z + 58);
       h += 17 * Math.exp(-(hd * hd) / (2 * 20 * 20));
@@ -560,10 +567,12 @@ export function createSurroundings(parent: THREE.Group): Surroundings {
       if (!region) return false;
       const water = FRONT_WATER.has(venue);
       const zMin = LANDMARK_FLAT_ZMIN[venue] ?? -19;
-      const key = `${region}:${water ? 'w' : 'd'}:${zMin}`;
+      const flatX = LANDMARK_FLAT_X[venue] ?? (water ? 41 : 30);
+      const noSantaAnaBump = venue === 'las_penas_guayaquil';
+      const key = `${region}:${water ? 'w' : 'd'}:${zMin}:${flatX}:${noSantaAnaBump ? 'n' : 'b'}`;
       let built = cache.get(key);
       if (!built) {
-        built = buildRegion(region, { x: water ? 41 : 30, zMin, zMax: water ? 60 : 30 });
+        built = buildRegion(region, { x: flatX, zMin, zMax: water ? 60 : 30, noSantaAnaBump });
         cache.set(key, built);
         parent.add(built.group);
       }
