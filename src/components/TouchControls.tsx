@@ -30,6 +30,7 @@ interface TouchControlsProps {
 }
 
 const MAX_RADIUS = 44;
+const DEAD_ZONE = 0.12;
 
 export function TouchControls({
   hud,
@@ -77,12 +78,12 @@ export function TouchControls({
     const dy = clientY - cy;
     const dist = Math.hypot(dx, dy);
     const clamped = Math.min(dist, MAX_RADIUS);
-    const angle = Math.atan2(dy, dx);
-    const kx = dist > 2 ? Math.cos(angle) * clamped : 0;
-    const ky = dist > 2 ? Math.sin(angle) * clamped : 0;
-    setKnob({ x: kx, y: ky });
-    const nx = clamped / MAX_RADIUS;
-    onJoystick(nx > 0.14 ? kx / MAX_RADIUS : 0, nx > 0.14 ? ky / MAX_RADIUS : 0);
+    const ux = dist > 0 ? dx / dist : 0;
+    const uy = dist > 0 ? dy / dist : 0;
+    setKnob({ x: ux * clamped, y: uy * clamped });
+    const t = Math.max(0, (clamped / MAX_RADIUS - DEAD_ZONE) / (1 - DEAD_ZONE));
+    const strength = t * (0.6 + 0.4 * t);
+    onJoystick(ux * strength, uy * strength);
   };
 
   const resetStick = () => {
@@ -124,9 +125,14 @@ export function TouchControls({
         onPointerUp={(e) => {
           if (pointerIdRef.current === e.pointerId) resetStick();
         }}
-        onPointerCancel={resetStick}
-        onLostPointerCapture={resetStick}
-        className={`pointer-events-auto relative w-28 h-28 sm:w-32 sm:h-32 rounded-full border-2 flex items-center justify-center touch-none ${
+        onPointerCancel={(e) => {
+          if (pointerIdRef.current === e.pointerId) resetStick();
+        }}
+        onLostPointerCapture={(e) => {
+          if (pointerIdRef.current === e.pointerId) resetStick();
+        }}
+        onContextMenu={(e) => e.preventDefault()}
+        className={`pointer-events-auto relative shrink-0 w-28 h-28 sm:w-32 sm:h-32 rounded-full border-2 flex items-center justify-center touch-none ${
           active
             ? 'bg-slate-900/55 border-amber-400/80'
             : 'bg-slate-900/35 border-white/25'
@@ -142,7 +148,7 @@ export function TouchControls({
           className={`w-12 h-12 sm:w-14 sm:h-14 rounded-full shadow-lg border-2 ${
             active
               ? 'bg-amber-400 border-amber-100'
-              : 'bg-white/80 border-white'
+              : 'bg-white/80 border-white transition-transform duration-150 ease-out'
           }`}
           style={{
             transform: `translate3d(${knob.x}px, ${knob.y}px, 0)`,

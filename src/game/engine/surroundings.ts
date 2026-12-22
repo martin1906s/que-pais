@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import type { VenueTheme } from '../types';
+import { getRockGeometry, getTreeGeometry, type RockKind, type TreeLod, type TreeSpecies } from './flora';
+import { getNatureMaterials } from './natureGeometry';
 
 /**
  * Low-poly "world around the plaza": rolling terrain that climbs away from the
@@ -44,11 +46,27 @@ const VENUE_REGION: Partial<Record<VenueTheme, SurroundRegion>> = {
  * ground flat and free of houses and trees down to this depth so the landmark has room to stand.
  */
 const LANDMARK_FLAT_ZMIN: Partial<Record<VenueTheme, number>> = {
-  carondelet: -30,
-  gradas_garcia_moreno: -30,
-  panecillo_quito: -60,
+  carondelet: -70,
+  gradas_garcia_moreno: -70,
+  panecillo_quito: -155,
   mitad_del_mundo: -34,
-  las_penas_guayaquil: -47,
+  las_penas_guayaquil: -150,
+  basilica_quito: -182,
+  catedral_cuenca: -130,
+  laguna_quilotoa: -205,
+  casa_del_arbol_banos: -218,
+};
+
+/** Half-width of the flat zone for landmarks wider than the default 30 m. */
+const LANDMARK_FLAT_X: Partial<Record<VenueTheme, number>> = {
+  carondelet: 46,
+  gradas_garcia_moreno: 46,
+  panecillo_quito: 78,
+  las_penas_guayaquil: 72,
+  basilica_quito: 34,
+  catedral_cuenca: 37,
+  laguna_quilotoa: 100,
+  casa_del_arbol_banos: 48,
 };
 
 const FRONT_WATER = new Set<VenueTheme>([
@@ -73,8 +91,10 @@ interface RegionStyle {
   domeHex: number;
   towers: number;
   treeDensity: number;
-  treeKind: 'eucalyptus' | 'palm' | 'round';
-  treeHex: number[];
+  trees: TreeSpecies[];
+  treeScale: number;
+  rockDensity: number;
+  rockKind: RockKind;
   ground: { low: number; mid: number; high: number; fields?: number[] };
 }
 
@@ -92,8 +112,10 @@ const STYLES: Record<SurroundRegion, RegionStyle> = {
     domeHex: 0x4f8f86,
     towers: 0,
     treeDensity: 0.1,
-    treeKind: 'eucalyptus',
-    treeHex: [0x3f6b4f, 0x4b7a5a, 0x35604a],
+    trees: ['eucalyptus', 'alder'],
+    treeScale: 0.9,
+    rockDensity: 0.008,
+    rockKind: 'andesite',
     ground: { low: 0x7a8a5c, mid: 0x5f7d4a, high: 0x8a8f5a },
   },
   sierra_town: {
@@ -109,8 +131,10 @@ const STYLES: Record<SurroundRegion, RegionStyle> = {
     domeHex: 0x3b82c4,
     towers: 0,
     treeDensity: 0.14,
-    treeKind: 'eucalyptus',
-    treeHex: [0x3f6b4f, 0x4b7a5a],
+    trees: ['eucalyptus', 'capuli'],
+    treeScale: 0.9,
+    rockDensity: 0.02,
+    rockKind: 'andesite',
     ground: {
       low: 0x6f8a4e,
       mid: 0x5e7d45,
@@ -131,8 +155,10 @@ const STYLES: Record<SurroundRegion, RegionStyle> = {
     domeHex: 0xe9e4d8,
     towers: 26,
     treeDensity: 0.08,
-    treeKind: 'palm',
-    treeHex: [0x3e8e41, 0x4f9d4a],
+    trees: ['coconut', 'royalPalm', 'ceibo'],
+    treeScale: 0.85,
+    rockDensity: 0.006,
+    rockKind: 'river',
     ground: { low: 0x8a8a62, mid: 0x7d8f55, high: 0x6f8a4e },
   },
   andes_wild: {
@@ -148,8 +174,10 @@ const STYLES: Record<SurroundRegion, RegionStyle> = {
     domeHex: 0xffffff,
     towers: 0,
     treeDensity: 0.16,
-    treeKind: 'eucalyptus',
-    treeHex: [0x3f6b4f, 0x4b7a5a, 0x2f5a42],
+    trees: ['eucalyptus', 'alder'],
+    treeScale: 0.9,
+    rockDensity: 0.06,
+    rockKind: 'andesite',
     ground: {
       low: 0x6c8c48,
       mid: 0x5b7a42,
@@ -170,8 +198,10 @@ const STYLES: Record<SurroundRegion, RegionStyle> = {
     domeHex: 0xffffff,
     towers: 0,
     treeDensity: 0.62,
-    treeKind: 'round',
-    treeHex: [0x1f5f2e, 0x2a6e34, 0x17502a, 0x3a7d3a],
+    trees: ['kapok', 'amazonPalm'],
+    treeScale: 0.72,
+    rockDensity: 0.015,
+    rockKind: 'mossy',
     ground: { low: 0x3f6b33, mid: 0x2f5a2c, high: 0x3a6630 },
   },
   island: {
@@ -187,8 +217,10 @@ const STYLES: Record<SurroundRegion, RegionStyle> = {
     domeHex: 0xffffff,
     towers: 0,
     treeDensity: 0.12,
-    treeKind: 'round',
-    treeHex: [0x7a8a4a, 0x8f9a5a, 0x6b7a3e],
+    trees: ['scalesia', 'cactus'],
+    treeScale: 0.85,
+    rockDensity: 0.14,
+    rockKind: 'lava',
     ground: { low: 0x6e6152, mid: 0x5b5148, high: 0x7d8a52 },
   },
 };
@@ -214,6 +246,8 @@ interface FlatZone {
   x: number;
   zMin: number;
   zMax: number;
+  /** Skip the terrain's stand-in Cerro Santa Ana bump (the venue shows the real HD hill). */
+  noSantaAnaBump?: boolean;
 }
 
 /** Distance from (x, z) to the flat, playable rectangle (0 inside). */
@@ -274,6 +308,50 @@ const facadeTexture = (floors: number, bays: number, door: boolean) => {
 const TERRAIN_SIZE = 330;
 const TERRAIN_SEGS = 110;
 
+interface Placement {
+  x: number;
+  z: number;
+  y: number;
+  s: number;
+}
+
+const NEAR_RING = 20;
+
+const scatter = (
+  group: THREE.Group,
+  items: Placement[],
+  flat: FlatZone,
+  scale: number,
+  kinds: number,
+  source: (kind: number, lod: TreeLod) => { geometry: THREE.BufferGeometry; material: THREE.Material },
+) => {
+  const buckets = new Map<string, { kind: number; lod: TreeLod; list: Array<Placement & { id: number }> }>();
+  items.forEach((item, id) => {
+    const kind = Math.floor(hash(id, 2, 21) * kinds);
+    const lod: TreeLod = outside(item.x, item.z, flat) < NEAR_RING ? 1 : 2;
+    const sector = Math.floor(((Math.atan2(item.x, item.z) + Math.PI) / (Math.PI * 2)) * 4) % 4;
+    const key = `${kind}:${lod}:${sector}`;
+    const bucket = buckets.get(key) ?? { kind, lod, list: [] };
+    bucket.list.push({ ...item, id });
+    buckets.set(key, bucket);
+  });
+  const dummy = new THREE.Object3D();
+  const tint = new THREE.Color();
+  buckets.forEach(({ kind, lod, list }) => {
+    const { geometry, material } = source(kind, lod);
+    const mesh = new THREE.InstancedMesh(geometry, material, list.length);
+    list.forEach((t, i) => {
+      dummy.position.set(t.x, t.y - 0.3, t.z);
+      dummy.rotation.set(0, hash(t.id, 1, 16) * Math.PI * 2, 0);
+      dummy.scale.setScalar(t.s * scale);
+      dummy.updateMatrix();
+      mesh.setMatrixAt(i, dummy.matrix);
+      mesh.setColorAt(i, tint.setScalar(0.82 + hash(t.id, 6, 13) * 0.32));
+    });
+    group.add(mesh);
+  });
+};
+
 // ---- builder ---------------------------------------------------------------
 
 interface BuiltRegion {
@@ -292,7 +370,7 @@ const buildRegion = (region: SurroundRegion, flat: FlatZone): BuiltRegion => {
     const rise = st.hillMax * (1 - Math.exp(-d / st.hillReach));
     const n = noise(x, z) * st.noiseAmp * smooth(0, 18, d);
     let h = SINK + rise + n;
-    if (region === 'guayaquil') {
+    if (region === 'guayaquil' && !flat.noSantaAnaBump) {
       // Cerro Santa Ana: one lone hill on the riverside skyline.
       const hd = Math.hypot(x + 74, z + 58);
       h += 17 * Math.exp(-(hd * hd) / (2 * 20 * 20));
@@ -339,7 +417,8 @@ const buildRegion = (region: SurroundRegion, flat: FlatZone): BuiltRegion => {
 
   // Placement pass --------------------------------------------------------
   const houses: { x: number; z: number; y: number; w: number; d: number; h: number; yaw: number; tall: boolean }[] = [];
-  const trees: { x: number; z: number; y: number; s: number }[] = [];
+  const trees: Placement[] = [];
+  const rocks: Placement[] = [];
   const STEP = 4.6;
   const half = TERRAIN_SIZE / 2 - 12;
   for (let gx = -half; gx <= half; gx += STEP) {
@@ -366,6 +445,8 @@ const buildRegion = (region: SurroundRegion, flat: FlatZone): BuiltRegion => {
         });
       } else if (hash(gx, gz, 11) < st.treeDensity * (barrio < -0.3 ? 2.2 : 1)) {
         trees.push({ x, z, y, s: 0.8 + hash(gx, gz, 12) * 0.7 });
+      } else if (hash(gx, gz, 17) < st.rockDensity) {
+        rocks.push({ x, z, y, s: 0.35 + Math.pow(hash(gx, gz, 18), 2) * 1.5 });
       }
     }
   }
@@ -494,32 +575,16 @@ const buildRegion = (region: SurroundRegion, flat: FlatZone): BuiltRegion => {
     group.add(nave, towers, caps, domes);
   }
 
-  // Trees -----------------------------------------------------------------
-  if (trees.length > 0) {
-    const crownGeo =
-      st.treeKind === 'eucalyptus'
-        ? new THREE.ConeGeometry(1.1, 5.2, 6, 1).translate(0, 4.4, 0)
-        : st.treeKind === 'palm'
-          ? new THREE.IcosahedronGeometry(1.6, 0).scale(1.3, 0.45, 1.3).translate(0, 6.2, 0)
-          : new THREE.IcosahedronGeometry(1.9, 0).translate(0, 2.6, 0);
-    const trunkGeo =
-      st.treeKind === 'palm'
-        ? new THREE.CylinderGeometry(0.16, 0.26, 6.2, 5).translate(0, 3.1, 0)
-        : new THREE.CylinderGeometry(0.18, 0.28, 2.2, 5).translate(0, 1.1, 0);
-    const crowns = new THREE.InstancedMesh(crownGeo, new THREE.MeshLambertMaterial({ flatShading: true }), trees.length);
-    const trunks = new THREE.InstancedMesh(trunkGeo, new THREE.MeshLambertMaterial({ color: 0x6b4f36 }), trees.length);
-    trees.forEach((t, i) => {
-      dummy.position.set(t.x, t.y - 0.3, t.z);
-      dummy.rotation.set(0, hash(i, 1, 16) * Math.PI * 2, 0);
-      dummy.scale.setScalar(t.s);
-      dummy.updateMatrix();
-      crowns.setMatrixAt(i, dummy.matrix);
-      trunks.setMatrixAt(i, dummy.matrix);
-      col.setHex(pick(st.treeHex, i, 6));
-      crowns.setColorAt(i, col);
-    });
-    group.add(trunks, crowns);
-  }
+  // Trees and rocks ---------------------------------------------------------
+  const mats = getNatureMaterials();
+  scatter(group, trees, flat, st.treeScale, st.trees.length * 2, (kind, lod) => ({
+    geometry: getTreeGeometry(st.trees[Math.floor(kind / 2)], kind % 2, lod).wood,
+    material: mats.lod,
+  }));
+  scatter(group, rocks, flat, 1, 2, (kind, lod) => ({
+    geometry: getRockGeometry(st.rockKind, kind, lod === 1 ? 1 : 0),
+    material: mats.rock,
+  }));
 
   group.traverse((o) => {
     const m = o as THREE.Mesh;
@@ -560,10 +625,12 @@ export function createSurroundings(parent: THREE.Group): Surroundings {
       if (!region) return false;
       const water = FRONT_WATER.has(venue);
       const zMin = LANDMARK_FLAT_ZMIN[venue] ?? -19;
-      const key = `${region}:${water ? 'w' : 'd'}:${zMin}`;
+      const flatX = LANDMARK_FLAT_X[venue] ?? (water ? 41 : 30);
+      const noSantaAnaBump = venue === 'las_penas_guayaquil';
+      const key = `${region}:${water ? 'w' : 'd'}:${zMin}:${flatX}:${noSantaAnaBump ? 'n' : 'b'}`;
       let built = cache.get(key);
       if (!built) {
-        built = buildRegion(region, { x: water ? 41 : 30, zMin, zMax: water ? 60 : 30 });
+        built = buildRegion(region, { x: flatX, zMin, zMax: water ? 60 : 30, noSantaAnaBump });
         cache.set(key, built);
         parent.add(built.group);
       }

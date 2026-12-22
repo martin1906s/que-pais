@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { ERA_GROUPS, ERAS } from './eras';
-import { ECUADOR_TRACKS, HIMNO_NACIONAL_CLIP, historicalAudio } from './historicalAudio';
+import { ECUADOR_TRACKS, getTrackDurationSec, HIMNO_NACIONAL_CLIP, historicalAudio } from './historicalAudio';
+import { getEraTrackId } from './musicScores';
 import { PORTRAIT_ASSETS } from './portraits';
 import {
   applyObjectiveReward,
@@ -109,9 +110,17 @@ test('all 15 episodes use real historical names, detailed educational summaries,
 test('offline synthesized audio controller and speech narration initialize cleanly', () => {
   assert.ok(HIMNO_NACIONAL_CLIP.id.length > 0);
   assert.ok(HIMNO_NACIONAL_CLIP.title.length > 0);
-  assert.equal(ECUADOR_TRACKS.length, 6);
+  assert.equal(ECUADOR_TRACKS.length, 9);
   const ids = ECUADOR_TRACKS.map((t) => t.id);
-  assert.deepEqual(ids, ['himno_nacional', 'alma_en_los_labios', 'la_bocina', 'carpuela_bomba', 'danzante_barro', 'diablada_pillaro']);
+  assert.deepEqual(ids, ['himno_nacional', 'alma_en_los_labios', 'danzante_barro', 'diablada_pillaro', 'pasillo_guayas', 'sanjuanito_plaza', 'albazo_chasqui', 'yaravi_memoria', 'marimba_esmeraldas']);
+  for (const id of ids) {
+    const seconds = getTrackDurationSec(id);
+    assert.ok(seconds >= 60 && seconds <= 120, `${id} lasts ${seconds}s`);
+  }
+  for (const era of ERAS) {
+    const trackId = getEraTrackId(era);
+    assert.ok(ids.includes(trackId), `${era.id} has no track`);
+  }
   historicalAudio.selectTrack('alma_en_los_labios');
   assert.equal(historicalAudio.getState().currentTrackId, 'alma_en_los_labios');
   historicalAudio.selectTrack('himno_nacional');

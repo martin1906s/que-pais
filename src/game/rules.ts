@@ -142,17 +142,14 @@ export function getVenueColliders(venue: VenueTheme): ColliderBox[] {
         { minX: -3.2, maxX: 3.2, minZ: 8.5, maxZ: 14.5 },
       ];
     case 'mitad_del_mundo':
+    case 'laguna_quilotoa':
+    case 'casa_del_arbol_banos':
       // The plaza is open: the monument now stands behind it as a walkable HD landmark.
       return [];
     case 'catedral_cuenca':
       return [
         { minX: -14.5, maxX: -10.5, minZ: 7.5, maxZ: 11.5 },
         { minX: 10.5, maxX: 14.5, minZ: 7.5, maxZ: 11.5 },
-      ];
-    case 'laguna_quilotoa':
-    case 'casa_del_arbol_banos':
-      return [
-        { minX: -22.5, maxX: 22.5, minZ: -8.5, maxZ: -6.2 },
       ];
     case 'las_penas_guayaquil':
       return [
@@ -232,6 +229,8 @@ export function getSafeOutdoorAnchor(
   if (venue === 'las_penas_guayaquil') {
     x = clamp(x, -7.8, 7.8);
     z = clamp(z, -4.5, 18.2);
+    // The food stall's usual corner lands on the far race checkpoint in this narrow street.
+    if (desiredX > 15 && desiredZ > 16) return { x: 4.2, z: 9.4 };
   } else if (venue === 'taller_guayasamin_1950') {
     x = clamp(x, -15.2, 15.2);
     z = clamp(z, -4.2, 18.0);

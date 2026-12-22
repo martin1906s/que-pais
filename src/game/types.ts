@@ -136,6 +136,10 @@ export interface CharacterLook {
   hasSash?: boolean;
   hasScarf?: boolean;
   scarfColor?: number;
+  /** Necktie colour for suits without a scarf (defaults to a dark accent). */
+  tieColor?: number;
+  /** Hat ribbon colour (defaults to a dark accent). */
+  hatBandColor?: number;
   hasMustache?: boolean;
   mustacheColor?: number;
   hasGlasses?: boolean;

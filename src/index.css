@@ -2720,3 +2720,124 @@ button.stall-item:active { transform: translate(2px, 2px); box-shadow: 0 0 0 var
 .pp-modal { scrollbar-width: none; }
 .pp-modal::-webkit-scrollbar { display: none; }
 .pp-visas-head { padding-right: 34px; }
+
+/* ───────── Viñeta de acción (callout) ───────── */
+.callout {
+  --star: polygon(50% 0%, 58% 14.9%, 71.7% 5%, 72.4% 21.9%, 89.1% 18.8%, 82.4% 34.4%, 98.7% 38.9%, 86% 50%, 98.7% 61.1%, 82.4% 65.6%, 89.1% 81.2%, 72.4% 78.1%, 71.7% 95%, 58% 85.1%, 50% 100%, 42% 85.1%, 28.3% 95%, 27.6% 78.1%, 10.9% 81.2%, 17.6% 65.6%, 1.3% 61.1%, 14% 50%, 1.3% 38.9%, 17.6% 34.4%, 10.9% 18.8%, 27.6% 21.9%, 28.3% 5%, 42% 14.9%);
+  position: relative;
+  max-width: min(400px, 100%);
+  margin-top: 6px;
+  pointer-events: none;
+  animation: callout-life 1550ms linear both;
+}
+.callout.has-sfx { display: flex; align-items: center; }
+@keyframes callout-life {
+  0% { opacity: 0; transform: translateY(6px) scale(0.92); }
+  8% { opacity: 1; transform: translateY(0) scale(1.03); }
+  14% { transform: scale(1); }
+  82% { opacity: 1; transform: translateY(0); }
+  100% { opacity: 0; transform: translateY(-8px); }
+}
+
+.callout-box {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 6px 12px 7px 14px;
+  background: #fdf6e3;
+  color: #111;
+  border: 2.5px solid #111;
+  border-left: 8px solid var(--callout-color);
+  border-radius: 4px;
+  box-shadow: 4px 4px 0 #111;
+  transform: rotate(-1.2deg);
+}
+.callout.has-sfx .callout-box { flex: 1; min-width: 0; padding-left: 26px; }
+.callout-kicker {
+  font-family: var(--font-mono);
+  font-weight: 800;
+  font-size: 12px;
+  line-height: 1.2;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--callout-kicker);
+}
+.callout-title {
+  font-family: var(--font-headline);
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+  font-size: 20px;
+  line-height: 1.15;
+  text-wrap: balance;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.callout-title.is-mid { font-size: 17px; }
+.callout-title.is-long { font-size: 15px; }
+
+/* Onomatopeya: estrella de cómic con contorno negro, montada en la esquina */
+.callout-burst {
+  position: relative;
+  flex: none;
+  margin-right: -20px;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  min-width: 78px;
+  padding: 16px 18px;
+  background: #111;
+  clip-path: var(--star);
+  transform: rotate(-10deg);
+  animation: callout-burst-pop 420ms cubic-bezier(0.3, 1.6, 0.5, 1) both;
+}
+.callout-burst::before {
+  content: '';
+  position: absolute;
+  inset: 3px;
+  background: var(--callout-color);
+  clip-path: var(--star);
+}
+.callout-burst-text {
+  position: relative;
+  font-family: var(--font-headline);
+  text-transform: uppercase;
+  font-size: 17px;
+  line-height: 1.1;
+  white-space: nowrap;
+  color: var(--burst-text);
+  text-shadow:
+    -2px -2px 0 #111, 2px -2px 0 #111, -2px 2px 0 #111, 2px 2px 0 #111,
+    0 -2px 0 #111, 0 2px 0 #111, -2px 0 0 #111, 2px 0 0 #111, 3px 3px 0 #111;
+}
+@keyframes callout-burst-pop {
+  0% { transform: rotate(-30deg) scale(0.2); }
+  70% { transform: rotate(-6deg) scale(1.12); }
+  100% { transform: rotate(-10deg) scale(1); }
+}
+
+@media (max-width: 700px), (max-height: 380px) {
+  .callout { max-width: min(320px, 100%); }
+  .callout-title { font-size: 17px; }
+  .callout-title.is-mid { font-size: 15px; }
+  .callout-title.is-long { font-size: 14px; }
+  .callout-burst { min-width: 66px; padding: 13px 14px; }
+  .callout-burst-text { font-size: 14px; }
+  /* Angosto: la explosión se monta sobre la esquina y el recuadro usa todo el ancho */
+  .callout.has-sfx { display: block; padding-top: 22px; }
+  .callout-title { -webkit-line-clamp: 3; }
+  .callout.has-sfx .callout-box { padding: 20px 12px 7px 14px; }
+  .callout.has-sfx .callout-burst { position: absolute; top: 0; left: -8px; margin: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .callout { animation: callout-fade 1550ms linear both; }
+  .callout-burst { animation: none; }
+}
+@keyframes callout-fade {
+  0% { opacity: 0; }
+  8%, 82% { opacity: 1; }
+  100% { opacity: 0; }
+}

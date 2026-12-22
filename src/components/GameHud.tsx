@@ -5,6 +5,7 @@ import { isTouchDevice } from '../game/native';
 import { computeAdjustedActionCost } from '../game/rules';
 import { getPlayerUpgradeModifiers } from '../game/skinsAndShop';
 import type { HudSnapshot, PostcardPose, QuickEmoteId, ShopUpgradeId } from '../game/types';
+import { CalloutBanner } from './CalloutBanner';
 import { CutsceneOverlay } from './CutsceneOverlay';
 import { TouchControls } from './TouchControls';
 
@@ -634,27 +635,12 @@ export function GameHud({
           )}
 
           {hud.activeCallout && (
-            <div key={hud.activeCallout.id} className="flex items-center gap-2 mt-1">
-              {hud.activeCallout.sfxLabel && (
-                <span className="font-comic text-xl sm:text-2xl px-2 py-0.5 bg-amber-300 text-red-700 rounded -rotate-6 shadow">
-                  {hud.activeCallout.sfxLabel}
-                </span>
-              )}
-              <span
-                className="font-game font-black text-xs sm:text-sm tracking-wider px-3 py-0.5 rounded-full shadow-lg"
-                style={{
-                  backgroundColor: hud.activeCallout.color,
-                  color:
-                    hud.activeCallout.color === '#D62828' ||
-                    hud.activeCallout.color === '#1D4ED8' ||
-                    hud.activeCallout.color === '#EF4444'
-                      ? '#f8fafc'
-                      : '#0f172a',
-                }}
-              >
-                {hud.activeCallout.text}
-              </span>
-            </div>
+            <CalloutBanner
+              key={hud.activeCallout.id}
+              text={hud.activeCallout.text}
+              color={hud.activeCallout.color}
+              sfxLabel={hud.activeCallout.sfxLabel}
+            />
           )}
         </div>
 

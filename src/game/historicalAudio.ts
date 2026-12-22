@@ -1,10 +1,20 @@
-export type EcuadorTrackId =
-  | 'himno_nacional'
-  | 'alma_en_los_labios'
-  | 'la_bocina'
-  | 'carpuela_bomba'
-  | 'danzante_barro'
-  | 'diablada_pillaro';
+import {
+  extendScore,
+  NOTE_FREQUENCIES as N,
+  SCORE_ALBAZO,
+  SCORE_MARIMBA,
+  SCORE_PASILLO_GUAYAS,
+  SCORE_SANJUANITO,
+  SCORE_YARAVI,
+  type ChordEvent,
+  type DrumHit,
+  type EcuadorTrackId,
+  type NoteEvent,
+  type TrackScore,
+  type VoiceStyle,
+} from './musicScores';
+
+export type { EcuadorTrackId };
 
 export interface AnthemClipSpec {
   id: EcuadorTrackId;
@@ -12,6 +22,7 @@ export interface AnthemClipSpec {
   shortLabel: string;
   genre: string;
   sourceLabel: string;
+  credit: string;
 }
 
 export interface AudioPlaybackState {
@@ -37,6 +48,7 @@ export const ECUADOR_TRACKS: readonly AnthemClipSpec[] = [
     shortLabel: 'Himno Nacional',
     genre: 'Marcha 4/4 · Metales y Cuerdas',
     sourceLabel: 'Sintetizado polifónico (offline)',
+    credit: 'Música: Antonio Neumane (1818-1871), dominio público. es.wikipedia.org/wiki/Antonio_Neumane',
   },
   {
     id: 'alma_en_los_labios',
@@ -44,20 +56,7 @@ export const ECUADOR_TRACKS: readonly AnthemClipSpec[] = [
     shortLabel: 'Alma en los Labios',
     genre: 'Pasillo 3/4 · Dúo de Requintos',
     sourceLabel: 'Sintetizado polifónico (offline)',
-  },
-  {
-    id: 'la_bocina',
-    title: 'La Bocina',
-    shortLabel: 'La Bocina',
-    genre: 'Fox Incaico 4/4 · Quena y Rondador',
-    sourceLabel: 'Sintetizado polifónico (offline)',
-  },
-  {
-    id: 'carpuela_bomba',
-    title: 'Bomba de Carpuela',
-    shortLabel: 'Carpuela / Bomba',
-    genre: 'Bomba 6/8 · Marimba y Bomba',
-    sourceLabel: 'Sintetizado polifónico (offline)',
+    credit: 'Música: Francisco Paredes Herrera (1891-1952), dominio público desde 2023. Letra de Medardo Ángel Silva (1898-1919), no usada. es.wikipedia.org/wiki/Francisco_Paredes_Herrera',
   },
   {
     id: 'danzante_barro',
@@ -65,6 +64,7 @@ export const ECUADOR_TRACKS: readonly AnthemClipSpec[] = [
     shortLabel: 'Danzante 1950',
     genre: 'Danzante 6/8 · Obra Original',
     sourceLabel: 'Composición original offline',
+    credit: 'Composición original del juego',
   },
   {
     id: 'diablada_pillaro',
@@ -72,48 +72,51 @@ export const ECUADOR_TRACKS: readonly AnthemClipSpec[] = [
     shortLabel: 'Diablada Píllaro',
     genre: 'Sanjuanito 2/4 · Banda de Pueblo',
     sourceLabel: 'Composición original offline',
+    credit: 'Composición original del juego',
+  },
+  {
+    id: 'pasillo_guayas',
+    title: 'Pasillo del Guayas',
+    shortLabel: 'Pasillo del Guayas',
+    genre: 'Pasillo 3/4 · Requinto y Violín',
+    sourceLabel: 'Composición original offline',
+    credit: 'Composición original del juego en ritmo tradicional',
+  },
+  {
+    id: 'sanjuanito_plaza',
+    title: 'Sanjuanito de la Plaza Grande',
+    shortLabel: 'Sanjuanito',
+    genre: 'Sanjuanito 2/4 · Rondador y Pingullo',
+    sourceLabel: 'Composición original offline',
+    credit: 'Composición original del juego en ritmo tradicional',
+  },
+  {
+    id: 'albazo_chasqui',
+    title: 'Albazo del Chasqui',
+    shortLabel: 'Albazo del Chasqui',
+    genre: 'Albazo 6/8 · Requinto y Charango',
+    sourceLabel: 'Composición original offline',
+    credit: 'Composición original del juego en ritmo tradicional',
+  },
+  {
+    id: 'yaravi_memoria',
+    title: 'Yaraví de la Memoria',
+    shortLabel: 'Yaraví',
+    genre: 'Yaraví 6/8 lento · Quena y Violín',
+    sourceLabel: 'Composición original offline',
+    credit: 'Composición original del juego en ritmo tradicional',
+  },
+  {
+    id: 'marimba_esmeraldas',
+    title: 'Marimba de Río Verde',
+    shortLabel: 'Marimba',
+    genre: 'Marimba 6/8 · Afroesmeraldeña',
+    sourceLabel: 'Composición original offline',
+    credit: 'Composición original del juego en ritmo tradicional',
   },
 ];
 
 export const HIMNO_NACIONAL_CLIP: AnthemClipSpec = ECUADOR_TRACKS[0];
-
-// Pitch frequency lookup (Hz)
-const N: Record<string, number> = {
-  C2: 65.41, D2: 73.42, E2: 82.41, F2: 87.31, G2: 98.0, A2: 110.0, Bb2: 116.54, B2: 123.47,
-  C3: 130.81, D3: 146.83, Eb3: 155.56, E3: 164.81, F3: 174.61, Fs3: 185.0, G3: 196.0, Gs3: 207.65, A3: 220.0, Bb3: 233.08, B3: 246.94,
-  C4: 261.63, Cs4: 277.18, D4: 293.66, Eb4: 311.13, E4: 329.63, F4: 349.23, Fs4: 369.99, G4: 392.0, Gs4: 415.3, A4: 440.0, Bb4: 466.16, B4: 493.88,
-  C5: 523.25, Cs5: 554.37, D5: 587.33, Eb5: 622.25, E5: 659.25, F5: 698.46, Fs5: 739.99, G5: 783.99, Gs5: 830.61, A5: 880.0, Bb5: 932.33, B5: 987.77,
-  C6: 1046.5, D6: 1174.66,
-};
-
-type VoiceStyle =
-  | 'brass'
-  | 'strings'
-  | 'requinto'
-  | 'guitar'
-  | 'quena'
-  | 'rondador'
-  | 'charango'
-  | 'marimba'
-  | 'pad'
-  | 'bass';
-
-type NoteEvent = [string, number, number, number?]; // [note, beatStart, beatDur, vel]
-type ChordEvent = [string[], number, number, VoiceStyle?]; // [notes, beatStart, beatDur, style]
-type DrumHit = ['kick' | 'snare' | 'timpani' | 'cymbal' | 'bombo' | 'slap' | 'shaker', number, number?];
-
-interface TrackScore {
-  bpm: number;
-  totalBeats: number;
-  leadStyle: VoiceStyle;
-  harmonyStyle?: VoiceStyle;
-  chordStyle?: VoiceStyle;
-  melody: NoteEvent[];
-  harmony?: NoteEvent[];
-  chords: ChordEvent[];
-  bass: NoteEvent[];
-  drums: DrumHit[];
-}
 
 // 1) Himno Nacional del Ecuador — Coro fiel en Fa mayor (4/4 estricto, 106 BPM, 9 compases = 36 tiempos)
 const SCORE_HIMNO: TrackScore = {
@@ -259,140 +262,7 @@ const SCORE_ALMA: TrackScore = {
   drums: [],
 };
 
-// 3) La Bocina — Fox Incaico fiel de Rudecindo Inga Vélez (4/4 estricto, 100 BPM, Quena + Rondador + Charango + Bombo)
-const SCORE_BOCINA: TrackScore = {
-  bpm: 100,
-  totalBeats: 32,
-  leadStyle: 'quena',
-  harmonyStyle: 'rondador',
-  chordStyle: 'charango',
-  melody: [
-    // Parte A ("Viviré en el campo, en el campo triste, que suenan bocinas que las toco yo")
-    ['A4', 0.0, 0.5, 0.94], ['A4', 0.5, 0.5, 0.92], ['A4', 1.0, 0.5, 0.94], ['G4', 1.5, 0.5, 0.92], ['F4', 2.0, 1.0, 0.96], ['F4', 3.0, 1.0, 0.92],
-    ['A4', 4.0, 0.5, 0.94], ['C5', 4.5, 0.5, 0.98], ['A4', 5.0, 0.5, 0.94], ['G4', 5.5, 0.5, 0.92], ['F4', 6.0, 1.0, 0.96], ['F4', 7.0, 1.0, 0.92],
-    ['D4', 8.0, 0.5, 0.9], ['D4', 8.5, 0.5, 0.9], ['A4', 9.0, 0.5, 0.96], ['G4', 9.5, 0.5, 0.92], ['F4', 10.0, 0.5, 0.94], ['F4', 10.5, 0.5, 0.94], ['F4', 11.0, 1.0, 0.96],
-    ['C5', 12.0, 0.5, 0.98], ['A4', 12.5, 0.5, 0.95], ['G4', 13.0, 0.5, 0.92], ['F4', 13.5, 0.5, 0.94], ['F4', 14.0, 1.75, 0.96],
-    // Parte B ("Qué días tan bellos pasaba con ella...")
-    ['A4', 16.0, 0.5, 0.95], ['A4', 16.5, 0.5, 0.94], ['A4', 17.0, 0.5, 0.96], ['D5', 17.5, 0.5, 1.0], ['D5', 18.0, 0.5, 1.0], ['C5', 18.5, 0.5, 0.96], ['C5', 19.0, 0.5, 0.96], ['C5', 19.5, 0.5, 0.96],
-    ['D5', 20.0, 0.5, 1.0], ['A4', 20.5, 0.5, 0.94], ['A4', 21.0, 0.5, 0.94], ['A4', 21.5, 0.5, 0.95], ['D5', 22.0, 0.5, 1.0], ['D5', 22.5, 0.5, 1.0], ['C5', 23.0, 0.5, 0.96], ['C5', 23.5, 0.5, 0.96],
-    ['D5', 24.0, 0.5, 1.0], ['A4', 24.5, 0.5, 0.95], ['A4', 25.0, 0.5, 0.95], ['C5', 25.5, 0.5, 0.98], ['A4', 26.0, 0.5, 0.95], ['G4', 26.5, 0.5, 0.92], ['F4', 27.0, 1.0, 0.96],
-    ['D4', 28.0, 0.5, 0.92], ['D4', 28.5, 0.5, 0.92], ['F4', 29.0, 0.5, 0.95], ['A4', 29.5, 0.5, 0.96], ['C5', 30.0, 1.0, 0.98], ['D5', 31.0, 1.0, 1.0],
-  ],
-  // Eco de rondador andino (zampoña en terceras y quintas)
-  harmony: [
-    ['F4', 2.0, 1.5, 0.52], ['C5', 4.5, 0.5, 0.5], ['A4', 6.0, 1.5, 0.52],
-    ['D5', 11.0, 1.0, 0.52], ['A4', 14.0, 1.75, 0.54],
-    ['F5', 17.5, 1.0, 0.55], ['A4', 19.0, 1.0, 0.5], ['F5', 22.0, 1.0, 0.55],
-    ['A4', 27.0, 1.0, 0.52], ['A4', 30.0, 1.0, 0.54], ['F5', 31.0, 1.0, 0.56],
-  ],
-  chords: [
-    // Charango andino en contratiempos del Fox Incaico
-    ...([
-      ['Dm', 0], ['F', 2], ['A7', 4], ['Dm', 6],
-      ['Dm', 8], ['F', 10], ['C', 12], ['F', 14],
-      ['Dm', 16], ['F', 18], ['Dm', 20], ['F', 22],
-      ['Bb', 24], ['F', 26], ['Dm', 28], ['A7', 30],
-    ] as Array<[string, number]>).flatMap(([name, b]): ChordEvent[] => {
-      const map: Record<string, string[]> = {
-        Dm: ['D4', 'F4', 'A4'],
-        F: ['F4', 'A4', 'C5'],
-        A7: ['E4', 'G4', 'Cs5'],
-        C: ['C4', 'E4', 'G4'],
-        Bb: ['D4', 'F4', 'Bb4'],
-      };
-      const notes = map[name];
-      return [
-        [notes, b + 0.5, 0.45, 'charango'],
-        [notes, b + 1.5, 0.45, 'charango'],
-      ];
-    }),
-  ],
-  bass: [
-    ['D2', 0, 1], ['A2', 1, 1], ['F2', 2, 1], ['C3', 3, 1],
-    ['A2', 4, 1], ['E2', 5, 1], ['D2', 6, 1], ['A2', 7, 1],
-    ['D2', 8, 1], ['A2', 9, 1], ['F2', 10, 1], ['C3', 11, 1],
-    ['C2', 12, 1], ['G2', 13, 1], ['F2', 14, 1], ['C3', 15, 1],
-    ['D2', 16, 1], ['A2', 17, 1], ['F2', 18, 1], ['C3', 19, 1],
-    ['D2', 20, 1], ['A2', 21, 1], ['F2', 22, 1], ['C3', 23, 1],
-    ['Bb2', 24, 1], ['F2', 25, 1], ['F2', 26, 1], ['C3', 27, 1],
-    ['D2', 28, 1], ['A2', 29, 1], ['A2', 30, 1], ['D2', 31, 1],
-  ],
-  drums: Array.from({ length: 8 }, (_, bar): DrumHit[] => {
-    const b = bar * 4;
-    return [
-      ['bombo', b + 0.0, 0.92],
-      ['shaker', b + 1.0, 0.48],
-      ['bombo', b + 2.0, 0.75],
-      ['bombo', b + 2.5, 0.62],
-      ['shaker', b + 3.0, 0.52],
-    ];
-  }).flat(),
-};
-
-// 4) Bomba de Carpuela — Punteo exacto de Milton Tadeo (6/8 estricto, 126 BPM, Marimba + Requinto + Guitarra + Bomba)
-const SCORE_CARPUELA: TrackScore = {
-  bpm: 126,
-  totalBeats: 24,
-  leadStyle: 'marimba',
-  harmonyStyle: 'requinto',
-  chordStyle: 'guitar',
-  melody: [
-    // Punteo 1 fiel (Am -> C -> Am)
-    ['E4', 0.0, 0.35, 0.88], ['A4', 0.35, 0.35, 0.92], ['A4', 0.7, 0.3, 0.9],
-    ['B4', 1.0, 0.35, 0.94], ['C5', 1.35, 0.35, 0.96], ['D5', 1.7, 0.3, 0.96],
-    ['E5', 2.0, 0.5, 1.0], ['E5', 2.5, 0.5, 0.96], ['D5', 3.0, 0.5, 0.95], ['C5', 3.5, 0.5, 0.94], ['A4', 4.0, 0.5, 0.92],
-    ['C5', 4.5, 0.5, 0.95], ['G4', 5.0, 0.5, 0.9], ['C5', 5.5, 0.5, 0.95],
-    ['E5', 6.0, 0.35, 0.98], ['E5', 6.35, 0.35, 0.96], ['E5', 6.7, 0.3, 0.96], ['E5', 7.0, 0.5, 0.98], ['E5', 7.5, 0.5, 0.98],
-    ['G5', 8.0, 0.5, 1.0], ['G5', 8.5, 0.5, 1.0], ['E5', 9.0, 0.5, 0.96], ['D5', 9.5, 0.5, 0.95], ['C5', 10.0, 0.5, 0.94],
-    ['D5', 10.5, 0.75, 0.96], ['A4', 11.25, 0.75, 0.95],
-    // Riff 2 fiel (C -> Am: "Ya me voy, yo ya me voy...")
-    ['E5', 12.0, 0.5, 1.0], ['D5', 12.5, 0.5, 0.96], ['C5', 13.0, 0.5, 0.95], ['A4', 13.5, 0.5, 0.94], ['G4', 14.0, 0.35, 0.92], ['E4', 14.35, 0.3, 0.9], ['G4', 14.65, 0.35, 0.94],
-    ['E5', 15.0, 0.5, 1.0], ['D5', 15.5, 0.5, 0.96], ['C5', 16.0, 0.5, 0.95], ['A4', 16.5, 0.5, 0.94], ['G4', 17.0, 0.35, 0.92], ['E4', 17.35, 0.3, 0.9], ['A4', 17.65, 0.35, 0.96],
-    ['E5', 18.0, 0.5, 1.0], ['D5', 18.5, 0.5, 0.96], ['C5', 19.0, 0.5, 0.95], ['A4', 19.5, 0.5, 0.94], ['G4', 20.0, 0.35, 0.92], ['E4', 20.35, 0.3, 0.9], ['G4', 20.65, 0.35, 0.94],
-    ['E5', 21.0, 0.5, 1.0], ['D5', 21.5, 0.5, 0.96], ['C5', 22.0, 0.5, 0.95], ['A4', 22.5, 0.5, 0.94], ['G4', 23.0, 0.5, 0.92], ['A4', 23.5, 0.5, 1.0],
-  ],
-  // Requinto choteño doblando los acentos en octava/tercera
-  harmony: [
-    ['C5', 2.0, 0.5, 0.55], ['B4', 3.0, 0.5, 0.5], ['E4', 4.0, 0.5, 0.5],
-    ['C5', 6.0, 0.5, 0.55], ['E5', 8.0, 0.5, 0.58], ['C5', 9.0, 0.5, 0.52], ['E4', 11.25, 0.75, 0.5],
-    ['C5', 12.0, 0.5, 0.58], ['G4', 13.0, 0.5, 0.52], ['C5', 15.0, 0.5, 0.58], ['E4', 17.65, 0.35, 0.55],
-    ['C5', 18.0, 0.5, 0.58], ['G4', 19.0, 0.5, 0.52], ['C5', 21.0, 0.5, 0.58], ['E4', 23.5, 0.5, 0.6],
-  ],
-  chords: [
-    // Rasgueo de guitarra bomba en 6/8 (Am y C)
-    ...([
-      ['Am', 0], ['Am', 3], ['C', 6], ['Am', 9],
-      ['C', 12], ['Am', 15], ['C', 18], ['Am', 21],
-    ] as Array<[string, number]>).flatMap(([name, b]): ChordEvent[] => {
-      const notes = name === 'Am' ? ['A3', 'C4', 'E4'] : ['C3', 'E3', 'G3'];
-      return [
-        [notes, b + 0.0, 0.6, 'guitar'],
-        [notes, b + 1.0, 0.45, 'guitar'],
-        [notes, b + 1.5, 0.6, 'guitar'],
-        [notes, b + 2.5, 0.45, 'guitar'],
-      ];
-    }),
-  ],
-  bass: [
-    ['A2', 0, 1], ['E2', 1.5, 1], ['A2', 3, 1], ['G2', 4.5, 1],
-    ['C2', 6, 1], ['G2', 7.5, 1], ['A2', 9, 1], ['E2', 10.5, 1],
-    ['C2', 12, 1], ['G2', 13.5, 1], ['A2', 15, 1], ['E2', 16.5, 1],
-    ['C2', 18, 1], ['G2', 19.5, 1], ['A2', 21, 1], ['E2', 22.5, 1],
-  ],
-  drums: Array.from({ length: 8 }, (_, bar): DrumHit[] => {
-    const b = bar * 3;
-    return [
-      ['bombo', b + 0.0, 1.0],
-      ['shaker', b + 0.5, 0.5],
-      ['slap', b + 1.0, 0.82],
-      ['bombo', b + 1.5, 0.92],
-      ['slap', b + 2.0, 0.74],
-      ['shaker', b + 2.5, 0.58],
-    ];
-  }).flat(),
-};
-
-// 5) Danzante del Barro (Tributo 1950) — Composición 100% ORIGINAL en aire de danzante andino (6/8, 76 BPM, Mi menor)
+// 3) Danzante del Barro (Tributo 1950) — Composición 100% ORIGINAL en aire de danzante andino (6/8, 76 BPM, Mi menor)
 // Libre de derechos de autor: melodía propia inspirada en la tertulia cultural quiteña de 1950.
 const SCORE_DANZANTE_BARRO: TrackScore = {
   bpm: 76,
@@ -454,7 +324,7 @@ const SCORE_DANZANTE_BARRO: TrackScore = {
   }).flat(),
 };
 
-// 6) Diablada de Píllaro — Banda de Pueblo Andina festiva 100% original (2/4, 132 BPM, Mi menor)
+// 4) Diablada de Píllaro — Banda de Pueblo Andina festiva 100% original (2/4, 132 BPM, Mi menor)
 const SCORE_DIABLADA: TrackScore = {
   bpm: 132,
   totalBeats: 32,
@@ -508,13 +378,23 @@ const SCORE_DIABLADA: TrackScore = {
 };
 
 const SCORES: Record<EcuadorTrackId, TrackScore> = {
-  himno_nacional: SCORE_HIMNO,
-  alma_en_los_labios: SCORE_ALMA,
-  la_bocina: SCORE_BOCINA,
-  carpuela_bomba: SCORE_CARPUELA,
-  danzante_barro: SCORE_DANZANTE_BARRO,
-  diablada_pillaro: SCORE_DIABLADA,
+  himno_nacional: extendScore(SCORE_HIMNO, [{}, { lead: 'strings', drums: false }, {}]),
+  alma_en_los_labios: extendScore(SCORE_ALMA, [{ duo: false }, {}]),
+  danzante_barro: extendScore(SCORE_DANZANTE_BARRO, [{ duo: false }, {}, { lead: 'violin' }, {}]),
+  diablada_pillaro: extendScore(SCORE_DIABLADA, [{}, { lead: 'pingullo' }, {}, { lead: 'quena', drums: false }, {}]),
+  pasillo_guayas: SCORE_PASILLO_GUAYAS,
+  sanjuanito_plaza: SCORE_SANJUANITO,
+  albazo_chasqui: SCORE_ALBAZO,
+  yaravi_memoria: SCORE_YARAVI,
+  marimba_esmeraldas: SCORE_MARIMBA,
 };
+
+export function getTrackDurationSec(id: EcuadorTrackId): number {
+  return (SCORES[id].totalBeats * 60) / SCORES[id].bpm;
+}
+
+const MUSIC_GAIN = 0.55;
+const CROSSFADE_SEC = 1.4;
 
 type AudioListener = (state: AudioPlaybackState) => void;
 
@@ -525,6 +405,9 @@ class HistoricalAudioController {
   private noiseBuffer: AudioBuffer | null = null;
   private listeners = new Set<AudioListener>();
   private muted = false;
+  private sceneTrackId: EcuadorTrackId | null = null;
+  private userStopped = false;
+  private gestureSeen = false;
 
   // Streaming lookahead cursor
   private activeTrackId: EcuadorTrackId = 'himno_nacional';
@@ -556,6 +439,12 @@ class HistoricalAudioController {
     if (typeof window !== 'undefined') {
       window.addEventListener('pagehide', () => this.stopAll());
       window.addEventListener('beforeunload', () => this.stopAll());
+      const onGesture = () => {
+        this.gestureSeen = true;
+        this.resumeScene();
+      };
+      window.addEventListener('click', onGesture);
+      window.addEventListener('keydown', onGesture);
     }
   }
 
@@ -580,6 +469,20 @@ class HistoricalAudioController {
     this.muted = muted;
     if (muted) this.stopAll();
     this.emit({ muted });
+    if (!muted) this.resumeScene();
+  }
+
+  public setScene(trackId: EcuadorTrackId): void {
+    const changed = trackId !== this.sceneTrackId;
+    this.sceneTrackId = trackId;
+    this.resumeScene(changed);
+  }
+
+  private resumeScene(changed = false): void {
+    if (!this.sceneTrackId || !this.gestureSeen || this.muted || this.userStopped) return;
+    if (typeof document !== 'undefined' && document.hidden) return;
+    if (this.state.anthemPlaying && (!changed || this.state.currentTrackId === this.sceneTrackId)) return;
+    this.startTrack(this.sceneTrackId);
   }
 
   public selectTrack(id: EcuadorTrackId): void {
@@ -602,22 +505,32 @@ class HistoricalAudioController {
       window.clearInterval(this.tickTimer);
       this.tickTimer = null;
     }
-    if (this.masterGain && this.ctx) {
-      try {
-        const now = this.ctx.currentTime;
-        this.masterGain.gain.cancelScheduledValues(now);
-        this.masterGain.gain.setValueAtTime(0.0001, now);
-        this.masterGain.disconnect();
-      } catch {
-        // Ignore disconnect error
-      }
-      this.masterGain = null;
-    }
+    this.releaseMaster(0);
     if (this.ctx && this.ctx.state === 'running') {
       void this.ctx.suspend().catch(() => {});
     }
     if (this.state.anthemPlaying || this.state.anthemLoading) {
       this.emit({ anthemPlaying: false, anthemLoading: false, blockedByAutoplay: false });
+    }
+  }
+
+  private releaseMaster(fadeSec: number): void {
+    const master = this.masterGain;
+    if (!master || !this.ctx) return;
+    this.masterGain = null;
+    try {
+      const now = this.ctx.currentTime;
+      master.gain.cancelScheduledValues(now);
+      if (fadeSec > 0) {
+        master.gain.setValueAtTime(master.gain.value, now);
+        master.gain.linearRampToValueAtTime(0.0001, now + fadeSec);
+        window.setTimeout(() => master.disconnect(), (fadeSec + 0.2) * 1000);
+      } else {
+        master.gain.setValueAtTime(0.0001, now);
+        master.disconnect();
+      }
+    } catch {
+      // Ignore disconnect error
     }
   }
 
@@ -775,6 +688,53 @@ class HistoricalAudioController {
       gain.connect(dest);
       osc.start(start);
       osc.stop(start + safeDur + 0.1);
+      return;
+    }
+
+    if (style === 'violin') {
+      const osc = ctx.createOscillator();
+      const vib = ctx.createOscillator();
+      const vibGain = ctx.createGain();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(freq, start);
+      vib.frequency.setValueAtTime(5.6, start);
+      vibGain.gain.setValueAtTime(freq * 0.007, start);
+      vib.connect(vibGain);
+      vibGain.connect(osc.frequency);
+      filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(Math.min(3200, freq * 3.5), start);
+      gain.gain.setValueAtTime(0.0001, start);
+      gain.gain.linearRampToValueAtTime(0.19 * vel, start + Math.min(0.09, safeDur * 0.3));
+      gain.gain.setValueAtTime(0.17 * vel, start + Math.max(0.1, safeDur - 0.05));
+      gain.gain.exponentialRampToValueAtTime(0.0001, start + safeDur + 0.09);
+      osc.connect(filter);
+      filter.connect(gain);
+      gain.connect(dest);
+      osc.start(start);
+      vib.start(start);
+      osc.stop(start + safeDur + 0.11);
+      vib.stop(start + safeDur + 0.11);
+      return;
+    }
+
+    if (style === 'pingullo') {
+      const breath = ctx.createBufferSource();
+      const breathGain = ctx.createGain();
+      breath.buffer = this.ensureNoiseBuffer(ctx);
+      breath.loop = true;
+      filter.type = 'bandpass';
+      filter.frequency.setValueAtTime(freq * 2, start);
+      filter.Q.setValueAtTime(6, start);
+      breathGain.gain.setValueAtTime(0.0001, start);
+      breathGain.gain.linearRampToValueAtTime(0.16 * vel, start + 0.02);
+      breathGain.gain.exponentialRampToValueAtTime(0.02 * vel, start + safeDur);
+      breathGain.gain.exponentialRampToValueAtTime(0.0001, start + safeDur + 0.05);
+      breath.connect(filter);
+      filter.connect(breathGain);
+      breathGain.connect(dest);
+      breath.start(start);
+      breath.stop(start + safeDur + 0.07);
+      this.scheduleNote(ctx, dest, freq, start, dur, 'rondador', vel * 1.4);
       return;
     }
 
@@ -955,7 +915,7 @@ class HistoricalAudioController {
     const fromBeat = this.scheduledUntilBeat;
     const dest = this.masterGain;
 
-    for (const [note, beat, dur, vel = 0.9] of score.melody) {
+    for (const [note, beat, dur, vel = 0.9, style] of score.melody) {
       if (beat > fromBeat && beat <= targetBeat) {
         const f = N[note];
         if (f) {
@@ -965,7 +925,7 @@ class HistoricalAudioController {
             f,
             Math.max(now, this.cycleStartTime + beat * beatSec),
             dur * beatSec,
-            score.leadStyle,
+            style ?? score.leadStyle,
             vel,
           );
         }
@@ -973,7 +933,7 @@ class HistoricalAudioController {
     }
     if (score.harmony) {
       const hStyle = score.harmonyStyle ?? score.leadStyle;
-      for (const [note, beat, dur, vel = 0.5] of score.harmony) {
+      for (const [note, beat, dur, vel = 0.5, style] of score.harmony) {
         if (beat > fromBeat && beat <= targetBeat) {
           const f = N[note];
           if (f) {
@@ -983,7 +943,7 @@ class HistoricalAudioController {
               f,
               Math.max(now, this.cycleStartTime + beat * beatSec),
               dur * beatSec,
-              hStyle,
+              style ?? hStyle,
               vel,
             );
           }
@@ -1030,17 +990,28 @@ class HistoricalAudioController {
   }
 
   public playTrack(trackId: EcuadorTrackId): void {
+    this.muted = false;
+    this.userStopped = false;
+    this.startTrack(trackId);
+  }
+
+  private startTrack(trackId: EcuadorTrackId): void {
     if (typeof window === 'undefined') return;
     const spec = ECUADOR_TRACKS.find((t) => t.id === trackId) ?? ECUADOR_TRACKS[0];
-    this.muted = false;
-    this.stopAnthem();
+    const crossfading = this.state.anthemPlaying;
+    if (this.tickTimer !== null) {
+      window.clearInterval(this.tickTimer);
+      this.tickTimer = null;
+    }
+    this.releaseMaster(crossfading ? CROSSFADE_SEC : 0);
 
     try {
       const ctx = this.ensureAudioContext();
       if (!ctx) return;
 
       const master = ctx.createGain();
-      master.gain.setValueAtTime(0.55, ctx.currentTime);
+      master.gain.setValueAtTime(0.0001, ctx.currentTime);
+      master.gain.linearRampToValueAtTime(MUSIC_GAIN, ctx.currentTime + (crossfading ? CROSSFADE_SEC : 0.05));
       if (typeof ctx.createDynamicsCompressor === 'function') {
         const comp = ctx.createDynamicsCompressor();
         comp.threshold.setValueAtTime(-14, ctx.currentTime);
@@ -1078,8 +1049,12 @@ class HistoricalAudioController {
   }
 
   public toggleAnthem(): void {
-    if (this.state.anthemPlaying) this.stopAnthem();
-    else this.playTrack(this.state.currentTrackId);
+    if (this.state.anthemPlaying) {
+      this.userStopped = true;
+      this.stopAnthem();
+    } else {
+      this.playTrack(this.state.currentTrackId);
+    }
   }
 
   private pickSpanishVoice(): SpeechSynthesisVoice | null {

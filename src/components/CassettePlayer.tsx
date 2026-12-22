@@ -12,10 +12,13 @@ import { uiConfirm, uiTick } from './ui';
 const SHELL_COLOR: Record<EcuadorTrackId, string> = {
   himno_nacional: '#ffd100',
   alma_en_los_labios: '#3a7bd5',
-  la_bocina: '#ed1c24',
-  carpuela_bomba: '#1f9d55',
   danzante_barro: '#c96a2b',
   diablada_pillaro: '#7b2cbf',
+  pasillo_guayas: '#0f8b8d',
+  sanjuanito_plaza: '#f26419',
+  albazo_chasqui: '#d81b60',
+  yaravi_memoria: '#5d6d7e',
+  marimba_esmeraldas: '#00a86b',
 };
 
 function Reel({ size }: { size: number }) {

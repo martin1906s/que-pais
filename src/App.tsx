@@ -151,6 +151,21 @@ export default function App() {
   const hudEraIdRef = useRef<string>(ERAS[0].id);
   hudEraIdRef.current = hud.eraId;
 
+  // Every chapter opens with its newspaper summary; the game waits until the player presses "Jugar".
+  const summaryShownForRef = useRef<string | null>(null);
+  const summaryAutoPausedRef = useRef(false);
+  useEffect(() => {
+    if (phase !== 'playing') {
+      if (phase === 'title' || phase === 'episodes') summaryShownForRef.current = null;
+      return;
+    }
+    if (summaryShownForRef.current === hud.eraId) return;
+    summaryShownForRef.current = hud.eraId;
+    summaryAutoPausedRef.current = true;
+    engineRef.current?.setPaused(true);
+    setSummaryEraId(hud.eraId);
+  }, [phase, hud.eraId]);
+
   const commitSave = useCallback((updater: (prev: SaveProgress) => SaveProgress) => {
     const updated = updater(saveRef.current);
     saveRef.current = updated;
@@ -457,6 +472,10 @@ export default function App() {
 
   const handleCloseSummary = useCallback(() => {
     setSummaryEraId(null);
+    if (summaryAutoPausedRef.current) {
+      summaryAutoPausedRef.current = false;
+      if (phaseRef.current === 'paused') engineRef.current?.setPaused(false);
+    }
   }, []);
 
   const handleInteract = useCallback(() => {
@@ -716,7 +735,7 @@ export default function App() {
       )}
 
       <StatusModal
-        phase={arcadeTutorialMode ? 'playing' : phase}
+        phase={arcadeTutorialMode || (summaryEraId && phase === 'paused') ? 'playing' : phase}
         outcome={outcome}
         stats={stats}
         eraIndex={eraIndex}

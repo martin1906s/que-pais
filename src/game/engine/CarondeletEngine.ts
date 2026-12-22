@@ -1,10 +1,12 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { getLandmarkWalk, LANDMARK_STEP, type LandmarkWalk } from './glbLandmarks';
+import { LandmarkNpcs } from './landmarkNpcs';
 import { ARCADE_COCHES_ERA, ARCADE_ECUAVOLEY_ERA } from '../arcadeEras';
 import { EcuadorAudioSynth } from '../audio';
 import { ERAS } from '../eras';
 import { historicalAudio } from '../historicalAudio';
+import { getEraTrackId, TITLE_TRACK_ID } from '../musicScores';
 import { hapticTap } from '../native';
 import {
   applyDenunciaBonus,
@@ -57,7 +59,7 @@ import {
   triggerCharacterHitFlash,
   type AnimatedCharacterRig,
 } from './characters';
-import { preloadChullaGlb, setRigCaneVisible } from './glbCharacter';
+import { preloadChullaGlb, setRigCaneVisible, syncCharacterSkeletons } from './glbCharacter';
 import {
   createCameraPropMesh,
   createCocheMaderaMesh,
@@ -206,8 +208,16 @@ interface Particle {
 const LANDMARK_STEP_DOWN = 0.75;
 const _v1 = new THREE.Vector3();
 const _v2 = new THREE.Vector3();
+const _v3 = new THREE.Vector3();
+/** Free camera: lowest orbit pitch above the horizon, and how far below it the input goes to look straight up. */
+const FREE_CAM_MIN_ORBIT = 0.08;
+const FREE_CAM_SKY_PITCH = 1.2;
 const _dummy = new THREE.Object3D();
 const _color = new THREE.Color();
+/** Key light strength per unit of era.sunIntensity (physically based lighting, r155+). */
+const SUN_SCALE = 1.55;
+/** Sun position relative to the point it lights: front-right and ~45° up for readable shadows. */
+const SUN_OFFSET = new THREE.Vector3(19, 26, 15);
 
 const FALLBACK_ENEMY_LOOKS: Record<EnemyArchetype, CharacterLook> = {
   pipon: {
@@ -298,6 +308,10 @@ export class CarondeletEngine {
   private camera: THREE.PerspectiveCamera;
   private keyLight: THREE.DirectionalLight;
   private hemiLight: THREE.HemisphereLight;
+  private interiorLight: THREE.PointLight;
+  /** 0 under open sky, 1 inside a roofed landmark (eased). */
+  private indoorBlend = 0;
+  private camSideSign = 1;
   private world: PlazaWorldHandles;
   private shadowTex: THREE.CanvasTexture;
 
@@ -456,6 +470,7 @@ export class CarondeletEngine {
 
   // Player state
   private playerRig: AnimatedCharacterRig;
+  private playerAnimSpeed = 0;
   private px = PLAYER_SPAWN.x;
   private py = 0;
   private pz = PLAYER_SPAWN.z;
@@ -502,6 +517,7 @@ export class CarondeletEngine {
   private enemies: EnemyActor[] = [];
   private allies: AllyActor[] = [];
   private roleNpcs: RoleNpcActor[] = [];
+  private landmarkNpcs = new LandmarkNpcs();
   private bonusPickups: BonusPickup[] = [];
   private boostPads: Array<{ mesh: THREE.Mesh; x: number; z: number; cd: number }> = [];
   private extractionPortal: THREE.Group | null = null;
@@ -651,13 +667,14 @@ export class CarondeletEngine {
     });
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 0.95;
+    this.renderer.toneMappingExposure = 1.0;
     // Cap pixelRatio to 1.5 for rock-solid smooth framerate on every device
     this.renderer.setPixelRatio(
       this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 1.5),
     );
     this.renderer.shadowMap.enabled = !this.isSoftwareGl;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    // PCFShadowMap is already soft since r182 (PCFSoftShadowMap is deprecated).
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
 
     const width = Math.max(1, mountEl.clientWidth || window.innerWidth);
     const height = Math.max(1, mountEl.clientHeight || window.innerHeight);
@@ -674,6 +691,9 @@ export class CarondeletEngine {
 
     const pmrem = new THREE.PMREMGenerator(this.renderer);
     this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    // The studio IBL at full strength flattened every surface; keep it as a soft fill
+    // so the sun can carve real light and shadow sides.
+    this.scene.environmentIntensity = 0.42;
     pmrem.dispose();
 
     this.camera = new THREE.PerspectiveCamera(46, width / height, 0.2, 240);
@@ -683,26 +703,34 @@ export class CarondeletEngine {
     this.hemiLight = new THREE.HemisphereLight(
       ERAS[0].hemiSkyHex,
       ERAS[0].hemiGroundHex,
-      0.8,
+      0.62,
     );
     this.scene.add(this.hemiLight);
 
-    this.keyLight = new THREE.DirectionalLight(ERAS[0].sunHex, ERAS[0].sunIntensity * 0.72);
-    this.keyLight.position.set(22, 34, 20);
+    this.keyLight = new THREE.DirectionalLight(ERAS[0].sunHex, ERAS[0].sunIntensity * SUN_SCALE);
+    this.keyLight.position.copy(SUN_OFFSET);
     this.keyLight.castShadow = !this.isSoftwareGl;
+    // Tight frustum that follows the player (see followSun) = crisp shadows from a 1024 map.
     this.keyLight.shadow.mapSize.set(1024, 1024);
-    this.keyLight.shadow.camera.near = 5;
-    this.keyLight.shadow.camera.far = 90;
-    this.keyLight.shadow.camera.left = -22;
-    this.keyLight.shadow.camera.right = 22;
-    this.keyLight.shadow.camera.top = 22;
-    this.keyLight.shadow.camera.bottom = -22;
-    this.keyLight.shadow.bias = -0.0005;
+    this.keyLight.shadow.camera.near = 4;
+    this.keyLight.shadow.camera.far = 80;
+    this.keyLight.shadow.camera.left = -19;
+    this.keyLight.shadow.camera.right = 19;
+    this.keyLight.shadow.camera.top = 19;
+    this.keyLight.shadow.camera.bottom = -19;
+    this.keyLight.shadow.bias = -0.0004;
+    this.keyLight.shadow.normalBias = 0.03;
     this.scene.add(this.keyLight);
+    this.scene.add(this.keyLight.target);
 
-    const rimLight = new THREE.DirectionalLight(0xa3c9ff, 0.6);
+    const rimLight = new THREE.DirectionalLight(0xa3c9ff, 0.45);
     rimLight.position.set(-22, 16, -24);
     this.scene.add(rimLight);
+
+    // Warm fill that follows the player inside enterable landmarks (always present so the light
+    // count, and therefore the shader programs, never change; intensity 0 outdoors).
+    this.interiorLight = new THREE.PointLight(0xffdcae, 0, 34, 1.1);
+    this.scene.add(this.interiorLight);
 
     const maxAniso = this.renderer.capabilities.getMaxAnisotropy();
     this.world = buildPlazaWorld(this.scene, maxAniso);
@@ -942,7 +970,8 @@ export class CarondeletEngine {
     } else if (this.cameraMode === 'free') {
       // Full 360° horizontal orbit; vertical pitch clamped strictly above the ground plane (0.08..1.48 rad)
       this.orbitYaw -= deltaX * 0.0068 * this.fpSensitivity;
-      this.orbitPitch = clamp(this.orbitPitch + deltaY * 0.0052 * this.fpSensitivity, 0.08, 1.48);
+      // Positive pitch = camera above looking down; negative = camera low behind, tilting up to the sky (−90°).
+      this.orbitPitch = clamp(this.orbitPitch + deltaY * 0.0052 * this.fpSensitivity, -FREE_CAM_SKY_PITCH, 1.48);
       this.orbitManualTimer = 4.0;
     }
   }
@@ -1915,9 +1944,11 @@ export class CarondeletEngine {
 
     this.scene.background = new THREE.Color(era.skyHex);
     (this.scene.fog as THREE.FogExp2).color.setHex(era.fogHex);
-    (this.scene.fog as THREE.FogExp2).density = era.isBlackoutEra ? 0.011 : 0.0075;
+    // Giant walkable landmarks (Cerro Santa Ana ×3) need thinner haze so the summit stays readable.
+    const fogDensity = era.venue === 'las_penas_guayaquil' ? 0.0038 : 0.0075;
+    (this.scene.fog as THREE.FogExp2).density = era.isBlackoutEra ? 0.011 : fogDensity;
     this.keyLight.color.setHex(era.sunHex);
-    this.keyLight.intensity = era.sunIntensity * 0.72;
+    this.keyLight.intensity = era.sunIntensity * SUN_SCALE;
     this.hemiLight.color.setHex(era.hemiSkyHex);
     this.hemiLight.groundColor.setHex(era.hemiGroundHex);
     this.blackoutCycle = 0;
@@ -1935,11 +1966,12 @@ export class CarondeletEngine {
       era.venue !== 'taller_guayasamin_1950';
     if (isOutdoorPlaza) {
       this.hasOutdoorProps = true;
+      const narrow = era.venue === 'las_penas_guayaquil';
       this.foodPos = getSafeOutdoorAnchor(era.venue, 15.6, 16.4, 1.6);
-      this.espumillaPos = getSafeOutdoorAnchor(era.venue, -14.6, 15.6, 1.6);
+      this.espumillaPos = getSafeOutdoorAnchor(era.venue, narrow ? -4.2 : -14.6, narrow ? 9.4 : 15.6, 1.6);
       this.hydrantPos = getSafeOutdoorAnchor(era.venue, -11.2, 6.4, 1.3);
       this.fireworksPos = getSafeOutdoorAnchor(era.venue, 10.5, -1.2, 1.3);
-      this.musiciansPos = getSafeOutdoorAnchor(era.venue, 12.2, 5.2, 1.8);
+      this.musiciansPos = getSafeOutdoorAnchor(era.venue, 12.2, 8, 1.8);
       const photoPos = getSafeOutdoorAnchor(era.venue, -12.5, 10.5, 1.4);
 
       if (
@@ -1984,7 +2016,7 @@ export class CarondeletEngine {
       }
 
       // E2 — Hidden Interactive Ecuadorian Easter Egg Prop
-      this.easterEggPos = getSafeOutdoorAnchor(era.venue, -9.2, -1.8, 1.3);
+      this.easterEggPos = getSafeOutdoorAnchor(era.venue, narrow ? -4.5 : -9.2, narrow ? -3.6 : -1.8, 1.3);
       const eggMesh = createEasterEggPropMesh(Math.max(0, era.index));
       eggMesh.position.set(this.easterEggPos.x, 0, this.easterEggPos.z);
       this.eraActorsGroup.add(eggMesh);
@@ -2494,10 +2526,7 @@ export class CarondeletEngine {
       this.resetEcuavoleyPoint(true);
     }
 
-    // A1 — DIABLADA DE PÍLLARO: música festiva automática
-    if (era.missionMode === 'diablada_ritmo' && this.phase === 'playing') {
-      historicalAudio.playTrack('diablada_pillaro');
-    }
+    historicalAudio.setScene(this.phase === 'playing' ? getEraTrackId(era) : TITLE_TRACK_ID);
 
     if (era.missionMode === 'partido_gol_2001') {
       setRigCaneVisible(this.playerRig, false);
@@ -2859,6 +2888,7 @@ export class CarondeletEngine {
     this.camLook.set(this.px, 1.8, this.pz - 2.4);
     this.camera.position.copy(this.camPos);
     this.camera.lookAt(this.camLook);
+    syncCharacterSkeletons();
     this.renderer.render(this.scene, this.camera);
     this.emitHud(true);
   }
@@ -3296,7 +3326,7 @@ export class CarondeletEngine {
         }
         const isDanzante = nextStep.spec.id === 'vasija_6_danzante';
         if (isDanzante) {
-          historicalAudio.playTrack('danzante_barro');
+          historicalAudio.setScene('danzante_barro');
           this.showCallout('¡MARCA EL RITMO DEL DANZANTE!', '#22C55E');
         }
         this.timingGame = {
@@ -4159,8 +4189,19 @@ export class CarondeletEngine {
       this.emitHud(false);
     }
 
+    syncCharacterSkeletons();
     this.renderer.render(this.scene, this.camera);
     this.scheduleNextTick();
+  }
+
+  /** Keeps the shadow frustum centred on the player, snapped to shadow texels to avoid shimmer. */
+  private followSun(): void {
+    const texel = (this.keyLight.shadow.camera.right * 2) / this.keyLight.shadow.mapSize.x;
+    const cx = Math.round(this.px / texel) * texel;
+    const cz = Math.round(this.pz / texel) * texel;
+    this.keyLight.target.position.set(cx, 0, cz);
+    this.keyLight.position.set(cx + SUN_OFFSET.x, SUN_OFFSET.y, cz + SUN_OFFSET.z);
+    this.keyLight.target.updateMatrixWorld();
   }
 
   private updateAmbientWorld(dt: number): void {
@@ -4174,7 +4215,7 @@ export class CarondeletEngine {
         this.showCallout('¡SE FUE LA LUZ!', '#F4C430', '¡BZZZT!');
       }
       this.blackoutDark = nextDark;
-      const targetSun = this.blackoutDark ? 0.52 : era.sunIntensity;
+      const targetSun = this.blackoutDark ? 0.4 : era.sunIntensity * SUN_SCALE;
       this.keyLight.intensity += (targetSun - this.keyLight.intensity) * (1 - Math.exp(-5 * dt));
     } else {
       this.blackoutDark = false;
@@ -4194,6 +4235,13 @@ export class CarondeletEngine {
       this.playerFlashlight.intensity = 0;
     }
 
+    this.followSun();
+    this.landmarkNpcs.update(era.venue, dt, this.elapsed, _v1.set(this.px, this.py, this.pz), this.eraActorsGroup, this.shadowTex, () => [
+      ...this.objectives.map((o) => o.spec),
+      ...this.relayWaypoints,
+      LEADER_POS,
+      INFORMANT_POS,
+    ]);
     this.world.updateAmbient(this.elapsed, this.blackoutDark, this.isRaining, this.goalScored2001);
 
     if (this.leaderRig && !this.activeDialogue) {
@@ -4237,6 +4285,8 @@ export class CarondeletEngine {
         const flap = Math.sin(p.phase) * 0.85;
         p.rig.wingL.rotation.z = flap;
         p.rig.wingR.rotation.z = -flap;
+        p.rig.wingL.scale.x = 1;
+        p.rig.wingR.scale.x = 1;
         p.rig.root.rotation.y = Math.atan2(p.vx, p.vz);
         if (p.y <= 0 && p.vy < 0) {
           p.y = 0;
@@ -4250,6 +4300,8 @@ export class CarondeletEngine {
       } else {
         p.rig.wingL.rotation.z = 0;
         p.rig.wingR.rotation.z = 0;
+        p.rig.wingL.scale.x = 0.28;
+        p.rig.wingR.scale.x = 0.28;
         // Cute pecking bob
         p.rig.root.rotation.x = Math.max(0, Math.sin(p.phase) - 0.65) * 0.7;
       }
@@ -4355,13 +4407,8 @@ export class CarondeletEngine {
       const right = ix;
       ix = forward * sinY - right * cosY;
       iz = forward * cosY + right * sinY;
-    } else if (
-      this.phase === 'playing' &&
-      (this.cameraMode === 'free' ||
-        this.getActiveEra().missionMode === 'marcha_olimpica' ||
-        this.getActiveEra().missionMode === 'ciclismo_cumbre')
-    ) {
-      // Transform joystick input relative to the live chase camera's forward/right axes
+    } else {
+      // Transform joystick input relative to the live camera's forward/right axes
       const camYaw = Math.atan2(this.camLook.x - this.camPos.x, this.camLook.z - this.camPos.z);
       const sinY = Math.sin(camYaw);
       const cosY = Math.cos(camYaw);
@@ -4423,8 +4470,8 @@ export class CarondeletEngine {
       const passive = getSkinPassive(this.selectedSkinId);
       this.dashCooldown = 1.15 * mods.dashCooldownMult * passive.dashCdMult;
       this.invulnTimer = Math.max(this.invulnTimer, 0.28);
-      const dx = len > 0 ? ix : Math.sin(this.pFacing);
-      const dz = len > 0 ? iz : Math.cos(this.pFacing);
+      const dx = len > 0 ? ix / Math.min(1, len) : Math.sin(this.pFacing);
+      const dz = len > 0 ? iz / Math.min(1, len) : Math.cos(this.pFacing);
       // A3 — Rain slippery hydro-slide dash (+32% speed + water splash!)
       const dashSpd = this.isRaining ? 24.4 : 18.5;
       this.pvx = dx * dashSpd;
@@ -4555,8 +4602,9 @@ export class CarondeletEngine {
     const hSpeed = Math.hypot(this.pvx, this.pvz);
     if (this.cameraMode === 'first') {
       this.pFacing = this.fpYaw;
-    } else if (hSpeed > 0.65) {
-      const targetAngle = Math.atan2(this.pvx, this.pvz);
+    } else if (len > 0 || hSpeed > 0.65) {
+      const steering = len > 0 && this.dashTimer <= 0;
+      const targetAngle = Math.atan2(steering ? ix : this.pvx, steering ? iz : this.pvz);
       let diff = targetAngle - this.pFacing;
       while (diff > Math.PI) diff -= Math.PI * 2;
       while (diff < -Math.PI) diff += Math.PI * 2;
@@ -4564,6 +4612,10 @@ export class CarondeletEngine {
     }
 
     this.walkPhase += movedDist * 3.1;
+    // Animate from the distance actually covered, so pushing into a wall eases
+    // back to the idle pose instead of freezing mid-stride.
+    const coveredSpeed = dt > 0 ? Math.min(hSpeed, movedDist / dt) : 0;
+    this.playerAnimSpeed += (coveredSpeed - this.playerAnimSpeed) * (1 - Math.exp(-12 * dt));
     this.playerRig.root.position.set(this.px, this.playerBike ? this.py + 0.35 : this.py, this.pz);
     this.playerRig.root.rotation.y = this.pFacing;
     if (this.playerBike) {
@@ -4613,7 +4665,7 @@ export class CarondeletEngine {
 
     const pose = this.isFreeRoam ? this.postcardPose : null;
     const emote = this.quickEmoteTimer > 0 ? this.quickEmote : null;
-    animateCharacterRig(this.playerRig, dt, this.elapsed, hSpeed, this.walkPhase, {
+    animateCharacterRig(this.playerRig, dt, this.elapsed, this.playerAnimSpeed, this.walkPhase, {
       inAir: !this.grounded,
       dashing: this.dashTimer > 0,
       cheering: pose === 'saludo' || pose === 'guitarra' || emote === 'saludo' || emote === 'bandera',
@@ -5261,8 +5313,38 @@ export class CarondeletEngine {
     return { x: this.px, z: this.pz };
   }
 
+  /**
+   * Fraction (0–1) of the segment from the look target to the desired camera position that is
+   * free of landmark geometry; used to keep the camera inside rooms instead of behind walls.
+   */
+  private landmarkCamClearance(walk: LandmarkWalk, tx: number, ty: number, tz: number, cx: number, cy: number, cz: number): number {
+    const dx = cx - tx, dy = cy - ty, dz = cz - tz;
+    const len = Math.hypot(dx, dy, dz);
+    if (len < 0.01) return 1;
+    const steps = Math.ceil(len / 0.3);
+    let prevY = ty;
+    for (let i = 1; i <= steps; i++) {
+      const f = i / steps;
+      const y = ty + dy * f;
+      if (walk.solidBetween(tx + dx * f, tz + dz * f, Math.min(prevY, y) - 0.25, Math.max(prevY, y) + 0.25)) {
+        return Math.max(0, (i - 1) / steps - 0.45 / len);
+      }
+      prevY = y;
+    }
+    return 1;
+  }
+
   private updateCamera(dt: number): void {
     const damp = 1 - Math.exp(-6.5 * dt);
+
+    // Inside a roofed landmark: warm fill light, brighter sky fill, camera kept under the ceiling.
+    const roomWalk = this.phase === 'playing' || this.phase === 'paused' ? getLandmarkWalk(this.getActiveEra().venue) : null;
+    const ceilingY = roomWalk ? roomWalk.ceilingAbove(this.px, this.pz, this.py) : Infinity;
+    const indoors = ceilingY < Infinity;
+    this.indoorBlend += ((indoors ? 1 : 0) - this.indoorBlend) * (1 - Math.exp(-3 * dt));
+    this.interiorLight.intensity = 7 * this.indoorBlend;
+    this.interiorLight.position.set(this.px, Math.min(this.py + 5, indoors ? ceilingY - 0.6 : this.py + 5), this.pz + 1.5);
+    this.hemiLight.intensity = 0.62 + 0.55 * this.indoorBlend;
 
     if (this.phase === 'title' || this.phase === 'episodes') {
       const orbit = this.elapsed * 0.16;
@@ -5344,14 +5426,60 @@ export class CarondeletEngine {
         while (diff < -Math.PI) diff += Math.PI * 2;
         this.orbitYaw += diff * (1 - Math.exp(-3.2 * dt));
       }
-      const radius = isRace ? 9.8 : 11.0;
+      let radius = isRace ? 9.8 : 11.0;
       const targetY = this.py + 1.55;
-      const horiz = Math.cos(this.orbitPitch) * radius;
+      // On a walkable landmark, lift the camera over walls and roofs between it and the player;
+      // if no pitch clears the view, pull it in close.
+      // Below the horizon the pitch becomes "look up": the camera sinks low behind the player and the
+      // view tilts up to 90° so towers, vaults and the sky can be seen.
+      const lookUpT = this.orbitPitch < FREE_CAM_MIN_ORBIT ? (FREE_CAM_MIN_ORBIT - this.orbitPitch) / (FREE_CAM_MIN_ORBIT + FREE_CAM_SKY_PITCH) : 0;
+      let camPitch = lookUpT > 0 ? FREE_CAM_MIN_ORBIT - 0.2 * lookUpT : this.orbitPitch;
+      radius *= 1 - 0.55 * lookUpT;
+      const camWalk = getLandmarkWalk(this.getActiveEra().venue);
+      if (camWalk && indoors) {
+        // Indoors: stay under the vault and pull in in front of walls, never lift through the roof.
+        camPitch = Math.min(camPitch, Math.asin(Math.min(0.95, Math.max(0.05, (ceilingY - 0.6 - targetY) / radius))));
+        const ch = Math.cos(camPitch);
+        const free = this.landmarkCamClearance(
+          camWalk,
+          this.px, targetY, this.pz,
+          this.px + Math.sin(this.orbitYaw) * ch * radius, targetY + Math.sin(camPitch) * radius, this.pz + Math.cos(this.orbitYaw) * ch * radius,
+        );
+        radius = Math.max(1.2, radius * free);
+      } else if (camWalk) {
+        const blockedAt = (pitch: number): number => {
+          const ch = Math.cos(pitch);
+          const sy = Math.sin(pitch);
+          for (let t = 0.8; t <= radius; t += 0.4) {
+            const sx = this.px + Math.sin(this.orbitYaw) * ch * t;
+            const sz = this.pz + Math.cos(this.orbitYaw) * ch * t;
+            if (camWalk.topAt(sx, sz) > targetY + sy * t - 0.35) return t;
+          }
+          return Infinity;
+        };
+        let hit = blockedAt(camPitch);
+        while (hit !== Infinity && camPitch < 1.35) {
+          camPitch = Math.min(1.35, camPitch + 0.12);
+          hit = blockedAt(camPitch);
+        }
+        if (hit !== Infinity) radius = Math.max(1.2, hit - 0.5);
+      }
+      const horiz = Math.cos(camPitch) * radius;
       const targetCamX = this.px + Math.sin(this.orbitYaw) * horiz;
-      const targetCamY = Math.max(0.65, targetY + Math.sin(this.orbitPitch) * radius);
+      const targetCamY = Math.max(0.65, this.py + 0.45, targetY + Math.sin(camPitch) * radius);
       const targetCamZ = this.pz + Math.cos(this.orbitYaw) * horiz;
       _v1.set(targetCamX, targetCamY, targetCamZ);
       _v2.set(this.px, targetY, this.pz);
+      if (lookUpT > 0) {
+        const up = Math.min(Math.PI / 2 - 0.02, lookUpT * (Math.PI / 2));
+        const lookDist = 12;
+        _v3.set(
+          targetCamX - Math.sin(this.orbitYaw) * Math.cos(up) * lookDist,
+          targetCamY + Math.sin(up) * lookDist,
+          targetCamZ - Math.cos(this.orbitYaw) * Math.cos(up) * lookDist,
+        );
+        _v2.lerp(_v3, Math.min(1, lookUpT * 2.2));
+      }
       const freeDamp = 1 - Math.exp(-12 * dt);
       this.camPos.lerp(_v1, freeDamp);
       this.camLook.lerp(_v2, freeDamp);
@@ -5388,13 +5516,23 @@ export class CarondeletEngine {
       const monDz = targetCamZ - 11.5;
       const monDist = Math.hypot(monDx, monDz);
       if (monDist < 5.0) {
-        const sideSign = this.px >= 0 ? 1 : -1;
-        targetCamX += sideSign * (5.0 - monDist);
+        if (Math.abs(this.px) > 1.5) this.camSideSign = Math.sign(this.px);
+        targetCamX += this.camSideSign * (5.0 - monDist);
         targetCamY += (5.0 - monDist) * 0.35;
       }
 
+      const lookY = 1.8 + (onLandmark ? this.py : this.py * 0.35);
+      if (roomWalk && indoors) {
+        // Indoors: a lower, closer follow camera under the ceiling that stops short of walls.
+        targetCamX = this.px;
+        targetCamY = Math.min(this.py + 5.2, ceilingY - 0.7);
+        targetCamZ = this.pz + 7.5;
+        const free = this.landmarkCamClearance(roomWalk, this.px, lookY, this.pz, targetCamX, targetCamY, targetCamZ);
+        targetCamY = lookY + (targetCamY - lookY) * free;
+        targetCamZ = this.pz + (targetCamZ - this.pz) * free;
+      }
       _v1.set(targetCamX, targetCamY, targetCamZ);
-      _v2.set(this.px, 1.8 + (onLandmark ? this.py : this.py * 0.35), this.pz - 2.4);
+      _v2.set(this.px, lookY, this.pz - 2.4);
       this.camPos.lerp(_v1, damp);
       this.camLook.lerp(_v2, damp);
     }
