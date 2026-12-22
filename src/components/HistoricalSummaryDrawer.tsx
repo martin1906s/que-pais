@@ -1,4 +1,4 @@
-import { Music, Square, Volume2, X } from 'lucide-react';
+import { Music, Play, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { ERAS } from '../game/eras';
 import {
@@ -54,15 +54,6 @@ export function HistoricalSummaryDrawer({ eraId, onClose }: HistoricalSummaryDra
   const summary = era.detailedSummary;
   const portrait = PORTRAIT_ASSETS[era.leaderPortrait];
   const issue = String(era.index + 1).padStart(2, '0');
-  const narrationLabel = `Resumen · ${era.yearLabel} ${era.title}`;
-  const fullNarrationText = [
-    `${era.yearLabel}. ${era.title}. ${era.locationLabel}.`,
-    `Contexto histórico: ${summary.overview}`,
-    `Causas principales: ${summary.causes}`,
-    `Impacto en el Ecuador: ${summary.historicalImpact}`,
-    `Reflexión: ${summary.reflection}`,
-  ].join(' ');
-  const isReadingThis = audioState.narrating && audioState.narrationLabel === narrationLabel;
 
   return (
     <div
@@ -140,27 +131,17 @@ export function HistoricalSummaryDrawer({ eraId, onClose }: HistoricalSummaryDra
       <div className="news-tools">
           <button
             type="button"
-            data-testid="summary-narrate-btn"
-            disabled={!audioState.speechSupported}
+            data-testid="summary-play-btn"
             onClick={() => {
               uiTick();
-              historicalAudio.toggleNarration(fullNarrationText, narrationLabel);
+              close();
             }}
-            className={`news-tool ${isReadingThis ? 'is-on' : ''}`}
-            aria-pressed={isReadingThis}
-            aria-label={isReadingThis ? 'Detener narración' : 'Escuchar narración'}
+            className="news-tool is-on"
+            aria-label="Jugar el capítulo"
+            autoFocus
           >
-            {isReadingThis ? (
-              <>
-                <Square className="w-5 h-5 fill-current" aria-hidden="true" />
-                <span className="news-tool-label">Detener</span>
-              </>
-            ) : (
-              <>
-                <Volume2 className="w-5 h-5" aria-hidden="true" />
-                <span className="news-tool-label">Oír</span>
-              </>
-            )}
+            <Play className="w-5 h-5 fill-current" aria-hidden="true" />
+            <span className="news-tool-label">Jugar</span>
           </button>
           <button
             type="button"
@@ -182,7 +163,6 @@ export function HistoricalSummaryDrawer({ eraId, onClose }: HistoricalSummaryDra
             onClick={close}
             className="news-tool news-close"
             aria-label="Cerrar periódico"
-            autoFocus
           >
             <X className="w-5 h-5 stroke-[3]" aria-hidden="true" />
           </button>
