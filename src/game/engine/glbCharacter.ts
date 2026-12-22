@@ -3,7 +3,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import type { CharacterLook } from '../types';
 import type { AnimatedCharacterRig } from './characters';
-import { getClayNormalMap, getFeltTextures } from './photoTextures';
+import { getClayNormalMap, getFeltTextures, getTweedTextures } from './photoTextures';
 
 const CHULLA_GLB_URL = new URL('../../assets/models/chulla_quiteno.glb', import.meta.url).href;
 const OUTFITS_GLB_URL = new URL('../../assets/models/pack_outfits_hats.glb', import.meta.url).href;
@@ -85,6 +85,14 @@ function clearChildrenExcept(group: THREE.Object3D, keep: Set<THREE.Object3D>): 
 // Shared material pool for non-flashing static/crowd actors (saves GPU memory on mobile)
 const sharedMatPool = new Map<string, THREE.MeshStandardMaterial>();
 
+const _hsl = { h: 0, s: 0, l: 0 };
+/** Palette colour as dyed wool: less saturated and a touch darker than the flat UI colour. */
+function clothDye(hex: number): THREE.Color {
+  const c = new THREE.Color(hex);
+  c.getHSL(_hsl);
+  return c.setHSL(_hsl.h, _hsl.s * 0.7, Math.min(_hsl.l * 0.92, 0.82));
+}
+
 function buildPaletteMaterials(
   look: CharacterLook,
   fabricBump: THREE.CanvasTexture | null,
@@ -95,7 +103,7 @@ function buildPaletteMaterials(
     color: number,
     roughness: number,
     metalness = 0.02,
-    bumpKind: 'none' | 'fabric' | 'skin' = 'none',
+    bumpKind: 'none' | 'fabric' | 'tweed' | 'skin' = 'none',
     bumpScale = 0.008,
     emissive = 0x000000,
     emissiveIntensity = 0,
@@ -110,19 +118,21 @@ function buildPaletteMaterials(
     void skinBump;
     void bumpScale;
     let mat: THREE.MeshStandardMaterial;
-    if (bumpKind === 'fabric') {
-      const felt = getFeltTextures(4);
+    if (bumpKind === 'fabric' || bumpKind === 'tweed') {
+      const cloth = bumpKind === 'tweed' ? getTweedTextures(4) : getFeltTextures(4);
+      // Real cloth is dyed, not painted: mute the saturated palette colours a little
+      const dyed = clothDye(color);
       // Sheen = the soft velvet rim light of felt and wool, the key cue of the puppet look
       mat = new THREE.MeshPhysicalMaterial({
-        color,
-        map: felt.map,
-        normalMap: felt.normalMap,
-        normalScale: new THREE.Vector2(1.2, 1.2),
+        color: dyed,
+        map: cloth.map,
+        normalMap: cloth.normalMap,
+        normalScale: new THREE.Vector2(1, 1),
         roughness: Math.max(roughness, 0.95),
         metalness: 0,
         sheen: 1,
-        sheenRoughness: 0.75,
-        sheenColor: new THREE.Color(color).lerp(new THREE.Color(0xffffff), 0.45),
+        sheenRoughness: 0.6,
+        sheenColor: dyed.clone().lerp(new THREE.Color(0xffffff), 0.3),
         ...(emissive ? { emissive, emissiveIntensity } : {}),
       });
     } else if (bumpKind === 'skin') {
@@ -146,11 +156,11 @@ function buildPaletteMaterials(
     return mat;
   };
 
-  const coat = make(look.coatColor, 0.72, 0.03, 'fabric', 0.008);
-  const coatDark = make(darkenHex(look.coatColor, 0.68), 0.76, 0.03, 'fabric', 0.008);
+  const coat = make(look.coatColor, 0.72, 0.03, 'tweed', 0.008);
+  const coatDark = make(darkenHex(look.coatColor, 0.68), 0.76, 0.03, 'tweed', 0.008);
   const shirt = make(look.shirtColor ?? 0xf4f4f0, 0.80, 0.0, 'fabric', 0.005);
   const accent = make(look.accentColor, 0.56, 0.04, 'fabric', 0.006);
-  const pants = make(look.pantsColor, 0.78, 0.02, 'fabric', 0.008);
+  const pants = make(look.pantsColor, 0.78, 0.02, 'tweed', 0.008);
   const shoe = make(0x3a2214, 0.34, 0.08);
   const sole = make(0x181210, 0.86, 0.0);
   const gold = make(0xe6b422, 0.24, 0.85);
@@ -674,7 +684,8 @@ function elbowBend(arm: THREE.Object3D): number {
 }
 function kneeBend(leg: THREE.Object3D): number {
   const x = leg.rotation.x;
-  return Math.min(1.5, 0.06 + Math.max(0, -x) * 0.95 + Math.max(0, x) * 0.3);
+  const extra = (leg.userData.kneeExtra as number | undefined) ?? 0;
+  return Math.min(1.5, 0.06 + extra + Math.max(0, -x) * 0.95 + Math.max(0, x) * 0.3);
 }
 
 function syncSkeleton(rig: AnimatedCharacterRig, sk: SkeletonSync): void {

@@ -455,6 +455,7 @@ export class CarondeletEngine {
 
   // Player state
   private playerRig: AnimatedCharacterRig;
+  private playerAnimSpeed = 0;
   private px = PLAYER_SPAWN.x;
   private py = 0;
   private pz = PLAYER_SPAWN.z;
@@ -4574,6 +4575,10 @@ export class CarondeletEngine {
     }
 
     this.walkPhase += movedDist * 3.1;
+    // Animate from the distance actually covered, so pushing into a wall eases
+    // back to the idle pose instead of freezing mid-stride.
+    const coveredSpeed = dt > 0 ? Math.min(hSpeed, movedDist / dt) : 0;
+    this.playerAnimSpeed += (coveredSpeed - this.playerAnimSpeed) * (1 - Math.exp(-12 * dt));
     this.playerRig.root.position.set(this.px, this.playerBike ? this.py + 0.35 : this.py, this.pz);
     this.playerRig.root.rotation.y = this.pFacing;
     if (this.playerBike) {
@@ -4623,7 +4628,7 @@ export class CarondeletEngine {
 
     const pose = this.isFreeRoam ? this.postcardPose : null;
     const emote = this.quickEmoteTimer > 0 ? this.quickEmote : null;
-    animateCharacterRig(this.playerRig, dt, this.elapsed, hSpeed, this.walkPhase, {
+    animateCharacterRig(this.playerRig, dt, this.elapsed, this.playerAnimSpeed, this.walkPhase, {
       inAir: !this.grounded,
       dashing: this.dashTimer > 0,
       cheering: pose === 'saludo' || pose === 'guitarra' || emote === 'saludo' || emote === 'bandera',
