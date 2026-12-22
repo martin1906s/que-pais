@@ -747,7 +747,7 @@ export function animateCharacterRig(
   P.bodyY = 0; P.bodyRX = 0; P.bodyRY = 0; P.bodyRZ = 0;
   P.headRX = 0; P.headRY = 0; P.headRZ = 0;
   // Relaxed default: arms hang a little away from the hips, feet slightly apart
-  P.lArmX = 0; P.lArmZ = -0.09; P.rArmX = 0; P.rArmZ = 0.09;
+  P.lArmX = 0; P.lArmZ = 0.13; P.rArmX = 0; P.rArmZ = -0.13;
   P.lLegX = 0; P.lLegZ = -0.03; P.rLegX = 0; P.rLegZ = 0.03;
   P.lKnee = 0; P.rKnee = 0;
   let rate = 16;
@@ -830,7 +830,7 @@ export function animateCharacterRig(
     P.lKnee = Math.max(0, -swing) * 0.85 * amp;
     P.rKnee = Math.max(0, swing) * 0.85 * amp;
     P.lArmX = -stride * 0.7 * amp - 0.06; P.rArmX = stride * 0.7 * amp - 0.06;
-    P.lArmZ = -0.1 - Math.abs(stride) * 0.04 * amp; P.rArmZ = 0.1 + Math.abs(stride) * 0.04 * amp;
+    P.lArmZ = 0.1 - Math.abs(stride) * 0.04 * amp; P.rArmZ = -0.1 + Math.abs(stride) * 0.04 * amp;
     P.headRY = -stride * 0.06 * amp + Math.sin(walkPhase * 0.5) * 0.04;
     P.headRX = -0.02;
     rate = 26;
@@ -859,8 +859,8 @@ export function animateCharacterRig(
     } else {
       P.lArmX = Math.sin(t * 1.3) * 0.07 - 0.05 + breath * 0.03;
       P.rArmX = Math.sin(t * 1.3 + 1.9) * 0.07 - 0.05 - breath * 0.03;
-      P.lArmZ = -0.1 - Math.max(0, shift) * 0.04 - breath * 0.015;
-      P.rArmZ = 0.1 + Math.max(0, -shift) * 0.04 + breath * 0.015;
+      P.lArmZ = 0.13 - Math.max(0, shift) * 0.04 - breath * 0.015;
+      P.rArmZ = -0.13 + Math.max(0, -shift) * 0.04 + breath * 0.015;
       // Glances around: a slow wander plus an occasional quicker look
       P.headRY = Math.sin(t * 0.55) * 0.2 + Math.sin(t * 1.7) * 0.05;
       P.headRX = Math.sin(t * 0.9) * 0.05 - 0.02;
