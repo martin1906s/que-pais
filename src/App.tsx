@@ -330,6 +330,7 @@ export default function App() {
     engine.setArcadeCustomization(initial.kartColor, initial.kartNumber, initial.ecuavoleyTeamName);
     setHapticsEnabled(initial.hapticsEnabled);
 
+    if (import.meta.env.DEV) (window as unknown as { __engine?: unknown }).__engine = engine; // TEMP-LANDMARK-QA
     const params = new URLSearchParams(window.location.search);
     if (params.get('autostart') === '1') {
       const requestedEra = Number.parseInt(params.get('era') ?? '0', 10);

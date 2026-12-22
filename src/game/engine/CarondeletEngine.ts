@@ -206,6 +206,10 @@ interface Particle {
 const LANDMARK_STEP_DOWN = 0.75;
 const _v1 = new THREE.Vector3();
 const _v2 = new THREE.Vector3();
+const _v3 = new THREE.Vector3();
+/** Free camera: lowest orbit pitch above the horizon, and how far below it the input goes to look straight up. */
+const FREE_CAM_MIN_ORBIT = 0.08;
+const FREE_CAM_SKY_PITCH = 1.2;
 const _dummy = new THREE.Object3D();
 const _color = new THREE.Color();
 /** Key light strength per unit of era.sunIntensity (physically based lighting, r155+). */
@@ -302,6 +306,9 @@ export class CarondeletEngine {
   private camera: THREE.PerspectiveCamera;
   private keyLight: THREE.DirectionalLight;
   private hemiLight: THREE.HemisphereLight;
+  private interiorLight: THREE.PointLight;
+  /** 0 under open sky, 1 inside a roofed landmark (eased). */
+  private indoorBlend = 0;
   private world: PlazaWorldHandles;
   private shadowTex: THREE.CanvasTexture;
 
@@ -716,6 +723,11 @@ export class CarondeletEngine {
     rimLight.position.set(-22, 16, -24);
     this.scene.add(rimLight);
 
+    // Warm fill that follows the player inside enterable landmarks (always present so the light
+    // count, and therefore the shader programs, never change; intensity 0 outdoors).
+    this.interiorLight = new THREE.PointLight(0xffdcae, 0, 34, 1.1);
+    this.scene.add(this.interiorLight);
+
     const maxAniso = this.renderer.capabilities.getMaxAnisotropy();
     this.world = buildPlazaWorld(this.scene, maxAniso);
     this.shadowTex = createContactShadowTexture();
@@ -954,7 +966,8 @@ export class CarondeletEngine {
     } else if (this.cameraMode === 'free') {
       // Full 360° horizontal orbit; vertical pitch clamped strictly above the ground plane (0.08..1.48 rad)
       this.orbitYaw -= deltaX * 0.0068 * this.fpSensitivity;
-      this.orbitPitch = clamp(this.orbitPitch + deltaY * 0.0052 * this.fpSensitivity, 0.08, 1.48);
+      // Positive pitch = camera above looking down; negative = camera low behind, tilting up to the sky (−90°).
+      this.orbitPitch = clamp(this.orbitPitch + deltaY * 0.0052 * this.fpSensitivity, -FREE_CAM_SKY_PITCH, 1.48);
       this.orbitManualTimer = 4.0;
     }
   }
@@ -4264,6 +4277,8 @@ export class CarondeletEngine {
         const flap = Math.sin(p.phase) * 0.85;
         p.rig.wingL.rotation.z = flap;
         p.rig.wingR.rotation.z = -flap;
+        p.rig.wingL.scale.x = 1;
+        p.rig.wingR.scale.x = 1;
         p.rig.root.rotation.y = Math.atan2(p.vx, p.vz);
         if (p.y <= 0 && p.vy < 0) {
           p.y = 0;
@@ -4277,6 +4292,8 @@ export class CarondeletEngine {
       } else {
         p.rig.wingL.rotation.z = 0;
         p.rig.wingR.rotation.z = 0;
+        p.rig.wingL.scale.x = 0.28;
+        p.rig.wingR.scale.x = 0.28;
         // Cute pecking bob
         p.rig.root.rotation.x = Math.max(0, Math.sin(p.phase) - 0.65) * 0.7;
       }
@@ -5292,8 +5309,38 @@ export class CarondeletEngine {
     return { x: this.px, z: this.pz };
   }
 
+  /**
+   * Fraction (0–1) of the segment from the look target to the desired camera position that is
+   * free of landmark geometry; used to keep the camera inside rooms instead of behind walls.
+   */
+  private landmarkCamClearance(walk: LandmarkWalk, tx: number, ty: number, tz: number, cx: number, cy: number, cz: number): number {
+    const dx = cx - tx, dy = cy - ty, dz = cz - tz;
+    const len = Math.hypot(dx, dy, dz);
+    if (len < 0.01) return 1;
+    const steps = Math.ceil(len / 0.3);
+    let prevY = ty;
+    for (let i = 1; i <= steps; i++) {
+      const f = i / steps;
+      const y = ty + dy * f;
+      if (walk.solidBetween(tx + dx * f, tz + dz * f, Math.min(prevY, y) - 0.25, Math.max(prevY, y) + 0.25)) {
+        return Math.max(0, (i - 1) / steps - 0.45 / len);
+      }
+      prevY = y;
+    }
+    return 1;
+  }
+
   private updateCamera(dt: number): void {
     const damp = 1 - Math.exp(-6.5 * dt);
+
+    // Inside a roofed landmark: warm fill light, brighter sky fill, camera kept under the ceiling.
+    const roomWalk = this.phase === 'playing' || this.phase === 'paused' ? getLandmarkWalk(this.getActiveEra().venue) : null;
+    const ceilingY = roomWalk ? roomWalk.ceilingAbove(this.px, this.pz, this.py) : Infinity;
+    const indoors = ceilingY < Infinity;
+    this.indoorBlend += ((indoors ? 1 : 0) - this.indoorBlend) * (1 - Math.exp(-3 * dt));
+    this.interiorLight.intensity = 7 * this.indoorBlend;
+    this.interiorLight.position.set(this.px, Math.min(this.py + 5, indoors ? ceilingY - 0.6 : this.py + 5), this.pz + 1.5);
+    this.hemiLight.intensity = 0.62 + 0.55 * this.indoorBlend;
 
     if (this.phase === 'title' || this.phase === 'episodes') {
       const orbit = this.elapsed * 0.16;
@@ -5379,9 +5426,23 @@ export class CarondeletEngine {
       const targetY = this.py + 1.55;
       // On a walkable landmark, lift the camera over walls and roofs between it and the player;
       // if no pitch clears the view, pull it in close.
-      let camPitch = this.orbitPitch;
+      // Below the horizon the pitch becomes "look up": the camera sinks low behind the player and the
+      // view tilts up to 90° so towers, vaults and the sky can be seen.
+      const lookUpT = this.orbitPitch < FREE_CAM_MIN_ORBIT ? (FREE_CAM_MIN_ORBIT - this.orbitPitch) / (FREE_CAM_MIN_ORBIT + FREE_CAM_SKY_PITCH) : 0;
+      let camPitch = lookUpT > 0 ? FREE_CAM_MIN_ORBIT - 0.2 * lookUpT : this.orbitPitch;
+      radius *= 1 - 0.55 * lookUpT;
       const camWalk = getLandmarkWalk(this.getActiveEra().venue);
-      if (camWalk) {
+      if (camWalk && indoors) {
+        // Indoors: stay under the vault and pull in in front of walls, never lift through the roof.
+        camPitch = Math.min(camPitch, Math.asin(Math.min(0.95, Math.max(0.05, (ceilingY - 0.6 - targetY) / radius))));
+        const ch = Math.cos(camPitch);
+        const free = this.landmarkCamClearance(
+          camWalk,
+          this.px, targetY, this.pz,
+          this.px + Math.sin(this.orbitYaw) * ch * radius, targetY + Math.sin(camPitch) * radius, this.pz + Math.cos(this.orbitYaw) * ch * radius,
+        );
+        radius = Math.max(1.2, radius * free);
+      } else if (camWalk) {
         const blockedAt = (pitch: number): number => {
           const ch = Math.cos(pitch);
           const sy = Math.sin(pitch);
@@ -5401,10 +5462,20 @@ export class CarondeletEngine {
       }
       const horiz = Math.cos(camPitch) * radius;
       const targetCamX = this.px + Math.sin(this.orbitYaw) * horiz;
-      const targetCamY = Math.max(0.65, targetY + Math.sin(camPitch) * radius);
+      const targetCamY = Math.max(0.65, this.py + 0.45, targetY + Math.sin(camPitch) * radius);
       const targetCamZ = this.pz + Math.cos(this.orbitYaw) * horiz;
       _v1.set(targetCamX, targetCamY, targetCamZ);
       _v2.set(this.px, targetY, this.pz);
+      if (lookUpT > 0) {
+        const up = Math.min(Math.PI / 2 - 0.02, lookUpT * (Math.PI / 2));
+        const lookDist = 12;
+        _v3.set(
+          targetCamX - Math.sin(this.orbitYaw) * Math.cos(up) * lookDist,
+          targetCamY + Math.sin(up) * lookDist,
+          targetCamZ - Math.cos(this.orbitYaw) * Math.cos(up) * lookDist,
+        );
+        _v2.lerp(_v3, Math.min(1, lookUpT * 2.2));
+      }
       const freeDamp = 1 - Math.exp(-12 * dt);
       this.camPos.lerp(_v1, freeDamp);
       this.camLook.lerp(_v2, freeDamp);
@@ -5446,8 +5517,18 @@ export class CarondeletEngine {
         targetCamY += (5.0 - monDist) * 0.35;
       }
 
+      const lookY = 1.8 + (onLandmark ? this.py : this.py * 0.35);
+      if (roomWalk && indoors) {
+        // Indoors: a lower, closer follow camera under the ceiling that stops short of walls.
+        targetCamX = this.px;
+        targetCamY = Math.min(this.py + 5.2, ceilingY - 0.7);
+        targetCamZ = this.pz + 7.5;
+        const free = this.landmarkCamClearance(roomWalk, this.px, lookY, this.pz, targetCamX, targetCamY, targetCamZ);
+        targetCamY = lookY + (targetCamY - lookY) * free;
+        targetCamZ = this.pz + (targetCamZ - this.pz) * free;
+      }
       _v1.set(targetCamX, targetCamY, targetCamZ);
-      _v2.set(this.px, 1.8 + (onLandmark ? this.py : this.py * 0.35), this.pz - 2.4);
+      _v2.set(this.px, lookY, this.pz - 2.4);
       this.camPos.lerp(_v1, damp);
       this.camLook.lerp(_v2, damp);
     }

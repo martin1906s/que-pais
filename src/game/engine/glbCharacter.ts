@@ -37,16 +37,18 @@ function loadOne(loader: GLTFLoader, url: string): Promise<THREE.Object3D | null
   });
 }
 
+const REQUIRED_GLB_JOINTS = ['clavicleL', 'clavicleR', 'fingersL', 'fingersR', 'toeL', 'toeR'];
+
 function loadAssets(): Promise<GlbAssets | null> {
   if (cachedAssets) return Promise.resolve(cachedAssets);
   if (!loadPromise) {
     const loader = new GLTFLoader();
-    loadPromise = Promise.all([
-      loadOne(loader, CHULLA_GLB_URL),
-      loadOne(loader, OUTFITS_GLB_URL),
-      loadOne(loader, EXTRA_SKINS_GLB_URL),
-    ]).then(([heroScene, outfitsScene, extraScene]) => {
-      if (!heroScene) return null;
+    loadPromise = loadOne(loader, CHULLA_GLB_URL).then(async (heroScene) => {
+      if (!heroScene || !REQUIRED_GLB_JOINTS.every((name) => heroScene.getObjectByName(name))) return null;
+      const [outfitsScene, extraScene] = await Promise.all([
+        loadOne(loader, OUTFITS_GLB_URL),
+        loadOne(loader, EXTRA_SKINS_GLB_URL),
+      ]);
       const heroTemplate = heroScene.getObjectByName('Chulla_Quiteno') ?? heroScene;
       const outfitsRoot = outfitsScene
         ? (outfitsScene.getObjectByName('Pack_Outfits_Hats') ?? outfitsScene)
@@ -431,6 +433,7 @@ function mountGlbOntoRig(
   ]);
   rig.bodyPivot.position.set(0, 0, 0);
   rig.bodyPivot.rotation.set(0, 0, 0);
+  rig.bodyPivot.add(...keepPivots);
   clearChildrenExcept(rig.bodyPivot, keepPivots);
   for (const p of keepPivots) {
     clearChildrenExcept(p, new Set());

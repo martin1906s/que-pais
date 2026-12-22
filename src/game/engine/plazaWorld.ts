@@ -6,6 +6,9 @@ import { attachVenueLandmarkGlb } from './glbLandmarks';
 import { applyFloorVariation, getColonialPlazaKit, getPlazaPaths } from './colonialPlaza';
 import { getCobblePhotoTextures, getRoofPhotoTextures, withRepeat } from './photoTextures';
 import { createSurroundings } from './surroundings';
+import { createBooby, createCondor, createFrigatebird, createLlama, createMarineIguana, createSeagull, createTortoise, type AnimalRig } from './fauna';
+import { createRockMesh, createSingleTree, plantTrees } from './flora';
+import { windUniform } from './natureGeometry';
 import {
   createAsphaltTextures,
   createColonialStuccoTextures,
@@ -306,7 +309,16 @@ export function buildPlazaWorld(
   let sirenLights: THREE.Mesh[] = [];
   let flickeringFlames: THREE.Mesh[] = [];
   let reduceFlashes = false;
-  let climateBirds: Array<{ mesh: THREE.Group; radius: number; height: number; speed: number; phase: number }> = [];
+  let climateBirds: Array<{
+    mesh: THREE.Group;
+    radius: number;
+    height: number;
+    speed: number;
+    phase: number;
+    flapRate: number;
+    flapAmp: number;
+  }> = [];
+  let ambientAnimals: Array<(elapsed: number) => void> = [];
   let climateFireflies: Array<{ mesh: THREE.Mesh; bx: number; by: number; bz: number; phase: number }> = [];
   let stadiumCrowd: THREE.InstancedMesh | null = null;
   let stadiumCrowdHeads: THREE.InstancedMesh | null = null;
@@ -327,11 +339,19 @@ export function buildPlazaWorld(
     sirenLights = [];
     flickeringFlames = [];
     climateBirds = [];
+    ambientAnimals = [];
     climateFireflies = [];
     stadiumCrowd = null;
     stadiumCrowdHeads = null;
     stadiumCrowdBase = [];
     stadiumScoreMesh = null;
+  };
+
+  const addAmbient = (rig: AnimalRig, x: number, y: number, z: number, rotY: number) => {
+    rig.root.position.set(x, y, z);
+    rig.root.rotation.y = rotY;
+    venueGroup.add(rig.root);
+    ambientAnimals.push(rig.update);
   };
 
   const addSignboard = (
@@ -408,65 +428,6 @@ export function buildPlazaWorld(
       m.instanceMatrix.needsUpdate = true;
       venueGroup.add(m);
     });
-  };
-
-  // Multi-tier organic trees with per-instance scale & foliage color variation
-  const addInstancedTrees = (
-    coords: Array<[number, number]>,
-    palm = false,
-    foliageHex = 0x2d6838,
-  ) => {
-    if (coords.length === 0) return;
-    const trunkGeo = palm
-      ? new THREE.CylinderGeometry(0.14, 0.27, 5.6, 8)
-      : new THREE.CylinderGeometry(0.22, 0.36, 2.8, 8);
-    const crownLowGeo = palm
-      ? new THREE.ConeGeometry(2.4, 1.15, 8)
-      : new THREE.DodecahedronGeometry(1.9, 1);
-    const crownTopGeo = palm
-      ? new THREE.ConeGeometry(1.75, 1.0, 8)
-      : new THREE.DodecahedronGeometry(1.35, 1);
-
-    const foliageMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.86 });
-    const trunks = new THREE.InstancedMesh(trunkGeo, mats.wood, coords.length);
-    const crownsLow = new THREE.InstancedMesh(crownLowGeo, foliageMat, coords.length);
-    const crownsTop = new THREE.InstancedMesh(crownTopGeo, foliageMat, coords.length);
-    trunks.castShadow = true;
-    crownsLow.castShadow = true;
-
-    const dummy = new THREE.Object3D();
-    const baseCol = new THREE.Color(foliageHex);
-    const colTmp = new THREE.Color();
-
-    coords.forEach(([x, z], idx) => {
-      const sc = 0.86 + ((idx * 37) % 10) * 0.032;
-      dummy.position.set(x, (palm ? 2.8 : 1.4) * sc, z);
-      dummy.rotation.set(0, idx * 0.9, palm ? (idx % 2 === 0 ? 0.05 : -0.05) : 0);
-      dummy.scale.set(sc, sc, sc);
-      dummy.updateMatrix();
-      trunks.setMatrixAt(idx, dummy.matrix);
-
-      dummy.position.set(x, (palm ? 5.45 : 3.25) * sc, z);
-      dummy.scale.set(sc * 1.05, sc * 0.92, sc * 1.05);
-      dummy.updateMatrix();
-      crownsLow.setMatrixAt(idx, dummy.matrix);
-
-      dummy.position.set(x + (palm ? 0 : 0.35), (palm ? 6.05 : 4.35) * sc, z - (palm ? 0 : 0.25));
-      dummy.scale.set(sc * 0.92, sc * 0.95, sc * 0.92);
-      dummy.updateMatrix();
-      crownsTop.setMatrixAt(idx, dummy.matrix);
-
-      colTmp.copy(baseCol).offsetHSL(((idx % 5) - 2) * 0.012, 0.02, ((idx % 3) - 1) * 0.045);
-      crownsLow.setColorAt(idx, colTmp);
-      colTmp.offsetHSL(0.008, 0.02, 0.06);
-      crownsTop.setColorAt(idx, colTmp);
-    });
-    trunks.instanceMatrix.needsUpdate = true;
-    crownsLow.instanceMatrix.needsUpdate = true;
-    crownsTop.instanceMatrix.needsUpdate = true;
-    if (crownsLow.instanceColor) crownsLow.instanceColor.needsUpdate = true;
-    if (crownsTop.instanceColor) crownsTop.instanceColor.needsUpdate = true;
-    venueGroup.add(trunks, crownsLow, crownsTop);
   };
 
   // Sculpted Andean Mountain Silhouette Ring with Snow-Capped Volcanoes (Pichincha / Cotopaxi)
@@ -711,10 +672,10 @@ export function buildPlazaWorld(
       addCentralMonolith(mats.stone, is1875 ? 0xd62828 : 0xe6b82e);
       addAndeanBackdrop(0x5d7d99, true);
       addInstancedLamps([[-14, -3], [14, -3], [-14, 15], [14, 15]]);
-      addInstancedTrees(
+      plantTrees(
+        venueGroup,
         [[-20, 18], [20, 18], [-21, -4], [21, -4], [-23.4, 4.6], [23.4, 4.6], [-23.4, 12.6], [23.4, 12.6]],
-        false,
-        0x2f683a,
+        ['arupo', 'capuli'],
       );
     } else if (v === 'chimbacalle_tren') {
       plazaFloor.material = mats.earthJungle;
@@ -765,7 +726,7 @@ export function buildPlazaWorld(
 
       addAndeanBackdrop(0x567794, true);
       addInstancedLamps([[-16, -2], [16, -2], [-16, 15], [16, 15]]);
-      addInstancedTrees([[-22, 16], [22, 16], [-22, -2], [22, -2]], false, 0x2c6336);
+      plantTrees(venueGroup, [[-22, 16], [22, 16], [-22, -2], [22, -2]], ['eucalyptus', 'alder']);
     } else if (v === 'cruces_guayaquil_1922') {
       plazaFloor.material = mats.cobble;
 
@@ -804,7 +765,7 @@ export function buildPlazaWorld(
         venueGroup.add(crossG);
       });
 
-      addInstancedTrees([[-19, -2], [19, -2], [-19, 13], [19, 13]], true, 0x2c7840);
+      plantTrees(venueGroup, [[-19, -2], [19, -2], [-19, 13], [19, 13]], ['royalPalm', 'coconut']);
       addInstancedLamps([[-12, 15], [0, 15], [12, 15]]);
     } else if (v === 'lago_agrio') {
       plazaFloor.material = mats.earthJungle;
@@ -830,13 +791,13 @@ export function buildPlazaWorld(
         addFlamePile(dx, 12.6);
       });
 
-      addInstancedTrees(
+      plantTrees(
+        venueGroup,
         [
           [-22, -4], [-22, 6], [-22, 16], [22, -4], [22, 6], [22, 16],
           [-12, 21], [12, 21], [-26, -14], [26, -14],
         ],
-        false,
-        0x1d5c28,
+        ['kapok', 'amazonPalm'],
       );
       addInstancedLamps([[-14, -2], [14, -2]]);
     } else if (v === 'laguna_yambo_avc') {
@@ -867,7 +828,7 @@ export function buildPlazaWorld(
 
       addPoliceCar(-16.5, -3.0, 0.45);
       addAndeanBackdrop(0x4c6075, false);
-      addInstancedTrees([[-21, 5], [21, 5], [-19, -5], [19, -5]], false, 0x355740);
+      plantTrees(venueGroup, [[-21, 5], [21, 5], [-19, -5], [19, -5]], ['eucalyptus', 'alder']);
       addInstancedLamps([[-3.0, 12.5], [3.0, 12.5]]);
     } else if (v === 'malecon_abdala') {
       plazaFloor.material = mats.cobble;
@@ -890,7 +851,7 @@ export function buildPlazaWorld(
       venueGroup.add(water);
       activeWaterMesh = water;
 
-      addInstancedTrees([[-19, -2], [19, -2], [-18, 14], [18, 14]], true, 0x267e36);
+      plantTrees(venueGroup, [[-19, -2], [19, -2], [-18, 14], [18, 14]], ['royalPalm', 'ceibo']);
       addInstancedLamps([[-14, 15], [14, 15]]);
     } else if (v === 'feriado_bancario') {
       plazaFloor.material = mats.asphalt;
@@ -973,7 +934,7 @@ export function buildPlazaWorld(
         venueGroup.add(rail);
       });
 
-      addInstancedTrees([[-20, -2], [-20, 8], [20, -2], [20, 8]], false, 0x1b4d32);
+      plantTrees(venueGroup, [[-20, -2], [-20, 8], [20, -2], [20, 8]], ['mangrove', 'amazonPalm', 'kapok']);
       addInstancedLamps([[-5.2, 12], [5.2, 12]]);
     } else if (v === 'arbolito_paro') {
       plazaFloor.material = mats.grassField;
@@ -998,7 +959,7 @@ export function buildPlazaWorld(
       });
 
       addAndeanBackdrop(0x56697a, true);
-      addInstancedTrees([[-20, -2], [20, -2], [-20, 16], [20, 16]], false, 0x2a6646);
+      plantTrees(venueGroup, [[-20, -2], [20, -2], [-20, 16], [20, 16]], ['eucalyptus', 'arupo']);
       addInstancedLamps([[-14, 4], [14, 4]]);
     } else if (v === 'escuela_policia') {
       plazaFloor.material = mats.asphalt;
@@ -1147,7 +1108,7 @@ export function buildPlazaWorld(
         venueGroup.add(candle, flame);
       });
 
-      addInstancedTrees([[-21, 0], [21, 0], [-21, 15], [21, 15]], true, 0x267e36);
+      plantTrees(venueGroup, [[-21, 0], [21, 0], [-21, 15], [21, 15]], ['coconut', 'ceibo']);
       addInstancedLamps([[-15, -3], [15, -3], [-15, 17], [15, 17]]);
     } else if (v === 'estadio_atahualpa_2001') {
       // ESTADIO OLÍMPICO ATAHUALPA — 7 NOV 2001 (ECUADOR vs URUGUAY)
@@ -1550,7 +1511,7 @@ export function buildPlazaWorld(
       }
       addSignboard('QUITO · PATRIMONIO CULTURAL', 'BASÍLICA DEL VOTO NACIONAL', 0, 17.5, -9.8, 12, 1.7, 0, aniso);
       addInstancedLamps([[-14, -2], [14, -2], [-14, 15], [14, 15]]);
-      addInstancedTrees([[-19, 2], [19, 2], [-19, 14], [19, 14]], false, 0x2f6f3e);
+      plantTrees(venueGroup, [[-19, 2], [19, 2], [-19, 14], [19, 14]], ['arupo', 'capuli']);
     } else if (v === 'panecillo_quito') {
       // EL PANECILLO — QUITO (VIRGEN ALADA Y MIRADOR)
       plazaFloor.material = mats.cobble;
@@ -1603,26 +1564,34 @@ export function buildPlazaWorld(
       activeWaterMesh.rotation.x = -Math.PI / 2;
       activeWaterMesh.position.set(0, 0.04, 19.5);
       venueGroup.add(activeWaterMesh);
-      // Black volcanic rocks
-      const lavaMat = new THREE.MeshStandardMaterial({ color: 0x1f2428, roughness: 0.94 });
-      for (const [rx, rz, rs] of [[-13, 6, 1.8], [13, 6, 1.9], [-18, -6, 3.2], [18, -6, 3.0], [0, -13, 4.5]]) {
-        const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(rs, 1), lavaMat);
-        rock.position.set(rx, rs * 0.55, rz);
-        rock.scale.set(1.2, 0.72, 1.0);
+      for (const [i, [rx, rz, rs]] of [[-13, 6, 1.8], [13, 6, 1.9], [-18, -6, 3.2], [18, -6, 3.0], [0, -13, 4.5]].entries()) {
+        const rock = createRockMesh('lava', i % 2, 8);
+        rock.position.set(rx, 0, rz);
+        rock.scale.set(rs * 1.2, rs * 0.95, rs);
+        rock.rotation.y = i * 1.3;
         venueGroup.add(rock);
       }
-      // 3 Iconic Giant Galápagos Tortoises!
-      const shellMat = new THREE.MeshStandardMaterial({ color: 0x3f4a3c, roughness: 0.85 });
-      for (const [tx, tz, rot] of [[-7, -5.5, 0.6], [7.5, -6.0, -0.8], [14, 11.5, -2.2]]) {
-        const shell = new THREE.Mesh(new THREE.SphereGeometry(0.95, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.55), shellMat);
-        shell.position.set(tx, 0.25, tz);
-        shell.scale.set(1.0, 0.85, 1.25);
-        const tHead = new THREE.Mesh(new THREE.SphereGeometry(0.26, 8, 6), shellMat);
-        tHead.position.set(tx + Math.sin(rot) * 1.15, 0.55, tz + Math.cos(rot) * 1.15);
-        venueGroup.add(shell, tHead);
+      for (const [i, [tx, tz, rot]] of [[-7, -5.5, 0.6], [7.5, -6.0, -0.8], [14, 11.5, -2.2]].entries()) {
+        const tortoise = createTortoise(i);
+        tortoise.root.position.set(tx, 0, tz);
+        tortoise.root.rotation.y = rot;
+        venueGroup.add(tortoise.root);
+        ambientAnimals.push((t) => {
+          tortoise.head.rotation.x = Math.max(0, Math.sin(t * 0.21 + i * 2.2)) * 0.75;
+          tortoise.head.rotation.y = Math.sin(t * 0.33 + i) * 0.3;
+        });
+      }
+      const perch = new THREE.Raycaster(new THREE.Vector3(-13, 8, 6), new THREE.Vector3(0, -1, 0));
+      venueGroup.updateMatrixWorld(true);
+      const perchY = perch.intersectObjects(venueGroup.children, false)[0]?.point.y ?? 0;
+      for (const [i, [ix, iy, iz, rot]] of [[-13, perchY, 6, 1.9], [-10.4, 0, 8.4, 0.7], [10.4, 0, 7.4, -0.9], [-4.5, 0, 11.6, 2.8]].entries()) {
+        addAmbient(createMarineIguana(i), ix, iy, iz, rot);
+      }
+      for (const [i, [bx, bz, rot]] of [[-9.5, 11.2, 0.4], [-8.4, 11.9, -0.7], [9.6, 11.4, -0.3], [17, 4, -1.4]].entries()) {
+        addAmbient(createBooby(i), bx, 0, bz, rot);
       }
       addSignboard('ISLAS ENCANTADAS · 1959', 'PARQUE NACIONAL GALÁPAGOS', 0, 6.2, -10.5, 14, 1.9, 0, aniso);
-      addInstancedTrees([[-19, 1], [19, 1], [-16, 13], [16, 13]], true, 0x228b22);
+      plantTrees(venueGroup, [[-19, 1], [19, 1], [-16, 11], [16, 8]], ['scalesia', 'cactus']);
     } else if (v === 'atlanta_1996' || v === 'giro_carapaz_2019') {
       const isBike = v === 'giro_carapaz_2019';
       // Lush infield grass covering the full arena; oval track sits centered at (0, 7.0) with rx=16.5, rz=10.5
@@ -1767,7 +1736,7 @@ export function buildPlazaWorld(
       venueGroup.add(base, shaft, cap, globe, ring);
       addSignboard('LATITUD 0° 00\' 00"', 'MITAD DEL MUNDO · QUITO', 0, 6.2, -10.0, 14, 1.8, 0, aniso);
       addInstancedLamps([[-14, 2], [14, 2], [-14, 16], [14, 16]]);
-      addInstancedTrees([[-19, -2], [19, -2], [-19, 14], [19, 14]], false, 0x2f6f3e);
+      plantTrees(venueGroup, [[-19, -2], [19, -2], [-19, 14], [19, 14]], ['eucalyptus', 'capuli']);
     } else if (v === 'catedral_cuenca') {
       // CATEDRAL NUEVA DE CUENCA — 3 CÚPULAS CELESTES
       plazaFloor.material = mats.cobble;
@@ -1794,7 +1763,7 @@ export function buildPlazaWorld(
         venueGroup.add(drum, dome, finial);
       }
       addSignboard('PARQUE CALDERÓN · AZUAY', 'CATEDRAL NUEVA DE CUENCA', 0, 11.2, -9.3, 14, 1.7, 0, aniso);
-      addInstancedTrees([[-12.5, 9.5], [12.5, 9.5], [-19, 1], [19, 1]], false, 0x267e36);
+      plantTrees(venueGroup, [[-12.5, 9.5], [12.5, 9.5], [-19, 1], [19, 1]], ['arupo', 'alder']);
       addInstancedLamps([[-14, -1], [14, -1], [-14, 16], [14, 16]]);
     } else if (v === 'laguna_quilotoa') {
       // LAGUNA DEL QUILOTOA — CRÁTER ESMERALDA
@@ -1807,6 +1776,7 @@ export function buildPlazaWorld(
       activeWaterMesh = new THREE.Mesh(new THREE.CircleGeometry(36, 32), emeraldWater);
       activeWaterMesh.rotation.x = -Math.PI / 2;
       activeWaterMesh.position.set(0, -4.5, -42);
+      activeWaterMesh.userData.replacedByLandmark = true;
       venueGroup.add(activeWaterMesh);
       // Surrounding volcanic crater rim peaks
       const rimMat = new THREE.MeshStandardMaterial({ color: 0x57534e, roughness: 0.92 });
@@ -1823,10 +1793,12 @@ export function buildPlazaWorld(
       for (let x = -20; x <= 20; x += 2.5) {
         const post = new THREE.Mesh(new THREE.BoxGeometry(0.22, 1.25, 0.22), mats.wood);
         post.position.set(x, 0.62, -6.4);
+        post.userData.replacedByLandmark = true;
         venueGroup.add(post);
       }
       const topRail = new THREE.Mesh(new THREE.BoxGeometry(42, 0.18, 0.22), mats.wood);
       topRail.position.set(0, 1.2, -6.4);
+      topRail.userData.replacedByLandmark = true;
       venueGroup.add(topRail);
       addSignboard('COTOPAXI · 3.914 M', 'LAGUNA DEL QUILOTOA', 0, 5.5, -7.2, 13, 1.7, 0, aniso);
     } else if (v === 'las_penas_guayaquil') {
@@ -1857,12 +1829,8 @@ export function buildPlazaWorld(
     } else if (v === 'casa_del_arbol_banos') {
       // LA CASA DEL ÁRBOL — BAÑOS DE AGUA SANTA
       plazaFloor.material = mats.grassField;
-      // Giant tree + wooden treehouse on the edge!
-      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 1.6, 11, 10), mats.wood);
-      trunk.position.set(5.5, 5.5, -9.5);
-      const canopy = new THREE.Mesh(new THREE.DodecahedronGeometry(6.2, 1), new THREE.MeshStandardMaterial({ color: 0x166534, roughness: 0.9 }));
-      canopy.position.set(5.5, 13.5, -9.5);
-      canopy.scale.set(1.3, 0.72, 1.2);
+      const bigTree = createSingleTree('alder', 0, 2.1);
+      bigTree.position.set(5.5, 0, -9.5);
       const cabin = new THREE.Mesh(new THREE.BoxGeometry(4.2, 3.2, 3.8), mats.wood);
       cabin.position.set(5.5, 8.8, -9.5);
       const cabinRoof = new THREE.Mesh(new THREE.ConeGeometry(3.4, 2.0, 4), mats.terracotta);
@@ -1877,7 +1845,7 @@ export function buildPlazaWorld(
       const r2 = new THREE.Mesh(ropeGeo, mats.whiteLine); r2.position.set(-0.6, 6.5, -9.5);
       const seat = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.14, 0.5), mats.wood);
       seat.position.set(-1.1, 3.4, -9.5);
-      venueGroup.add(trunk, canopy, cabin, cabinRoof, branch, r1, r2, seat);
+      venueGroup.add(bigTree, cabin, cabinRoof, branch, r1, r2, seat);
       // Majestic volcano in the distance!
       const volc = new THREE.Mesh(new THREE.ConeGeometry(28, 36, 8), mats.stone);
       const volcLift = surroundings.liftFor(-12, -56, 30);
@@ -2082,23 +2050,17 @@ export function buildPlazaWorld(
     // B2 — CLIMA Y FAUNA AMBIENTAL POR REGIÓN
     const climate = getRegionalClimate(v);
     if (climate === 'costa' || climate === 'galapagos') {
-      const wingMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.6 });
       for (let i = 0; i < 6; i++) {
-        const bird = new THREE.Group();
-        const wL = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.06, 0.28), wingMat);
-        wL.position.set(-0.46, 0, 0);
-        wL.rotation.z = 0.22;
-        const wR = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.06, 0.28), wingMat);
-        wR.position.set(0.46, 0, 0);
-        wR.rotation.z = -0.22;
-        bird.add(wL, wR);
-        venueGroup.add(bird);
+        const bird = i % 3 === 0 ? createFrigatebird() : createSeagull();
+        venueGroup.add(bird.root);
         climateBirds.push({
-          mesh: bird,
+          mesh: bird.root,
           radius: 10 + (i % 3) * 4.5,
           height: 11.5 + (i % 3) * 2.2,
           speed: 0.42 + (i % 4) * 0.08,
           phase: i * 1.15,
+          flapRate: i % 3 === 0 ? 2.6 : 7.5,
+          flapAmp: i % 3 === 0 ? 0.14 : 0.32,
         });
       }
     } else if (climate === 'amazonia') {
@@ -2112,6 +2074,50 @@ export function buildPlazaWorld(
         ff.position.set(bx, by, bz);
         venueGroup.add(ff);
         climateFireflies.push({ mesh: ff, bx, by, bz, phase: i * 0.9 });
+      }
+    }
+
+    if (v === 'laguna_quilotoa' || v === 'laguna_yambo_avc' || v === 'casa_del_arbol_banos' || v === 'panecillo_quito') {
+      for (let i = 0; i < 2; i++) {
+        const condor = createCondor();
+        venueGroup.add(condor.root);
+        climateBirds.push({
+          mesh: condor.root,
+          radius: 17 + i * 6,
+          height: 14 + i * 3.5,
+          speed: 0.16 + i * 0.03,
+          phase: i * 3.1,
+          flapRate: 1.1,
+          flapAmp: 0.08,
+        });
+      }
+    }
+
+    if (v === 'mitad_del_mundo' || v === 'laguna_quilotoa' || v === 'laguna_yambo_avc' || v === 'casa_del_arbol_banos') {
+      [[-17, 6, 1.9], [-18.5, 9.5, 0.8], [17.5, 7.5, -1.7]].forEach(([lx, lz, rot], i) => {
+        const spot = getSafeOutdoorAnchor(v, lx, lz, 1.2);
+        addAmbient(createLlama(i), spot.x, 0, spot.z, rot);
+      });
+    }
+
+    const shore: Partial<Record<VenueTheme, number>> = {
+      galapagos_tortugas: 12.6,
+      laguna_yambo_avc: 12.6,
+      mataje_frontera: 13.6,
+      cruces_guayaquil_1922: 16.8,
+      malecon_abdala: 16.2,
+    };
+    const shoreZ = shore[v];
+    if (shoreZ !== undefined) {
+      for (let i = 0; i < 46; i++) {
+        const x = -24 + i * 1.05 + Math.sin(i * 7.1) * 0.4;
+        if (Math.abs(x) < 6) continue;
+        const pebble = createRockMesh('river', i % 2, 2);
+        const size = 0.14 + Math.abs(Math.sin(i * 3.7)) * 0.3;
+        pebble.position.set(x, 0, shoreZ + Math.sin(i * 2.3) * 0.5);
+        pebble.scale.set(size * 1.2, size * 0.8, size);
+        pebble.rotation.y = i * 1.7;
+        venueGroup.add(pebble);
       }
     }
 
@@ -2251,6 +2257,9 @@ export function buildPlazaWorld(
         });
       }
 
+      windUniform.value = elapsed;
+      for (const animate of ambientAnimals) animate(elapsed);
+
       if (climateBirds.length > 0) {
         for (let i = 0; i < climateBirds.length; i++) {
           const b = climateBirds[i];
@@ -2261,7 +2270,7 @@ export function buildPlazaWorld(
             4 + Math.sin(a) * (b.radius * 0.75),
           );
           b.mesh.rotation.y = -a;
-          const flap = Math.sin(elapsed * 7.5 + b.phase) * 0.28;
+          const flap = Math.sin(elapsed * b.flapRate + b.phase) * b.flapAmp;
           if (b.mesh.children[0]) b.mesh.children[0].rotation.z = 0.18 + flap;
           if (b.mesh.children[1]) b.mesh.children[1].rotation.z = -0.18 - flap;
         }

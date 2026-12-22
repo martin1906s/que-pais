@@ -142,17 +142,14 @@ export function getVenueColliders(venue: VenueTheme): ColliderBox[] {
         { minX: -3.2, maxX: 3.2, minZ: 8.5, maxZ: 14.5 },
       ];
     case 'mitad_del_mundo':
+    case 'laguna_quilotoa':
+    case 'casa_del_arbol_banos':
       // The plaza is open: the monument now stands behind it as a walkable HD landmark.
       return [];
     case 'catedral_cuenca':
       return [
         { minX: -14.5, maxX: -10.5, minZ: 7.5, maxZ: 11.5 },
         { minX: 10.5, maxX: 14.5, minZ: 7.5, maxZ: 11.5 },
-      ];
-    case 'laguna_quilotoa':
-    case 'casa_del_arbol_banos':
-      return [
-        { minX: -22.5, maxX: 22.5, minZ: -8.5, maxZ: -6.2 },
       ];
     case 'las_penas_guayaquil':
       return [

@@ -4,18 +4,23 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import type { VenueTheme } from '../types';
 import {
   createColonialStuccoTextures,
+  createPathSlabTextures,
   createRoseWindowTexture,
-  createTerracottaRoofTextures,
   createWoodTextures,
 } from './textures';
+import { getCobblePhotoTextures, getRoofPhotoTextures } from './photoTextures';
 
-type PackId = 'sierra' | 'costa_nat' | 'urban_mem' | 'hd';
+type PackId = 'sierra' | 'costa_nat' | 'urban_mem' | 'hd' | 'hd2' | 'hd3';
 
 const SIERRA_URL = new URL('../../assets/models/pack_landmarks_sierra.glb', import.meta.url).href;
 const COSTA_NAT_URL = new URL('../../assets/models/pack_landmarks_costa_nat.glb', import.meta.url).href;
 const URBAN_MEM_URL = new URL('../../assets/models/pack_landmarks_urban_mem.glb', import.meta.url).href;
 /** Semi-realistic HD landmarks built in Spline (Carondelet, Panecillo, Mitad del Mundo, Las Peñas). */
 const HD_URL = new URL('../../assets/models/pack_landmarks_hd.glb', import.meta.url).href;
+/** Batch A, enterable with furnished interiors (Basílica, Catedral de Cuenca, Quilotoa, Casa del Árbol). */
+const HD2_URL = new URL('../../assets/models/pack_landmarks_hd2.glb', import.meta.url).href;
+/** Rebuilt with real interiors at real scale (Carondelet, Cerro Santa Ana / Las Peñas, Panecillo). */
+const HD3_URL = new URL('../../assets/models/pack_landmarks_hd3.glb', import.meta.url).href;
 
 interface LandmarkSpec {
   pack: PackId;
@@ -40,7 +45,7 @@ interface LandmarkSpec {
 
 const VENUE_LANDMARKS: Partial<Record<VenueTheme, LandmarkSpec>> = {
   carondelet: {
-    pack: 'hd',
+    pack: 'hd3',
     nodeName: 'LM_Carondelet',
     scale: 1,
     x: 0,
@@ -49,7 +54,7 @@ const VENUE_LANDMARKS: Partial<Record<VenueTheme, LandmarkSpec>> = {
     hideBackdropZ: -7.2,
   },
   gradas_garcia_moreno: {
-    pack: 'hd',
+    pack: 'hd3',
     nodeName: 'LM_Carondelet',
     scale: 1,
     x: 0,
@@ -65,23 +70,25 @@ const VENUE_LANDMARKS: Partial<Record<VenueTheme, LandmarkSpec>> = {
     z: -24.5,
   },
   basilica_quito: {
-    pack: 'sierra',
+    pack: 'hd2',
     nodeName: 'LM_Basilica',
-    targetHeight: 29,
+    scale: 1,
     x: 0,
-    z: -16.5,
+    z: -20,
+    walkable: { frontZ: -7.7 },
     hideBackdropZ: -7.2,
   },
   catedral_cuenca: {
-    pack: 'sierra',
+    pack: 'hd2',
     nodeName: 'LM_CatedralCuenca',
-    targetWidth: 28,
+    scale: 1,
     x: 0,
-    z: -15.5,
+    z: -20,
+    walkable: { frontZ: -7.7 },
     hideBackdropZ: -7.2,
   },
   panecillo_quito: {
-    pack: 'hd',
+    pack: 'hd3',
     nodeName: 'LM_Panecillo',
     scale: 1,
     x: 0,
@@ -116,10 +123,10 @@ const VENUE_LANDMARKS: Partial<Record<VenueTheme, LandmarkSpec>> = {
   },
   // Pack 3 — Costa, Galápagos, Nature & Sports
   las_penas_guayaquil: {
-    pack: 'hd',
+    pack: 'hd3',
     nodeName: 'LM_LasPenas',
-    // Cerro Santa Ana towers over the plaza: 3× the model (≈114 m wide, lighthouse ≈75 m up).
-    scale: 3,
+    // Cerro Santa Ana at real scale: 60 m hill, 360-step stairway, 18.75 m lighthouse.
+    scale: 1,
     x: 0,
     z: -20,
     walkable: { frontZ: -7.7 },
@@ -134,19 +141,21 @@ const VENUE_LANDMARKS: Partial<Record<VenueTheme, LandmarkSpec>> = {
     hideBackdropZ: -7.2,
   },
   laguna_quilotoa: {
-    pack: 'costa_nat',
+    pack: 'hd2',
     nodeName: 'LM_Quilotoa',
-    targetWidth: 34,
+    scale: 1,
     x: 0,
-    z: -21.0,
-    hideBackdropZ: -9.5,
+    z: -20,
+    walkable: { frontZ: -7.7 },
+    hideBackdropZ: -7.2,
   },
   casa_del_arbol_banos: {
-    pack: 'costa_nat',
+    pack: 'hd2',
     nodeName: 'LM_CasaArbol',
-    targetHeight: 22,
-    x: 2,
-    z: -14.5,
+    scale: 1,
+    x: 0,
+    z: -20,
+    walkable: { frontZ: -7.7 },
     hideBackdropZ: -7.2,
   },
   estadio_atahualpa_2001: {
@@ -267,6 +276,8 @@ function getPackUrl(pack: PackId): string | null {
   if (pack === 'costa_nat') return COSTA_NAT_URL;
   if (pack === 'urban_mem') return URBAN_MEM_URL;
   if (pack === 'hd') return HD_URL;
+  if (pack === 'hd2') return HD2_URL;
+  if (pack === 'hd3') return HD3_URL;
   return null;
 }
 
@@ -306,9 +317,12 @@ let sharedMats: Record<string, THREE.MeshStandardMaterial> | null = null;
 function getLandmarkMaterials(aniso: number): Record<string, THREE.MeshStandardMaterial> {
   if (sharedMats) return sharedMats;
   const stuccoTex = createColonialStuccoTextures('#ebe2ce', aniso);
-  const roofTex = createTerracottaRoofTextures(aniso);
+  const slabTex = createPathSlabTextures(aniso);
+  const roofTex = getRoofPhotoTextures(aniso);
+  const cobbleTex = getCobblePhotoTextures(aniso);
   const woodTex = createWoodTextures(aniso);
   const roseTex = createRoseWindowTexture();
+  for (const tex of [stuccoTex.map, stuccoTex.bumpMap, woodTex.map, woodTex.bumpMap]) tex.repeat.set(1, 1);
 
   const flat = (color: number, roughness: number, metalness = 0.02, emissive = 0, emissiveIntensity = 0) =>
     new THREE.MeshStandardMaterial({
@@ -316,6 +330,24 @@ function getLandmarkMaterials(aniso: number): Record<string, THREE.MeshStandardM
       roughness,
       metalness,
       ...(emissive ? { emissive, emissiveIntensity } : {}),
+    });
+
+  const compensated = (hex: number, [r, g, b]: readonly [number, number, number]) => {
+    const c = new THREE.Color(hex);
+    return c.setRGB(c.r / r, c.g / g, c.b / b);
+  };
+  const slabAverage = [0.456, 0.407, 0.323] as const;
+  const cobbleAverage = [0.194, 0.173, 0.126] as const;
+  const slab = (hex: number, roughness: number, vertexColors = false) =>
+    new THREE.MeshStandardMaterial({
+      color: compensated(hex, slabAverage),
+      map: slabTex.map,
+      bumpMap: slabTex.bumpMap,
+      bumpScale: 0.6,
+      roughness,
+      metalness: 0.03,
+      vertexColors,
+      userData: { uvMeters: 1.5 },
     });
 
   sharedMats = {
@@ -326,8 +358,10 @@ function getLandmarkMaterials(aniso: number): Record<string, THREE.MeshStandardM
       bumpScale: 0.04,
       roughness: 0.86,
       metalness: 0.02,
+      vertexColors: true,
+      userData: { uvMeters: 2.5 },
     }),
-    Stone: flat(0xb9b2a3, 0.88, 0.03),
+    Stone: slab(0xb9b2a3, 0.88, true),
     Gothic: flat(0x888681, 0.90, 0.03),
     Marble: flat(0xede4dc, 0.58, 0.04),
     PinkMarble: flat(0xdcb7ae, 0.64, 0.04),
@@ -335,10 +369,12 @@ function getLandmarkMaterials(aniso: number): Record<string, THREE.MeshStandardM
     Terracotta: new THREE.MeshStandardMaterial({
       color: 0xffffff,
       map: roofTex.map,
-      bumpMap: roofTex.bumpMap,
-      bumpScale: 0.05,
+      normalMap: roofTex.normalMap,
+      normalScale: new THREE.Vector2(1, 1),
       roughness: 0.80,
       metalness: 0.02,
+      vertexColors: true,
+      userData: { uvMeters: 1.6 },
     }),
     Iron: flat(0x20242c, 0.36, 0.80),
     Wood: new THREE.MeshStandardMaterial({
@@ -348,6 +384,7 @@ function getLandmarkMaterials(aniso: number): Record<string, THREE.MeshStandardM
       bumpScale: 0.03,
       roughness: 0.70,
       metalness: 0.02,
+      userData: { uvMeters: 1.2 },
     }),
     Glass: flat(0x1b2c40, 0.12, 0.28),
     Stained: new THREE.MeshStandardMaterial({
@@ -374,10 +411,20 @@ function getLandmarkMaterials(aniso: number): Record<string, THREE.MeshStandardM
     Teal: flat(0x0d9488, 0.60, 0.03),
     Pink: flat(0xdb2777, 0.60, 0.03),
     Flame: flat(0xffb703, 0.15, 0.0, 0xff9f1c, 2.2),
-    Andesite: flat(0x8f8b83, 0.9, 0.03),
+    Andesite: slab(0x8f8b83, 0.9),
     Brass: flat(0xb08d57, 0.38, 0.85),
     Grass: flat(0x5d7a4d, 0.95, 0.0),
-    Cobble: flat(0xa9a39a, 0.9, 0.02),
+    Sand: flat(0x8f8169, 0.96, 0.0),
+    Rope: flat(0x9a8058, 0.9, 0.0),
+    Cobble: new THREE.MeshStandardMaterial({
+      color: compensated(0xa9a39a, cobbleAverage),
+      map: cobbleTex.map,
+      normalMap: cobbleTex.normalMap,
+      normalScale: new THREE.Vector2(0.9, 0.9),
+      roughness: 0.9,
+      metalness: 0.02,
+      userData: { uvMeters: 1.2 },
+    }),
   };
   return sharedMats;
 }
@@ -414,7 +461,41 @@ function hideProceduralBackdrop(venueGroup: THREE.Group, maxZ: number, skip: THR
  */
 const mergedCache = new Map<string, THREE.Group>();
 
-function toPlainGeometry(src: THREE.BufferGeometry, matrix: THREE.Matrix4, withUv: boolean): THREE.BufferGeometry {
+function applyBoxUvs(geo: THREE.BufferGeometry, meters: number): void {
+  const pos = geo.getAttribute('position');
+  const uv = geo.getAttribute('uv');
+  const a = new THREE.Vector3();
+  const b = new THREE.Vector3();
+  const c = new THREE.Vector3();
+  const face = new THREE.Vector3();
+  for (let t = 0; t < pos.count; t += 3) {
+    a.fromBufferAttribute(pos, t);
+    b.fromBufferAttribute(pos, t + 1);
+    c.fromBufferAttribute(pos, t + 2);
+    face.subVectors(c, b).cross(a.sub(b));
+    const ax = Math.abs(face.x);
+    const ay = Math.abs(face.y);
+    const az = Math.abs(face.z);
+    for (let i = t; i < t + 3; i++) {
+      const x = pos.getX(i) / meters;
+      const y = pos.getY(i) / meters;
+      const z = pos.getZ(i) / meters;
+      if (ay >= ax && ay >= az) {
+        if (ax > az) uv.setXY(i, z, x);
+        else uv.setXY(i, x, z);
+      } else if (az >= ax) uv.setXY(i, x, y);
+      else uv.setXY(i, z, y);
+    }
+  }
+}
+
+function toPlainGeometry(
+  src: THREE.BufferGeometry,
+  matrix: THREE.Matrix4,
+  withUv: boolean,
+  uvMeters?: number,
+  reshape?: (x: number, y: number, z: number) => number,
+): THREE.BufferGeometry {
   const pos = src.getAttribute('position');
   const nor = src.getAttribute('normal');
   const uv = src.getAttribute('uv');
@@ -455,9 +536,39 @@ function toPlainGeometry(src: THREE.BufferGeometry, matrix: THREE.Matrix4, withU
     out.setIndex(Array.from({ length: n }, (_, i) => i));
   }
   out.applyMatrix4(matrix);
+  if (reshape) {
+    const v = out.getAttribute('position');
+    for (let i = 0; i < n; i++) v.setY(i, reshape(v.getX(i), v.getY(i), v.getZ(i)));
+  }
   if (!nor) out.computeVertexNormals();
-  return out;
+  if (!withUv || !uvMeters) return out;
+  const flatGeo = out.toNonIndexed();
+  out.dispose();
+  applyBoxUvs(flatGeo, uvMeters);
+  return flatGeo;
 }
+
+function applyTint(geo: THREE.BufferGeometry, seed: number): void {
+  const noise = Math.sin((seed + 1) * 12.9898) * 43758.5453;
+  const tint = 0.96 + (noise - Math.floor(noise)) * 0.08;
+  const count = geo.getAttribute('position').count;
+  geo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(count * 3).fill(tint), 3));
+}
+
+/**
+ * Geometry corrections for pack defects that would seal an entrance. Each receives a vertex in
+ * landmark meters (`depth` = distance behind the front edge) and returns its new height.
+ */
+const LANDMARK_FIXUPS: Partial<Record<string, (material: string, x: number, y: number, depth: number) => number>> = {
+  // A 1 m marble base course runs straight across the three doorways: lower it to the threshold.
+  LM_CatedralCuenca: (material, _x, y, depth) =>
+    material === 'Marble' && depth > 17.2 && depth < 18.1 && y > 2.2 && y < 2.4 ? 1.33 : y,
+  // The crater entry stair starts 4 m above the ground: ease its first 14 m down to the plaza.
+  LM_Quilotoa: (material, x, y, depth) =>
+    material !== 'Water' && Math.abs(x) < (material === 'Rock' ? 4 : 3) && depth < 14
+      ? Math.max(Math.min(y, 2.12), y - 4 * (1 - Math.max(0, depth) / 14))
+      : y,
+};
 
 function buildMergedLandmark(
   nodeName: string,
@@ -477,18 +588,23 @@ function buildMergedLandmark(
     else buckets.set(mat, [m]);
   });
 
+  const fix = LANDMARK_FIXUPS[nodeName];
+  const front = fix ? new THREE.Box3().setFromObject(root).max.z : 0;
   const group = new THREE.Group();
   group.name = `${nodeName}_merged`;
   for (const [mat, meshes] of buckets) {
     const withUv = !!mat.map || !!mat.normalMap || !!mat.roughnessMap;
-    const geoms = meshes.map((m) => toPlainGeometry(m.geometry, m.matrixWorld, withUv));
+    const matName = Object.keys(mats).find((k) => mats[k] === mat) ?? 'Mat';
+    const reshape = fix && ((x: number, y: number, z: number) => fix(matName, x, y, front - z));
+    const geoms = meshes.map((m) => toPlainGeometry(m.geometry, m.matrixWorld, withUv, mat.userData.uvMeters, reshape));
+    if (mat.vertexColors) geoms.forEach(applyTint);
     const geo = mergeGeometries(geoms, false);
     for (const g of geoms) g.dispose();
     if (!geo) continue;
     geo.computeBoundingSphere();
     geo.computeBoundingBox();
     const mesh = new THREE.Mesh(geo, mat);
-    mesh.name = `${nodeName}_${Object.keys(mats).find((k) => mats[k] === mat) ?? 'Mat'}`;
+    mesh.name = `${nodeName}_${matName}`;
     mesh.castShadow = true;
     mesh.receiveShadow = true;
     mesh.matrixAutoUpdate = false;
@@ -571,6 +687,8 @@ function buildWalkField(nodeName: string, merged: THREE.Object3D): WalkField {
       const nlen = Math.hypot(nx, ny, nz);
       if (nlen < 1e-12) continue;
       const isFloor = Math.abs(ny) / nlen > 0.55;
+      // Crater rock under the eased entry stair: block only around its local surface, not the whole triangle.
+      const underStair = nodeName === 'LM_Quilotoa' && mesh.name.endsWith('_Rock') && !isFloor && Math.abs(ny) / nlen > 0.15;
       const x0 = Math.max(0, Math.floor((Math.min(ax, bx, cx) - ox) / cell));
       const x1 = Math.min(cols - 1, Math.ceil((Math.max(ax, bx, cx) - ox) / cell));
       const z0 = Math.max(0, Math.floor((Math.min(az, bz, cz) - oz) / cell));
@@ -606,7 +724,8 @@ function buildWalkField(nodeName: string, merged: THREE.Object3D): WalkField {
             ) {
               continue;
             }
-            (spanLists[k] ??= []).push(yMin, yMax);
+            if (underStair && inside && Math.abs(px) < 4) (spanLists[k] ??= []).push(y - half, y);
+            else (spanLists[k] ??= []).push(yMin, yMax);
           }
         }
       }
@@ -657,26 +776,34 @@ function buildWalkField(nodeName: string, merged: THREE.Object3D): WalkField {
     for (const [k, v] of fill) floors[k] = Float32Array.of(v);
   }
 
-  // Bridge narrow seams (≤ 0.5 m) between two raised surfaces of similar height, e.g. the slit
-  // between a stair's last step and the terrace it leads to, so the player doesn't fall in.
-  const topOf = (k: number): number => {
-    const f = floors[k];
-    return f ? f[0] : -Infinity;
-  };
+  // Bridge narrow seams (≤ 0.5 m) between two surfaces of similar height, e.g. the slit between
+  // a stair's last step and the threshold it leads to, so the player doesn't fall in. Every level is
+  // checked, not just the highest one, because doorways sit under lintels and roofs.
   const bridges: [number, number][] = [];
+  const open = (k: number, level: number): boolean => {
+    const f = floors[k];
+    return !f || f.every((v) => v < level - LANDMARK_HEADROOM || v > level + LANDMARK_STEP);
+  };
   for (let zi = 0; zi < rows; zi++) {
     for (let xi = 0; xi < cols; xi++) {
       const k = zi * cols + xi;
-      const here = topOf(k);
       for (const [dx, dz] of [[1, 0], [0, 1]] as const) {
         for (let gap = 1; gap <= 2; gap++) {
           const ax = xi - dx, az = zi - dz, bx = xi + dx * gap, bz = zi + dz * gap;
           if (ax < 0 || az < 0 || bx >= cols || bz >= rows) continue;
-          const a = topOf(az * cols + ax);
-          const b = topOf(bz * cols + bx);
-          if (a === -Infinity || b === -Infinity || Math.abs(a - b) > LANDMARK_STEP) continue;
-          const level = Math.min(a, b);
-          if (level - here > LANDMARK_STEP) bridges.push([k, level]);
+          const fa = floors[az * cols + ax];
+          const fb = floors[bz * cols + bx];
+          if (!fa || !fb) continue;
+          for (const a of fa) {
+            for (const b of fb) {
+              const level = Math.min(a, b);
+              if (Math.abs(a - b) > LANDMARK_STEP || !open(k, level)) continue;
+              let empty = true;
+              for (let g = 1; g < gap; g++) if (!open(k + g * (dz * cols + dx), level)) empty = false;
+              if (!empty) continue;
+              for (let g = 0; g < gap; g++) bridges.push([k + g * (dz * cols + dx), level]);
+            }
+          }
         }
       }
     }
@@ -684,7 +811,7 @@ function buildWalkField(nodeName: string, merged: THREE.Object3D): WalkField {
   for (const [k, v] of bridges) {
     const f = floors[k];
     if (!f) floors[k] = Float32Array.of(v);
-    else if (v > f[0]) floors[k] = Float32Array.from([v, ...f]);
+    else if (open(k, v)) floors[k] = Float32Array.from([...f, v]).sort().reverse();
   }
 
   // Front ground level: median of the front rows' lowest floor across the central 40% of the width.
@@ -749,6 +876,10 @@ export interface LandmarkWalk {
   standAt(x: number, z: number, fromY: number, reach: number): number | null;
   /** Highest solid point of the landmark at (x, z) (roof, wall top…); -Infinity off the footprint. */
   topAt(x: number, z: number): number;
+  /** Lowest solid surface more than 2 m above y at (x, z) (ceiling, vault, roof); Infinity under open sky. */
+  ceilingAbove(x: number, z: number, y: number): number;
+  /** True when solid geometry crosses the vertical interval [y0, y1] at (x, z). */
+  solidBetween(x: number, z: number, y0: number, y1: number): boolean;
 }
 
 let activeWalk: LandmarkWalk | null = null;
@@ -770,6 +901,7 @@ function makeLandmarkWalk(venue: VenueTheme, f: WalkField, offX: number, offY: n
     maxX: f.maxX + offX,
     minZ: f.minZ + offZ,
     maxZ: f.maxZ + offZ,
+    ...({ _dbg: (x: number, z: number) => { const k = cellOf(x, z); return k < 0 ? null : { f: Array.from(f.floors[k] ?? [], (v) => +(v + offY).toFixed(2)), s: Array.from(f.spans[k] ?? [], (v) => +(v + offY).toFixed(2)) }; } } as object),
     covers(x: number, z: number): boolean {
       return cellOf(x, z) >= 0;
     },
@@ -782,6 +914,28 @@ function makeLandmarkWalk(venue: VenueTheme, f: WalkField, offX: number, offY: n
       const sp = f.spans[k];
       if (sp) for (let j = 1; j < sp.length; j += 2) if (sp[j] > top) top = sp[j];
       return top === -Infinity ? -Infinity : top + offY;
+    },
+    ceilingAbove(x: number, z: number, y: number): number {
+      const k = cellOf(x, z);
+      if (k < 0) return Infinity;
+      const from = y - offY + 2;
+      let low = Infinity;
+      const fl = f.floors[k];
+      if (fl) for (let j = 0; j < fl.length; j++) if (fl[j] > from && fl[j] < low) low = fl[j];
+      const sp = f.spans[k];
+      if (sp) for (let j = 0; j < sp.length; j += 2) if (sp[j] > from && sp[j] < low) low = sp[j];
+      return low === Infinity ? Infinity : low + offY;
+    },
+    solidBetween(x: number, z: number, y0: number, y1: number): boolean {
+      const k = cellOf(x, z);
+      if (k < 0) return false;
+      const lo = y0 - offY;
+      const hi = y1 - offY;
+      const fl = f.floors[k];
+      if (fl) for (let j = 0; j < fl.length; j++) if (fl[j] >= lo && fl[j] <= hi) return true;
+      const sp = f.spans[k];
+      if (sp) for (let j = 0; j < sp.length; j += 2) if (sp[j + 1] >= lo && sp[j] <= hi) return true;
+      return false;
     },
     standAt(x: number, z: number, fromY: number, reach: number): number | null {
       const k = cellOf(x, z);
