@@ -43,6 +43,10 @@ interface LandmarkSpec {
    * ground is levelled with the plaza and the player can walk on it (stairs, terraces, hills).
    */
   walkable?: { frontZ: number };
+  /** Backdrop (not walkable): put its front edge at this z instead of centring it on `z`. */
+  backdropFrontZ?: number;
+  /** Story backdrop only: the open world already shows this monument at its own venue. */
+  storyOnly?: boolean;
 }
 
 const VENUE_LANDMARKS: Partial<Record<VenueTheme, LandmarkSpec>> = {
@@ -65,11 +69,15 @@ const VENUE_LANDMARKS: Partial<Record<VenueTheme, LandmarkSpec>> = {
     hideBackdropZ: -7.2,
   },
   taller_guayasamin_1950: {
-    pack: 'sierra',
+    // The house faces the Basílica: the same real-scale HD model as basilica_quito, across the street.
+    pack: 'hd2',
     nodeName: 'LM_Basilica',
-    targetHeight: 28,
+    scale: 1,
     x: 0,
-    z: -24.5,
+    z: -40,
+    backdropFrontZ: -40,
+    storyOnly: true,
+    hideBackdropZ: -10,
   },
   basilica_quito: {
     pack: 'hd2',
@@ -771,8 +779,9 @@ function* buildMergedLandmark(
   nodeName: string,
   root: THREE.Object3D,
   mats: Record<string, THREE.MeshStandardMaterial>,
+  cacheKey: string,
 ): BuildSteps<THREE.Group> {
-  const cached = mergedCache.get(nodeName);
+  const cached = mergedCache.get(cacheKey);
   if (cached) return cached.clone(true);
 
   const buckets = new Map<THREE.MeshStandardMaterial, THREE.Mesh[]>();
@@ -824,7 +833,7 @@ function* buildMergedLandmark(
     group.add(mesh);
     yield 'work';
   }
-  mergedCache.set(nodeName, group);
+  mergedCache.set(cacheKey, group);
   return group.clone(true);
 }
 
@@ -858,8 +867,8 @@ const LANDMARK_HEADROOM = 1.7;
 const SWIM_REACH = 40;
 const walkFieldCache = new Map<string, WalkField>();
 
-function* buildWalkField(nodeName: string, merged: THREE.Object3D): BuildSteps<WalkField> {
-  const hit = walkFieldCache.get(nodeName);
+function* buildWalkField(nodeName: string, merged: THREE.Object3D, cacheKey: string): BuildSteps<WalkField> {
+  const hit = walkFieldCache.get(cacheKey);
   if (hit) return hit;
   const box = new THREE.Box3().setFromObject(merged);
   const cell = WALK_CELL;
@@ -1098,7 +1107,7 @@ function* buildWalkField(nodeName: string, merged: THREE.Object3D): BuildSteps<W
   samples.sort((p, q) => p - q);
   const frontY = samples.length ? samples[Math.floor(samples.length / 2)] : box.min.y;
   const field: WalkField = { minX: ox, minZ: oz, maxX: box.max.x, maxZ: box.max.z, cell, cols, rows, floors, spans, water, frontY };
-  walkFieldCache.set(nodeName, field);
+  walkFieldCache.set(cacheKey, field);
   return field;
 }
 
@@ -1316,12 +1325,14 @@ function* mountLandmark(
 
   const mats = getLandmarkMaterials(aniso);
   holder.updateMatrixWorld(true);
-  const merged = yield* buildMergedLandmark(spec.nodeName, clone, mats);
+  // Packs reuse node names (the old and the HD Basílica are both LM_Basilica) and the merge bakes the scale in.
+  const cacheKey = `${spec.pack}:${spec.nodeName}:${s.toFixed(5)}`;
+  const merged = yield* buildMergedLandmark(spec.nodeName, clone, mats, cacheKey);
   holder.remove(inner);
   holder.add(merged);
 
   if (spec.walkable) {
-    const field = yield* buildWalkField(spec.nodeName, merged);
+    const field = yield* buildWalkField(spec.nodeName, merged, cacheKey);
     // The HD3 hills rest on large flats at their front level: lift them a hair so they never z-fight the venue ground.
     const offY = -field.frontY + (spec.pack === 'hd3' ? 0.02 : 0);
     const offZ = spec.walkable.frontZ - field.maxZ;
@@ -1334,7 +1345,10 @@ function* mountLandmark(
     // Guarantee EVERY non-walkable GLB landmark's front edge stays strictly behind the playable plaza (z <= -8.8)
     // so domes/buildings like LM_AgoraArbolito (Oct 2019) never jut over the player or objectives!
     const maxAllowedFrontZ = spec.nodeName === 'LM_EstadioAtahualpa' ? -18.0 : -8.8;
-    const safeZ = Math.min(spec.z, maxAllowedFrontZ - scaledHalfDepth);
+    const safeZ =
+      spec.backdropFrontZ !== undefined
+        ? Math.min(spec.backdropFrontZ, maxAllowedFrontZ) - scaledHalfDepth
+        : Math.min(spec.z, maxAllowedFrontZ - scaledHalfDepth);
     holder.position.set(spec.x, 0, safeZ);
   }
   holder.rotation.y = spec.rotY ?? 0;
@@ -1373,7 +1387,7 @@ export function* mountVenueLandmarkSteps(
   aniso: number,
 ): BuildSteps<MountedLandmark | null> {
   const spec = VENUE_LANDMARKS[venue];
-  if (!spec) return null;
+  if (!spec || spec.storyOnly) return null;
   let pack = packCache.get(spec.pack) ?? null;
   if (!pack) {
     let settled = false;
