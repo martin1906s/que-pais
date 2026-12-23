@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import type { CharacterLook } from '../types';
 import type { AnimatedCharacterRig } from './characters';
@@ -42,7 +43,7 @@ const REQUIRED_GLB_JOINTS = ['clavicleL', 'clavicleR', 'fingersL', 'fingersR', '
 function loadAssets(): Promise<GlbAssets | null> {
   if (cachedAssets) return Promise.resolve(cachedAssets);
   if (!loadPromise) {
-    const loader = new GLTFLoader();
+    const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
     loadPromise = loadOne(loader, CHULLA_GLB_URL).then(async (heroScene) => {
       if (!heroScene || !REQUIRED_GLB_JOINTS.every((name) => heroScene.getObjectByName(name))) return null;
       const [outfitsScene, extraScene] = await Promise.all([
@@ -63,8 +64,8 @@ function loadAssets(): Promise<GlbAssets | null> {
   return loadPromise;
 }
 
-export function preloadChullaGlb(): void {
-  void loadAssets();
+export function preloadChullaGlb(): Promise<unknown> {
+  return loadAssets();
 }
 
 export function supportsChullaGlb(_look: CharacterLook): boolean {

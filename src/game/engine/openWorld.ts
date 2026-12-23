@@ -1,0 +1,439 @@
+import * as THREE from 'three';
+import { ERAS } from '../eras';
+import type { VenueTheme } from '../types';
+import { cancelVenueLandmark, LANDMARK_STEP, mountVenueLandmarkSteps, type BuildSteps, type LandmarkWalk } from './glbLandmarks';
+import { LandmarkNpcs } from './landmarkNpcs';
+import { batchStatic } from './openWorldBatch';
+import { WORLD_BOUNDS, WORLD_VENUES, type WorldVenue } from './openWorldLayout';
+import { createSilhouette, WorldFauna } from './openWorldScenery';
+import { baseHeight, rectDistance, terrainHeight, WorldTerrain } from './openWorldTerrain';
+import { releaseGpuBuffers, type PlazaWorldHandles, type VenueDecor } from './plazaWorld';
+
+const LOW_POWER = typeof window !== 'undefined' && (window.matchMedia('(pointer: coarse)').matches || navigator.hardwareConcurrency <= 4);
+const LOAD_DISTANCE = LOW_POWER ? 110 : 140;
+const UNLOAD_DISTANCE = LOAD_DISTANCE + 80;
+const SHOW_DISTANCE = LOW_POWER ? 60 : 80;
+const HIDE_DISTANCE = SHOW_DISTANCE + 20;
+const MAX_MOUNTED = LOW_POWER ? 2 : 3;
+const KEEP_BONUS = 30;
+const NPC_RANGE = 24;
+const FRAME_BUDGET_MS = 4;
+const BOOST_BUDGET_MS = 40;
+const BLOCK_CELL = 0.4;
+const REVEAL_PER_FRAME = 3;
+const VISITED_KEY = 'carondelet_openworld_visited';
+
+export interface OpenWorldDeps {
+  scene: THREE.Scene;
+  camera: THREE.PerspectiveCamera;
+  renderer: THREE.WebGLRenderer;
+  plaza: PlazaWorldHandles;
+  shadowTex: THREE.CanvasTexture;
+  onArrive: (name: string) => void;
+}
+
+interface Mounted {
+  root: THREE.Group;
+  decor: VenueDecor;
+  details: THREE.Object3D[];
+  holder: THREE.Object3D | null;
+  walk: LandmarkWalk | null;
+  worldWalk: LandmarkWalk | null;
+  blocked: Uint8Array;
+  cols: number;
+  npcs: LandmarkNpcs | null;
+}
+
+interface Slot {
+  venue: WorldVenue;
+  baseY: number;
+  silhouette: THREE.Mesh;
+  mounted: Mounted | null;
+}
+
+const local = new THREE.Vector3();
+const inPlaza = (lx: number, lz: number): boolean => Math.abs(lx) <= 26 && lz >= -7.7 && lz <= 29;
+
+function translateWalk(walk: LandmarkWalk, ox: number, oy: number, oz: number): LandmarkWalk {
+  return {
+    venue: walk.venue,
+    minX: walk.minX + ox,
+    maxX: walk.maxX + ox,
+    minZ: walk.minZ + oz,
+    maxZ: walk.maxZ + oz,
+    covers: (x, z) => walk.covers(x - ox, z - oz),
+    standAt: (x, z, fromY, reach) => {
+      const s = walk.standAt(x - ox, z - oz, fromY - oy, reach);
+      return s === null ? null : s + oy;
+    },
+    topAt: (x, z) => walk.topAt(x - ox, z - oz) + oy,
+    ceilingAbove: (x, z, y) => walk.ceilingAbove(x - ox, z - oz, y - oy) + oy,
+    solidBetween: (x, z, y0, y1) => walk.solidBetween(x - ox, z - oz, y0 - oy, y1 - oy),
+  };
+}
+
+function* rasterizeBlocked(root: THREE.Object3D, venue: WorldVenue, out: Uint8Array, cols: number): BuildSteps<void> {
+  const meshes: THREE.Mesh[] = [];
+  root.traverseVisible((o) => {
+    if ((o as THREE.Mesh).isMesh) meshes.push(o as THREE.Mesh);
+  });
+  root.updateMatrixWorld(true);
+  const rows = out.length / cols;
+  const a = new THREE.Vector3();
+  const b = new THREE.Vector3();
+  const c = new THREE.Vector3();
+  const p = new THREE.Vector3();
+  const matrix = new THREE.Matrix4();
+  let work = 0;
+  for (const mesh of meshes) {
+    const pos = mesh.geometry.getAttribute('position');
+    if (!pos) continue;
+    const index = mesh.geometry.getIndex();
+    const count = index ? index.count : pos.count;
+    const instanced = mesh as THREE.InstancedMesh;
+    const instances = instanced.isInstancedMesh ? instanced.count : 1;
+    for (let n = 0; n < instances; n++) {
+      if (instanced.isInstancedMesh) {
+        instanced.getMatrixAt(n, matrix);
+        matrix.premultiply(mesh.matrixWorld);
+      } else matrix.copy(mesh.matrixWorld);
+      for (let t = 0; t + 2 < count; t += 3) {
+        a.fromBufferAttribute(pos, index ? index.getX(t) : t).applyMatrix4(matrix);
+        b.fromBufferAttribute(pos, index ? index.getX(t + 1) : t + 1).applyMatrix4(matrix);
+        c.fromBufferAttribute(pos, index ? index.getX(t + 2) : t + 2).applyMatrix4(matrix);
+        work += 1;
+        if (Math.max(a.y, b.y, c.y) >= 0.7 && Math.min(a.y, b.y, c.y) <= 1.6) {
+          const longest = Math.max(a.distanceTo(b), b.distanceTo(c), c.distanceTo(a));
+          const steps = Math.min(120, Math.max(1, Math.ceil(longest / BLOCK_CELL)));
+          for (let i = 0; i <= steps; i++) {
+            for (let j = 0; j <= steps - i; j++) {
+              p.copy(a).multiplyScalar(1 - (i + j) / steps).addScaledVector(b, i / steps).addScaledVector(c, j / steps);
+              if (p.y < 0.7 || p.y > 1.6) continue;
+              const xi = Math.floor((p.x + venue.halfX) / BLOCK_CELL);
+              const zi = Math.floor((p.z - venue.zMin) / BLOCK_CELL);
+              if (xi >= 0 && zi >= 0 && xi < cols && zi < rows) out[zi * cols + xi] = 1;
+            }
+          }
+          work += steps;
+        }
+        if (work > 3000) {
+          work = 0;
+          yield 'work';
+        }
+      }
+    }
+  }
+}
+
+function readVisited(): VenueTheme[] {
+  try {
+    const raw = JSON.parse(localStorage.getItem(VISITED_KEY) ?? '[]');
+    return Array.isArray(raw) ? raw : [];
+  } catch {
+    return [];
+  }
+}
+
+export class OpenWorld {
+  private group = new THREE.Group();
+  private terrain = new WorldTerrain();
+  private fauna = new WorldFauna();
+  private slots: Slot[];
+  private job: { slot: Slot; steps: BuildSteps<void> } | null = null;
+  private visited = new Set<VenueTheme>(['carondelet', ...readVisited()]);
+  private current: VenueTheme | null = 'carondelet';
+  private disposed = false;
+  private boost = true;
+  private frame = 0;
+  private resolveReady: () => void = () => {};
+  readonly spawnReady = new Promise<void>((resolve) => {
+    this.resolveReady = resolve;
+  });
+
+  constructor(private deps: OpenWorldDeps) {
+    this.slots = WORLD_VENUES.map((venue) => {
+      const baseY = baseHeight(venue.x);
+      const silhouette = createSilhouette(venue.silhouette);
+      silhouette.position.set(venue.x, baseY - 0.5, venue.z);
+      this.group.add(silhouette);
+      return { venue, baseY, silhouette, mounted: null };
+    });
+    this.group.add(this.terrain.group, this.fauna.group);
+    deps.scene.add(this.group);
+    cancelVenueLandmark();
+  }
+
+  get spawnY(): number {
+    return baseHeight(0);
+  }
+
+  update(dt: number, elapsed: number, player: THREE.Vector3): void {
+    this.frame++;
+    this.deps.plaza.setOpenWorld(player);
+    this.terrain.update(player.x, player.z, this.boost ? BOOST_BUDGET_MS / 2 : FRAME_BUDGET_MS / 2);
+    this.fauna.update(player.x, player.z, elapsed);
+
+    const near: { slot: Slot; rank: number }[] = [];
+    for (const slot of this.slots) {
+      const d = rectDistance(player.x, player.z, slot.venue);
+      if (d < (slot.mounted ? UNLOAD_DISTANCE : LOAD_DISTANCE)) near.push({ slot, rank: slot.mounted ? d - KEEP_BONUS : d });
+      if (d === 0 && this.current !== slot.venue.id) this.arrive(slot.venue);
+    }
+    near.sort((a, b) => a.rank - b.rank);
+    const wanted = near.slice(0, MAX_MOUNTED).map((n) => n.slot);
+
+    for (const slot of this.slots) {
+      const mounted = slot.mounted;
+      if (!mounted) continue;
+      if (wanted.includes(slot)) this.animate(slot, mounted, rectDistance(player.x, player.z, slot.venue), dt, elapsed, player);
+      else this.unmount(slot);
+    }
+
+    if (!this.job) {
+      const next = wanted.find((slot) => !slot.mounted);
+      if (next) this.job = { slot: next, steps: this.mount(next) };
+    }
+    this.runJob();
+    if (this.boost && !this.job && !this.terrain.busy) {
+      this.boost = false;
+      this.resolveReady();
+    }
+  }
+
+  private runJob(): void {
+    if (!this.job) return;
+    const start = performance.now();
+    const budget = this.boost ? BOOST_BUDGET_MS : FRAME_BUDGET_MS;
+    do {
+      const step = this.job.steps.next();
+      if (step.done) {
+        this.job = null;
+        return;
+      }
+      if (step.value === 'wait') return;
+    } while (performance.now() - start < budget);
+  }
+
+  private *mount(slot: Slot): BuildSteps<void> {
+    const { venue, baseY } = slot;
+    const era = ERAS.find((e) => e.venue === venue.id);
+    if (!era) return;
+    const aniso = this.deps.renderer.capabilities.getMaxAnisotropy();
+    const decor = this.deps.plaza.buildVenueDecor(era, aniso);
+    const root = decor.group;
+    yield 'work';
+    const landmark = yield* mountVenueLandmarkSteps(venue.id, root, aniso);
+    if (this.disposed) return;
+    let holder = root.children.find((c) => c.name.startsWith('GLB_')) ?? null;
+    const box = new THREE.Box3();
+    const center = new THREE.Vector3();
+    for (const child of [...root.children]) {
+      if (child === holder) continue;
+      box.setFromObject(child);
+      box.getCenter(center);
+      if (!child.visible || box.isEmpty() || Math.abs(center.x) > venue.halfX || center.z < Math.max(venue.zMin, -36) || center.z > venue.zMax) {
+        root.remove(child);
+      }
+    }
+    yield 'work';
+    const cols = Math.ceil((venue.halfX * 2) / BLOCK_CELL);
+    const blocked = new Uint8Array(cols * Math.ceil((venue.zMax - venue.zMin) / BLOCK_CELL));
+    const walk = landmark?.walk ?? null;
+    if (holder && !walk && box.setFromObject(holder).min.z < venue.zMin) {
+      root.remove(holder);
+      holder = null;
+    }
+    if (holder && walk) root.remove(holder);
+    yield* rasterizeBlocked(root, venue, blocked, cols);
+    if (this.disposed) return;
+    const lights: THREE.Object3D[] = [];
+    root.traverse((o) => {
+      if ((o as THREE.Light).isLight) lights.push(o);
+    });
+    for (const light of lights) light.removeFromParent();
+    const details = yield* batchStatic(root, root.children.filter((c) => c !== holder));
+    if (this.disposed) return;
+    if (holder && walk) root.add(holder);
+    root.traverse((o) => {
+      o.castShadow = false;
+    });
+
+    const floor = new THREE.Mesh(decor.floorGeometry, decor.floorMaterial);
+    floor.rotation.x = -Math.PI / 2;
+    floor.position.set(0, 0, 5);
+    floor.receiveShadow = true;
+    const curb = new THREE.Mesh(decor.curbGeometry, decor.curbMaterial);
+    curb.position.set(0, -0.1, 5);
+    curb.receiveShadow = true;
+    root.add(floor, curb);
+    root.position.set(venue.x, baseY, venue.z);
+    root.updateMatrixWorld(true);
+
+    const reveal = [floor, curb, ...details];
+    if (holder) {
+      const merged = holder.children.flatMap((c) => (c.children.length ? c.children : [c]));
+      reveal.unshift(...merged);
+    }
+    const hidden = reveal.filter((o) => o.visible);
+
+    let compiled = false;
+    const done = () => {
+      compiled = true;
+    };
+    this.deps.renderer.compileAsync(root, this.deps.camera, this.deps.scene).then(done, done);
+    while (!compiled) yield 'wait';
+    if (this.disposed) return;
+
+    for (const o of hidden) o.visible = false;
+    this.group.add(root);
+    let npcs: LandmarkNpcs | null = null;
+    if (landmark && walk) {
+      npcs = new LandmarkNpcs({
+        walk: () => walk,
+        range: NPC_RANGE,
+        toWorld: (_venue, x, y, z) => new THREE.Vector3(x, y, z).applyMatrix4(landmark.matrix),
+      });
+    }
+    const mounted: Mounted = {
+      root,
+      decor,
+      details,
+      holder,
+      walk,
+      worldWalk: walk ? translateWalk(walk, venue.x, baseY, venue.z) : null,
+      blocked,
+      cols,
+      npcs,
+    };
+    while (hidden.length) {
+      for (const o of hidden.splice(0, REVEAL_PER_FRAME)) o.visible = true;
+      yield 'wait';
+    }
+    slot.silhouette.visible = false;
+    slot.mounted = mounted;
+  }
+
+  private animate(slot: Slot, mounted: Mounted, distance: number, dt: number, elapsed: number, player: THREE.Vector3): void {
+    mounted.root.visible = distance < (mounted.root.visible ? HIDE_DISTANCE : SHOW_DISTANCE);
+    slot.silhouette.visible = !mounted.root.visible;
+    if (distance > 60) return;
+    mounted.decor.animate(elapsed);
+    local.set(player.x - slot.venue.x, player.y - slot.baseY, player.z - slot.venue.z);
+    mounted.npcs?.update(slot.venue.id, dt, elapsed, local, mounted.root, this.deps.shadowTex, () => []);
+  }
+
+  private unmount(slot: Slot): void {
+    const mounted = slot.mounted;
+    if (!mounted) return;
+    this.group.remove(mounted.root);
+    for (const o of mounted.details) releaseGpuBuffers(o);
+    if (mounted.holder) releaseGpuBuffers(mounted.holder);
+    for (const texture of mounted.decor.textures) texture.dispose();
+    slot.mounted = null;
+    slot.silhouette.visible = true;
+  }
+
+  private arrive(venue: WorldVenue): void {
+    this.current = venue.id;
+    this.visited.add(venue.id);
+    this.deps.onArrive(venue.name);
+    try {
+      localStorage.setItem(VISITED_KEY, JSON.stringify([...this.visited]));
+    } catch {
+      console.warn('[openWorld] Could not save visited venues');
+    }
+  }
+
+  private slotAt(x: number, z: number, grow = 0): Slot | null {
+    return this.slots.find((s) => rectDistance(x, z, s.venue, grow) === 0) ?? null;
+  }
+
+  standAt(x: number, z: number, fromY: number, reach: number): number | null {
+    if (x < WORLD_BOUNDS.minX || x > WORLD_BOUNDS.maxX || z < WORLD_BOUNDS.minZ || z > WORLD_BOUNDS.maxZ) return null;
+    const slot = this.slotAt(x, z);
+    const ground = terrainHeight(x, z);
+    if (!slot) return ground < 0.5 ? null : ground;
+    const { venue, baseY, mounted } = slot;
+    const lx = x - venue.x;
+    const lz = z - venue.z;
+    if (venue.water && Math.abs(lx) < 40 && lz > 15.8) return null;
+    const floor = inPlaza(lx, lz) ? baseY : ground;
+    const walk = mounted?.worldWalk;
+    if (walk && walk.covers(x, z)) {
+      const g = walk.standAt(x, z, fromY, reach);
+      if (g !== null) return g;
+      const empty = walk.topAt(x, z) === -Infinity;
+      if (fromY > baseY + LANDMARK_STEP || (!empty && !inPlaza(lx, lz))) return null;
+    }
+    if (mounted && fromY < baseY + 1.5) {
+      const xi = Math.floor((lx + venue.halfX) / BLOCK_CELL);
+      const zi = Math.floor((lz - venue.zMin) / BLOCK_CELL);
+      if (mounted.blocked[zi * mounted.cols + xi]) return null;
+    }
+    return ground < 0.5 ? null : floor;
+  }
+
+  groundY(x: number, z: number, fromY: number): number {
+    return this.standAt(x, z, fromY, 0.05) ?? terrainHeight(x, z);
+  }
+
+  move(px: number, pz: number, py: number, nx: number, nz: number, reach: number): { x: number; z: number } {
+    const free = (x: number, z: number): boolean => {
+      const r = 0.3;
+      for (const [dx, dz] of [[0, 0], [r, 0], [-r, 0], [0, r], [0, -r]]) {
+        const g = this.standAt(x + dx, z + dz, py, reach);
+        if (g === null) return false;
+        if (g - py > reach + Math.hypot(x + dx - px, z + dz - pz) * 1.3) return false;
+      }
+      return !this.terrain.blockedByTree(x, z, 0.3);
+    };
+    if (free(nx, nz)) return { x: nx, z: nz };
+    if (free(nx, pz)) return { x: nx, z: pz };
+    if (free(px, nz)) return { x: px, z: nz };
+    if (!free(px, pz) && this.standAt(nx, nz, py, reach) !== null) return { x: nx, z: nz };
+    return { x: px, z: pz };
+  }
+
+  walkAt(x: number, z: number): LandmarkWalk | null {
+    return this.slotAt(x, z, 20)?.mounted?.worldWalk ?? null;
+  }
+
+  cameraFloor(x: number, z: number): number {
+    return terrainHeight(x, z) + 0.6;
+  }
+
+  fastTravel(id: VenueTheme): { x: number; y: number; z: number } | null {
+    const slot = this.slots.find((s) => s.venue.id === id);
+    if (!slot || !this.visited.has(id)) return null;
+    this.current = id;
+    return { x: slot.venue.x, y: slot.baseY, z: slot.venue.z + 1.5 };
+  }
+
+  snapshot(x: number, z: number) {
+    const slot = this.slotAt(x, z);
+    return {
+      venueId: slot?.venue.id ?? null,
+      venueName: slot?.venue.name ?? null,
+      visited: [...this.visited],
+    };
+  }
+
+  stats() {
+    return {
+      mounted: this.slots.filter((s) => s.mounted).map((s) => s.venue.id),
+      loading: this.job?.slot.venue.id ?? null,
+      chunks: this.terrain.chunkCount,
+    };
+  }
+
+  dispose(): void {
+    this.disposed = true;
+    this.job = null;
+    this.resolveReady();
+    for (const slot of this.slots) this.unmount(slot);
+    this.terrain.dispose();
+    this.fauna.dispose();
+    this.group.removeFromParent();
+    this.deps.plaza.setOpenWorld(null);
+  }
+}

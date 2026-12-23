@@ -127,7 +127,7 @@ const VENUE_SPOTS: Partial<Record<VenueTheme, Spot[]>> = {
     folk('visitor', 152, 60, 418, 2),
     folk('visitor', 158, 60, 404, 5),
     folk('stand', 146, 60, 402, 3),
-    folk('visitor', 161.6, 75.2, 412, 4),
+    folk('visitor', 162.75, 60, 411.95, 4),
   ],
   laguna_quilotoa: [
     folk('stand', 247, 30, 66, 3),
@@ -185,6 +185,13 @@ export class LandmarkNpcs {
   private walk: LandmarkWalk | null = null;
   private npcs: Npc[] = [];
 
+  constructor(
+    private source: { walk: typeof getLandmarkWalk; toWorld: typeof landmarkLocalToWorld; range?: number } = {
+      walk: getLandmarkWalk,
+      toWorld: landmarkLocalToWorld,
+    },
+  ) {}
+
   update(
     venue: VenueTheme,
     dt: number,
@@ -192,9 +199,9 @@ export class LandmarkNpcs {
     player: THREE.Vector3,
     parent: THREE.Group,
     shadowTex: THREE.CanvasTexture,
-    avoid: () => { x: number; z: number }[],
+    avoid: () => { x: number; y?: number; z: number }[],
   ): void {
-    const walk = getLandmarkWalk(venue);
+    const walk = this.source.walk(venue);
     if (!walk) return;
     if (walk !== this.walk || this.group.parent !== parent) {
       this.walk = walk;
@@ -208,7 +215,7 @@ export class LandmarkNpcs {
     walk: LandmarkWalk,
     parent: THREE.Group,
     shadowTex: THREE.CanvasTexture,
-    avoid: { x: number; z: number }[],
+    avoid: { x: number; y?: number; z: number }[],
   ): void {
     this.group.removeFromParent();
     this.group = new THREE.Group();
@@ -217,7 +224,7 @@ export class LandmarkNpcs {
     this.npcs = [];
     const taken: THREE.Vector3[] = [];
     for (const [index, s] of (VENUE_SPOTS[venue] ?? []).entries()) {
-      const target = landmarkLocalToWorld(venue, ...s.at);
+      const target = this.source.toWorld(venue, ...s.at);
       if (!target) continue;
       let at: THREE.Vector3 | null = null;
       for (const [dx, dz] of NUDGES) {
@@ -225,7 +232,7 @@ export class LandmarkNpcs {
         const z = target.z + dz;
         const g = standable(walk, x, z, target.y);
         if (g === null) continue;
-        if (avoid.some((p) => g < 2 && Math.hypot(p.x - x, p.z - z) < CLEARANCE)) continue;
+        if (avoid.some((p) => Math.abs(g - (p.y ?? 0)) < 2 &&Math.hypot(p.x - x, p.z - z) < CLEARANCE)) continue;
         if (taken.some((p) => Math.abs(p.y - g) < 2 && Math.hypot(p.x - x, p.z - z) < CLEARANCE)) continue;
         at = new THREE.Vector3(x, g, z);
         break;
@@ -263,7 +270,7 @@ export class LandmarkNpcs {
 
   private animate(npc: Npc, dt: number, elapsed: number, player: THREE.Vector3): void {
     const { rig, kind } = npc;
-    const near = Math.abs(npc.y - player.y) < VIEW_HEIGHT && Math.hypot(npc.homeX - player.x, npc.homeZ - player.z) < VIEW_RANGE;
+    const near = Math.abs(npc.y - player.y) < VIEW_HEIGHT && Math.hypot(npc.homeX - player.x, npc.homeZ - player.z) < (this.source.range ?? VIEW_RANGE);
     rig.root.visible = near;
     if (!near) return;
 

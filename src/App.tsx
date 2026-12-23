@@ -45,6 +45,7 @@ import type {
   RunStats,
   SaveProgress,
   ShopUpgradeId,
+  VenueTheme,
 } from './game/types';
 
 function createInitialHud(save: SaveProgress): HudSnapshot {
@@ -138,6 +139,7 @@ export default function App() {
   const [streakOpen, setStreakOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [howToPlayOpen, setHowToPlayOpen] = useState(false);
+  const [sceneLoading, setSceneLoading] = useState(true);
 
   // 5.1 Fast 10-second first impression: don't block gameplay with a forced tutorial modal on first tap.
   // Players can still open HowToPlayModal anytime via the '?' button in TitleScreen or GameHud.
@@ -159,12 +161,12 @@ export default function App() {
       if (phase === 'title' || phase === 'episodes') summaryShownForRef.current = null;
       return;
     }
-    if (summaryShownForRef.current === hud.eraId) return;
+    if (hud.isFreeRoam || summaryShownForRef.current === hud.eraId) return;
     summaryShownForRef.current = hud.eraId;
     summaryAutoPausedRef.current = true;
     engineRef.current?.setPaused(true);
     setSummaryEraId(hud.eraId);
-  }, [phase, hud.eraId]);
+  }, [phase, hud.eraId, hud.isFreeRoam]);
 
   const commitSave = useCallback((updater: (prev: SaveProgress) => SaveProgress) => {
     const updated = updater(saveRef.current);
@@ -308,6 +310,7 @@ export default function App() {
           setSave(updated);
           persistSaveProgress(updated);
         },
+        onSceneLoading: setSceneLoading,
         onToggleSummary: () => {
           setSummaryEraId((prev) => (prev ? null : hudEraIdRef.current));
         },
@@ -516,10 +519,14 @@ export default function App() {
     engineRef.current?.startEndlessMode();
   }, []);
 
-  const handleStartFreeRoam = useCallback((eraIdx: number) => {
+  const handleStartFreeRoam = useCallback(() => {
     setSummaryEraId(null);
     document.body.dataset.state = 'playing';
-    engineRef.current?.startFreeRoam(eraIdx);
+    engineRef.current?.startFreeRoam();
+  }, []);
+
+  const handleFastTravel = useCallback((venue: VenueTheme) => {
+    engineRef.current?.fastTravel(venue);
   }, []);
 
   const handleToggleFreeRoamVehicle = useCallback(() => {
@@ -652,6 +659,11 @@ export default function App() {
       {/* Isolated WebGL canvas mount */}
       <div ref={canvasMountRef} className="fixed inset-0 w-full h-full" />
 
+      <div className="scene-loader" data-testid="scene-loader" data-loading={sceneLoading} role="status">
+        <span className="scene-loader-spinner" />
+        <span>Cargando…</span>
+      </div>
+
       {phase === 'title' && (
         <TitleScreen
           save={save}
@@ -700,6 +712,7 @@ export default function App() {
           showTutorial={!save.tutorialSeen}
           onDismissTutorial={handleDismissTutorial}
           onExitFreeRoam={handleReturnTitle}
+          onFastTravel={handleFastTravel}
           onToggleFreeRoamVehicle={handleToggleFreeRoamVehicle}
           unlockedUpgrades={save.unlockedUpgrades}
           photoRequest={photoRequest}

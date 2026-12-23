@@ -4,10 +4,11 @@ import { historicalAudio, type AudioPlaybackState } from '../game/historicalAudi
 import { isTouchDevice } from '../game/native';
 import { computeAdjustedActionCost } from '../game/rules';
 import { getPlayerUpgradeModifiers } from '../game/skinsAndShop';
-import type { HudSnapshot, PostcardPose, QuickEmoteId, ShopUpgradeId } from '../game/types';
+import type { HudSnapshot, PostcardPose, QuickEmoteId, ShopUpgradeId, VenueTheme } from '../game/types';
 import { CalloutBanner } from './CalloutBanner';
 import { CutsceneOverlay } from './CutsceneOverlay';
 import { TouchControls } from './TouchControls';
+import { WorldMap } from './WorldMap';
 
 interface GameHudProps {
   hud: HudSnapshot;
@@ -15,6 +16,7 @@ interface GameHudProps {
   showTutorial: boolean;
   onDismissTutorial: () => void;
   onExitFreeRoam: () => void;
+  onFastTravel: (venue: VenueTheme) => void;
   onToggleFreeRoamVehicle?: () => void;
   unlockedUpgrades: ShopUpgradeId[];
   /** Sube cada vez que el menú de pausa pide el modo foto. */
@@ -145,6 +147,7 @@ export function GameHud({
   showTutorial,
   onDismissTutorial,
   onExitFreeRoam,
+  onFastTravel,
   onToggleFreeRoamVehicle,
   unlockedUpgrades,
   photoRequest,
@@ -341,7 +344,7 @@ export function GameHud({
       {/* TOP FLOATING STRIP (zero bulky cards!) */}
       <div className="relative z-10 flex items-start justify-between gap-2">
         {/* Top-Left: brújula pegada a la esquina + tarjeta de estado a su lado */}
-        <div className={`hud-corner shrink-0 ${showMinimap && hud.minimap ? 'has-map' : ''}`}>
+        <div className={`hud-corner shrink-0 ${hud.openWorld || (showMinimap && hud.minimap) ? 'has-map' : ''}`}>
           <div
             className="hud-card"
             role="group"
@@ -392,6 +395,8 @@ export function GameHud({
             )}
           </div>
 
+          {hud.openWorld && <WorldMap world={hud.openWorld} onFastTravel={onFastTravel} />}
+
           {/* Brújula: tú eres la flecha, ★ el objetivo, puntos rojos los represores */}
           {showMinimap && hud.minimap && (
             <div className="hud-map" aria-hidden="true">
@@ -431,7 +436,7 @@ export function GameHud({
 
         {/* Top-Center: Dynamic Floating Objective / Timer / Wave / Event / Combo / Minigame */}
         <div className="flex flex-col items-center gap-1.5 flex-1 min-w-0">
-          {introToastEra === hud.eraIndex && hud.missionSummary ? (
+          {!hud.isFreeRoam && introToastEra === hud.eraIndex && hud.missionSummary ? (
             /* Una sola tarjeta: la misión completa al empezar; luego se encoge en el objetivo */
             <button
               type="button"

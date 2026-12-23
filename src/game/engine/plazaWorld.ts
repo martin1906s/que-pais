@@ -32,6 +32,43 @@ export interface PlazaWorldHandles {
   setStadiumGoalScored: (scored: boolean, maxAnisotropy: number) => void;
   /** Accesibilidad: sirenas y luces de apagón fijas en vez de parpadear. */
   setReduceFlashes: (reduce: boolean) => void;
+  buildVenueDecor: (era: EraDefinition, maxAnisotropy: number) => VenueDecor;
+  setOpenWorld: (center: THREE.Vector3 | null) => void;
+}
+
+export interface VenueDecor {
+  group: THREE.Group;
+  floorGeometry: THREE.BufferGeometry;
+  floorMaterial: THREE.Material;
+  curbGeometry: THREE.BufferGeometry;
+  curbMaterial: THREE.Material;
+  textures: THREE.Texture[];
+  animate: (elapsed: number) => void;
+}
+
+export function releaseGpuBuffers(root: THREE.Object3D): void {
+  root.traverse((o) => {
+    const mesh = o as THREE.Mesh;
+    if (!mesh.isMesh) return;
+    mesh.geometry.dispose();
+    if ((mesh as THREE.InstancedMesh).isInstancedMesh) (mesh as THREE.InstancedMesh).dispose();
+    if ((mesh as THREE.SkinnedMesh).isSkinnedMesh) (mesh as THREE.SkinnedMesh).skeleton.dispose();
+  });
+}
+
+const MIN_SHADOW_RADIUS = 0.15;
+const _shadowScale = new THREE.Vector3();
+
+function skipSmallShadows(root: THREE.Object3D): void {
+  root.updateMatrixWorld(true);
+  root.traverse((o) => {
+    const mesh = o as THREE.Mesh;
+    if (!mesh.isMesh || !mesh.castShadow || (mesh as THREE.InstancedMesh).isInstancedMesh) return;
+    if (!mesh.geometry.boundingSphere) mesh.geometry.computeBoundingSphere();
+    mesh.getWorldScale(_shadowScale);
+    const scale = Math.max(Math.abs(_shadowScale.x), Math.abs(_shadowScale.y), Math.abs(_shadowScale.z));
+    if (mesh.geometry.boundingSphere!.radius * scale < MIN_SHADOW_RADIUS) mesh.castShadow = false;
+  });
 }
 
 export function buildPlazaWorld(
@@ -325,8 +362,10 @@ export function buildPlazaWorld(
   let stadiumCrowdBase: Array<{ x: number; y: number; z: number; phase: number }> = [];
   let stadiumScoreMesh: THREE.Mesh | null = null;
   let currentVenue: VenueTheme | null = null;
+  let decorOnly = false;
 
   const clearVenue = () => {
+    releaseGpuBuffers(venueGroup);
     while (venueGroup.children.length > 0) {
       venueGroup.remove(venueGroup.children[0]);
     }
@@ -350,6 +389,7 @@ export function buildPlazaWorld(
   const addAmbient = (rig: AnimalRig, x: number, y: number, z: number, rotY: number) => {
     rig.root.position.set(x, y, z);
     rig.root.rotation.y = rotY;
+    rig.root.userData.dynamic = true;
     venueGroup.add(rig.root);
     ambientAnimals.push(rig.update);
   };
@@ -584,7 +624,7 @@ export function buildPlazaWorld(
     clearVenue();
     const v = era.venue;
     currentVenue = v;
-    surroundings.setVenue(v);
+    if (!decorOnly) surroundings.setVenue(v);
 
     if (v === 'carondelet' || v === 'gradas_garcia_moreno') {
       plazaFloor.material = mats.cobble;
@@ -1575,6 +1615,7 @@ export function buildPlazaWorld(
         const tortoise = createTortoise(i);
         tortoise.root.position.set(tx, 0, tz);
         tortoise.root.rotation.y = rot;
+        tortoise.root.userData.dynamic = true;
         venueGroup.add(tortoise.root);
         ambientAnimals.push((t) => {
           tortoise.head.rotation.x = Math.max(0, Math.sin(t * 0.21 + i * 2.2)) * 0.75;
@@ -2146,12 +2187,65 @@ export function buildPlazaWorld(
     }
 
     // Upgrade iconic centerpiece with modular Spline GLB landmark when available
-    attachVenueLandmarkGlb(v, venueGroup, aniso);
+    skipSmallShadows(venueGroup);
+    if (!decorOnly) attachVenueLandmarkGlb(v, venueGroup, aniso);
+  };
+
+  const buildVenueDecor = (era: EraDefinition, aniso: number): VenueDecor => {
+    decorOnly = true;
+    buildVenue(era, aniso);
+    const floorMaterial = floorVariant(plazaFloor.material as THREE.Material);
+    plazaFloor.material = floorMaterial;
+    const animals = ambientAnimals;
+    for (const bird of climateBirds) venueGroup.remove(bird.mesh);
+    for (const fly of climateFireflies) venueGroup.remove(fly.mesh);
+    const decor = new THREE.Group();
+    if (venueGroup.children.length) decor.add(...venueGroup.children);
+    const textures = activeSignTextures;
+    activeSignTextures = [];
+    clearVenue();
+    currentVenue = null;
+    decorOnly = false;
+    return {
+      group: decor,
+      floorGeometry: plazaFloorGeo,
+      floorMaterial,
+      curbGeometry: plazaCurb.geometry,
+      curbMaterial: mats.stone,
+      textures,
+      animate: (elapsed) => {
+        for (const update of animals) update(elapsed);
+      },
+    };
+  };
+
+  const setOpenWorld = (center: THREE.Vector3 | null) => {
+    const open = center !== null;
+    const entering = open && plazaFloor.visible;
+    plazaFloor.visible = !open;
+    plazaCurb.visible = !open;
+    outerGround.visible = !open;
+    venueGroup.visible = !open;
+    skyDome.scale.setScalar(open ? 8 : 1);
+    skyDome.renderOrder = open ? -1 : 0;
+    const x = center?.x ?? 0;
+    const y = center?.y ?? 0;
+    const z = center?.z ?? 0;
+    skyDome.position.set(x, y, z);
+    cloudsMesh.position.set(x, open ? y + 45 : 0, z);
+    rainLines.position.set(x, y, z);
+    if (entering) {
+      surroundings.setVenue('atlanta_1996');
+      clearVenue();
+      currentVenue = null;
+    }
   };
 
   return {
     group,
     beaconLight,
+    buildVenueDecor,
+    setOpenWorld,
     updateEraVisuals: (era: EraDefinition, aniso: number) => {
       if (activeSkyTex) {
         activeSkyTex.dispose();

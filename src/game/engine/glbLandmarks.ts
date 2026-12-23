@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { VenueTheme } from '../types';
 import {
@@ -291,7 +292,7 @@ function loadPack(pack: PackId): Promise<THREE.Object3D | null> {
   if (!url) return Promise.resolve(null);
   let p = packPromises.get(pack);
   if (!p) {
-    const loader = new GLTFLoader();
+    const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
     p = new Promise((resolve) => {
       loader.load(
         url,
@@ -698,6 +699,7 @@ const LANDMARK_DOORWAYS: Partial<Record<string, Doorway[]>> = {
   LM_LasPenas: [
     { material: 'White', x: 8.25, halfWidth: 0.85, y: [65.2, 68.1], depth: [63.8, 66.4] },
     { material: 'Blue', x: 8.25, halfWidth: 0.85, y: [65.2, 68.1], depth: [63.8, 66.4] },
+    { material: 'Wood', x: -5.75, halfWidth: 0.75, y: [65, 69.6], depth: [59.55, 60.15] },
   ],
   // The joint lines cross the door and the arcades like bars, so they go entirely; the plinth only opens at the door.
   LM_Carondelet: [
@@ -756,11 +758,19 @@ function openDoorway(geo: THREE.BufferGeometry, door: Doorway, front: number): T
   return out;
 }
 
-function buildMergedLandmark(
+export type BuildSteps<T> = Generator<'work' | 'wait', T, void>;
+
+function drain<T>(steps: BuildSteps<T>): T {
+  let step = steps.next();
+  while (!step.done) step = steps.next();
+  return step.value;
+}
+
+function* buildMergedLandmark(
   nodeName: string,
   root: THREE.Object3D,
   mats: Record<string, THREE.MeshStandardMaterial>,
-): THREE.Group {
+): BuildSteps<THREE.Group> {
   const cached = mergedCache.get(nodeName);
   if (cached) return cached.clone(true);
 
@@ -783,12 +793,14 @@ function buildMergedLandmark(
   for (const [mat, meshes] of buckets) {
     const withUv = !!mat.map || !!mat.normalMap || !!mat.roughnessMap;
     const matName = Object.keys(mats).find((k) => mats[k] === mat) ?? 'Mat';
-    const geoms = meshes.map((m) => {
+    const geoms: THREE.BufferGeometry[] = [];
+    for (const m of meshes) {
       const reshape = fix && ((x: number, y: number, z: number) => fix(m.name, x, y, z));
       let geo = toPlainGeometry(m.geometry, m.matrixWorld, withUv, mat.userData.uvMeters, reshape);
       for (const door of doorways) if (door.material === matName) geo = openDoorway(geo, door, front);
-      return geo;
-    });
+      geoms.push(geo);
+      yield 'work';
+    }
     for (const { material, x, y, depth } of patches) {
       if (material !== matName) continue;
       const slab = new THREE.BoxGeometry(x[1] - x[0], y[1] - y[0], depth[1] - depth[0]);
@@ -809,6 +821,7 @@ function buildMergedLandmark(
     mesh.matrixAutoUpdate = false;
     mesh.updateMatrix();
     group.add(mesh);
+    yield 'work';
   }
   mergedCache.set(nodeName, group);
   return group.clone(true);
@@ -835,13 +848,14 @@ interface WalkField {
 }
 
 const WALK_CELL = 0.25;
+const WALK_BATCH = 4000;
 /** Rise the player steps over (stair riser); obstacles shorter than this never block. */
 export const LANDMARK_STEP = 0.75;
 /** Free height the player needs above a floor. */
 const LANDMARK_HEADROOM = 1.7;
 const walkFieldCache = new Map<string, WalkField>();
 
-function buildWalkField(nodeName: string, merged: THREE.Object3D): WalkField {
+function* buildWalkField(nodeName: string, merged: THREE.Object3D): BuildSteps<WalkField> {
   const hit = walkFieldCache.get(nodeName);
   if (hit) return hit;
   const box = new THREE.Box3().setFromObject(merged);
@@ -867,9 +881,12 @@ function buildWalkField(nodeName: string, merged: THREE.Object3D): WalkField {
     return Math.hypot(px - (x1 + t * dx), pz - (z1 + t * dz));
   };
 
+  const solids: THREE.Mesh[] = [];
   merged.traverse((obj) => {
-    const mesh = obj as THREE.Mesh;
-    if (!mesh.isMesh) return;
+    if ((obj as THREE.Mesh).isMesh) solids.push(obj as THREE.Mesh);
+  });
+  let cellWork = 0;
+  for (const mesh of solids) {
     const pos = mesh.geometry.getAttribute('position');
     const idx = mesh.geometry.getIndex();
     const count = idx ? idx.count : pos.count;
@@ -896,6 +913,11 @@ function buildWalkField(nodeName: string, merged: THREE.Object3D): WalkField {
       const x1 = Math.min(cols - 1, Math.ceil((Math.max(ax, bx, cx) - ox) / cell));
       const z0 = Math.max(0, Math.floor((Math.min(az, bz, cz) - oz) / cell));
       const z1 = Math.min(rows - 1, Math.ceil((Math.max(az, bz, cz) - oz) / cell));
+      cellWork += 8 + Math.max(0, x1 - x0 + 1) * Math.max(0, z1 - z0 + 1);
+      if (cellWork > 12000) {
+        cellWork = 0;
+        yield 'work';
+      }
       const d = (bz - cz) * (ax - cx) + (cx - bx) * (az - cz);
       const yMin = Math.min(ay, by, cy);
       const yMax = Math.max(ay, by, cy);
@@ -938,7 +960,8 @@ function buildWalkField(nodeName: string, merged: THREE.Object3D): WalkField {
         }
       }
     }
-  });
+  }
+  yield 'work';
 
   // The flank's steep faces block everywhere except along the trail cut into it.
   const onTrail = (k: number): boolean =>
@@ -950,6 +973,7 @@ function buildWalkField(nodeName: string, merged: THREE.Object3D): WalkField {
   const floors: (Float32Array | null)[] = new Array(cols * rows).fill(null);
   const spans: (Float32Array | null)[] = new Array(cols * rows).fill(null);
   for (let k = 0; k < cols * rows; k++) {
+    if (k % WALK_BATCH === WALK_BATCH - 1) yield 'work';
     const f = floorLists[k];
     if (f) {
       f.sort((p, q) => q - p);
@@ -972,6 +996,8 @@ function buildWalkField(nodeName: string, merged: THREE.Object3D): WalkField {
     }
   }
 
+  yield 'work';
+
   // Close small seams (gaps between parts, the strip in front of the model) with the lowest
   // neighbouring floor, up to 3 cells (0.75 m) wide.
   for (let pass = 0; pass < 3; pass++) {
@@ -979,6 +1005,7 @@ function buildWalkField(nodeName: string, merged: THREE.Object3D): WalkField {
     for (let zi = 0; zi < rows; zi++) {
       for (let xi = 0; xi < cols; xi++) {
         const k = zi * cols + xi;
+        if (k % WALK_BATCH === WALK_BATCH - 1) yield 'work';
         if (floors[k]) continue;
         let low = Infinity;
         if (xi > 0 && floors[k - 1]) low = Math.min(low, floors[k - 1]![floors[k - 1]!.length - 1]);
@@ -989,6 +1016,7 @@ function buildWalkField(nodeName: string, merged: THREE.Object3D): WalkField {
       }
     }
     for (const [k, v] of fill) floors[k] = Float32Array.of(v);
+    yield 'work';
   }
 
   // Bridge narrow seams (≤ 0.5 m) between two surfaces of similar height, e.g. the slit between
@@ -1002,6 +1030,7 @@ function buildWalkField(nodeName: string, merged: THREE.Object3D): WalkField {
   for (let zi = 0; zi < rows; zi++) {
     for (let xi = 0; xi < cols; xi++) {
       const k = zi * cols + xi;
+      if (k % WALK_BATCH === WALK_BATCH - 1) yield 'work';
       for (const [dx, dz] of [[1, 0], [0, 1]] as const) {
         for (let gap = 1; gap <= 2; gap++) {
           const ax = xi - dx, az = zi - dz, bx = xi + dx * gap, bz = zi + dz * gap;
@@ -1023,6 +1052,7 @@ function buildWalkField(nodeName: string, merged: THREE.Object3D): WalkField {
       }
     }
   }
+  yield 'work';
   for (const [k, v] of bridges) {
     const f = floors[k];
     if (!f) floors[k] = Float32Array.of(v);
@@ -1214,15 +1244,21 @@ function moveSignboardsAside(venueGroup: THREE.Group): void {
   }
 }
 
-function mountLandmark(
+export interface MountedLandmark {
+  walk: LandmarkWalk | null;
+  matrix: THREE.Matrix4;
+}
+
+function* mountLandmark(
   venue: VenueTheme,
   packScene: THREE.Object3D,
   spec: LandmarkSpec,
   venueGroup: THREE.Group,
   aniso: number,
-): void {
+): BuildSteps<MountedLandmark | null> {
   const src = packScene.getObjectByName(spec.nodeName);
-  if (!src) return;
+  if (!src) return null;
+  let walk: LandmarkWalk | null = null;
 
   const clone = src.clone(true);
   clone.position.set(0, 0, 0);
@@ -1254,19 +1290,19 @@ function mountLandmark(
 
   const mats = getLandmarkMaterials(aniso);
   holder.updateMatrixWorld(true);
-  const merged = buildMergedLandmark(spec.nodeName, clone, mats);
+  const merged = yield* buildMergedLandmark(spec.nodeName, clone, mats);
   holder.remove(inner);
   holder.add(merged);
 
   if (spec.walkable) {
-    const field = buildWalkField(spec.nodeName, merged);
+    const field = yield* buildWalkField(spec.nodeName, merged);
     // The HD3 hills rest on large flats at their front level: lift them a hair so they never z-fight the venue ground.
     const offY = -field.frontY + (spec.pack === 'hd3' ? 0.02 : 0);
     const offZ = spec.walkable.frontZ - field.maxZ;
     holder.position.set(spec.x, offY, offZ);
-    activeWalk = makeLandmarkWalk(venue, field, spec.x, offY, offZ);
+    walk = makeLandmarkWalk(venue, field, spec.x, offY, offZ);
     moveSignboardsAside(venueGroup);
-    hideReplacedByLandmark(venueGroup, activeWalk);
+    hideReplacedByLandmark(venueGroup, walk);
   } else {
     const scaledHalfDepth = (size.z * s) * 0.5;
     // Guarantee EVERY non-walkable GLB landmark's front edge stays strictly behind the playable plaza (z <= -8.8)
@@ -1278,7 +1314,7 @@ function mountLandmark(
   holder.rotation.y = spec.rotY ?? 0;
   holder.updateMatrix();
   inner.updateMatrix();
-  activeLocalMatrix
+  const matrix = new THREE.Matrix4()
     .multiplyMatrices(holder.matrix, inner.matrix)
     .multiply(new THREE.Matrix4().makeTranslation(src.position.clone().negate()))
     .multiply(src.parent ? src.parent.matrixWorld.clone().invert() : new THREE.Matrix4());
@@ -1287,9 +1323,48 @@ function mountLandmark(
     hideProceduralBackdrop(venueGroup, spec.hideBackdropZ, holder);
   }
   venueGroup.add(holder);
+  return { walk, matrix };
 }
 
 let activeVenueToken = 0;
+let pendingMount: Promise<void> | null = null;
+
+function activate(mounted: MountedLandmark | null): void {
+  if (!mounted) return;
+  activeWalk = mounted.walk;
+  activeLocalMatrix.copy(mounted.matrix);
+}
+
+export function cancelVenueLandmark(): void {
+  activeWalk = null;
+  pendingMount = null;
+  activeVenueToken++;
+}
+
+export function* mountVenueLandmarkSteps(
+  venue: VenueTheme,
+  venueGroup: THREE.Group,
+  aniso: number,
+): BuildSteps<MountedLandmark | null> {
+  const spec = VENUE_LANDMARKS[venue];
+  if (!spec) return null;
+  let pack = packCache.get(spec.pack) ?? null;
+  if (!pack) {
+    let settled = false;
+    void loadPack(spec.pack).then((scene) => {
+      pack = scene;
+      settled = true;
+    });
+    while (!settled) yield 'wait';
+  }
+  if (!pack) return null;
+  return yield* mountLandmark(venue, pack, spec, venueGroup, aniso);
+}
+
+/** Settles once the current venue's landmark is mounted, or failed and left the procedural fallback. */
+export function getPendingLandmark(): Promise<void> | null {
+  return pendingMount;
+}
 
 export function attachVenueLandmarkGlb(
   venue: VenueTheme,
@@ -1297,16 +1372,22 @@ export function attachVenueLandmarkGlb(
   aniso: number,
 ): void {
   activeWalk = null;
+  pendingMount = null;
+  const token = ++activeVenueToken;
   const spec = VENUE_LANDMARKS[venue];
   if (!spec) return;
-  const token = ++activeVenueToken;
   const hit = packCache.get(spec.pack);
   if (hit) {
-    mountLandmark(venue, hit, spec, venueGroup, aniso);
+    activate(drain(mountLandmark(venue, hit, spec, venueGroup, aniso)));
     return;
   }
-  void loadPack(spec.pack).then((packScene) => {
-    if (!packScene || token !== activeVenueToken) return;
-    mountLandmark(venue, packScene, spec, venueGroup, aniso);
-  });
+  const mount = loadPack(spec.pack)
+    .then((packScene) => {
+      if (!packScene || token !== activeVenueToken) return;
+      activate(drain(mountLandmark(venue, packScene, spec, venueGroup, aniso)));
+    })
+    .finally(() => {
+      if (pendingMount === mount) pendingMount = null;
+    });
+  pendingMount = mount;
 }

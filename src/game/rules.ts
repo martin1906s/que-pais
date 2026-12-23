@@ -29,6 +29,30 @@ export const PLAYER_SPAWN = { x: 0, z: 1.5 };
 export const LEADER_POS = { x: 0, z: -5.4 };
 export const INFORMANT_POS = { x: -7.8, z: -2.2 };
 
+export const LANDMARK_RELAYS: Partial<Record<VenueTheme, { at: [number, number, number]; seconds: number }[]>> = {
+  carondelet: [
+    { at: [0, 0.17, 393.95], seconds: 20 },
+    { at: [0, 0.17, 387.95], seconds: 8 },
+    { at: [-4.5, 3.33, 379.95], seconds: 10 },
+    { at: [-3, 6.5, 390.95], seconds: 11 },
+    { at: [-20, 6.55, 390.7], seconds: 14 },
+  ],
+  basilica_quito: [
+    { at: [0, 3, -10], seconds: 26 },
+    { at: [-10, 3, -37.5], seconds: 16 },
+    { at: [-10, 3, -76.5], seconds: 32 },
+    { at: [0, 3, -82], seconds: 10 },
+    { at: [10, 3, -37.5], seconds: 32 },
+  ],
+  las_penas_guayaquil: [
+    { at: [128.5, 20.34, 449.45], seconds: 30 },
+    { at: [118.5, 30, 432.2], seconds: 12 },
+    { at: [152, 60.05, 421.95], seconds: 32 },
+    { at: [144, 60.05, 416], seconds: 10 },
+    { at: [158.25, 72.94, 410.95], seconds: 18 },
+  ],
+};
+
 // Venue-specific physical colliders so each 3D location has distinct walkable layouts!
 const CENTRAL_MONUMENT: ColliderBox = { minX: -3.0, maxX: 3.0, minZ: 8.5, maxZ: 14.5 };
 

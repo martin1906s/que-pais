@@ -239,6 +239,8 @@ export interface EraObjectiveSpec {
   shortTag: string;
   x: number;
   z: number;
+  y?: number;
+  at?: [number, number, number];
   color: number;
   shape:
     | 'scroll'
@@ -388,6 +390,7 @@ export interface HudSnapshot {
   relicFound: boolean;
   isEndless: boolean;
   isFreeRoam: boolean;
+  openWorld?: { x: number; z: number; facing: number; venueId: VenueTheme | null; visited: VenueTheme[] } | null;
   freeRoamVehicle?: 'foot' | 'bike' | 'kart';
   nearBall: boolean;
   soccerScoreText: string | null;

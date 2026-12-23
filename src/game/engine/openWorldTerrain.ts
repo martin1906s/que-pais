@@ -1,0 +1,473 @@
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { getRockGeometry, getTreeGeometry, type RockKind, type TreeSpecies } from './flora';
+import type { BuildSteps } from './glbLandmarks';
+import { getNatureMaterials } from './natureGeometry';
+import { CAUSEWAY, ISLAND, WORLD_ROADS, WORLD_VENUES, coastX, type WorldRegion, type WorldVenue } from './openWorldLayout';
+
+export const CELL = 5;
+export const CHUNK = 200;
+const ORIGIN_X = -2000;
+const ORIGIN_Z = -1200;
+const CHUNKS_X = 16;
+const CHUNKS_Z = 15;
+const CELLS_X = (CHUNKS_X * CHUNK) / CELL;
+const CELLS_Z = (CHUNKS_Z * CHUNK) / CELL;
+const SEA_LEVEL = 0.3;
+const LOW_POWER = typeof window !== 'undefined' && (window.matchMedia('(pointer: coarse)').matches || navigator.hardwareConcurrency <= 4);
+const LOAD_RADIUS = LOW_POWER ? 150 : 200;
+const UNLOAD_RADIUS = LOAD_RADIUS + 100;
+const FAR_CELLS = 8;
+const ROAD_BUCKET = 100;
+const ROAD_REACH = 120;
+
+const smooth = (a: number, b: number, t: number): number => {
+  const k = Math.min(1, Math.max(0, (t - a) / (b - a)));
+  return k * k * (3 - 2 * k);
+};
+
+const hash = (x: number, z: number, seed = 0): number => {
+  const s = Math.sin(x * 127.1 + z * 311.7 + seed * 74.7) * 43758.5453;
+  return s - Math.floor(s);
+};
+
+const noise = (x: number, z: number): number =>
+  Math.sin(x * 0.061 + 1.7) * Math.cos(z * 0.053 - 0.4) +
+  0.55 * Math.sin(x * 0.13 + z * 0.097 + 2.1) +
+  0.3 * Math.cos(x * 0.21 - z * 0.24 + 0.6);
+
+export const baseHeight = (x: number): number => 1.4 + 12.6 * smooth(-480, -300, x) - 11 * smooth(420, 600, x);
+
+const PEAKS: { x: number; z: number; r: number; h: number; snow: number }[] = [
+  { x: 360, z: 330, r: 240, h: 105, snow: 70 },
+  { x: -310, z: 1090, r: 230, h: 110, snow: 70 },
+  { x: -360, z: 80, r: 200, h: 78, snow: 62 },
+  { x: 470, z: 720, r: 180, h: 75, snow: 65 },
+  { x: 390, z: -600, r: 230, h: 95, snow: 68 },
+  { x: -260, z: -320, r: 130, h: 40, snow: 99 },
+  { x: 330, z: 1300, r: 220, h: 80, snow: 66 },
+];
+
+export const rectDistance = (x: number, z: number, v: WorldVenue, grow = 0): number => {
+  const dx = Math.max(Math.abs(x - v.x) - v.halfX - grow, 0);
+  const dz = Math.max(v.z + v.zMin - grow - z, z - v.z - v.zMax - grow, 0);
+  return Math.hypot(dx, dz);
+};
+
+const SEGMENTS: [number, number, number, number][] = WORLD_ROADS.flatMap((road) =>
+  road.slice(1).map((p, i): [number, number, number, number] => [road[i][0], road[i][1], p[0], p[1]]),
+);
+
+const nearbySegments = new Map<number, [number, number, number, number][]>();
+
+const segmentsNear = (x: number, z: number): [number, number, number, number][] => {
+  const i = Math.floor(x / ROAD_BUCKET);
+  const j = Math.floor(z / ROAD_BUCKET);
+  const key = i * 4096 + j;
+  let list = nearbySegments.get(key);
+  if (!list) {
+    list = SEGMENTS.filter(
+      ([ax, az, bx, bz]) =>
+        Math.max(ax, bx) >= i * ROAD_BUCKET - ROAD_REACH &&
+        Math.min(ax, bx) <= (i + 1) * ROAD_BUCKET + ROAD_REACH &&
+        Math.max(az, bz) >= j * ROAD_BUCKET - ROAD_REACH &&
+        Math.min(az, bz) <= (j + 1) * ROAD_BUCKET + ROAD_REACH,
+    );
+    nearbySegments.set(key, list);
+  }
+  return list;
+};
+
+export const roadDistance = (x: number, z: number): number => {
+  let best = Infinity;
+  for (const [ax, az, bx, bz] of segmentsNear(x, z)) {
+    if (x < Math.min(ax, bx) - best || x > Math.max(ax, bx) + best) continue;
+    if (z < Math.min(az, bz) - best || z > Math.max(az, bz) + best) continue;
+    const dx = bx - ax;
+    const dz = bz - az;
+    const len = dx * dx + dz * dz;
+    const t = len > 0 ? Math.min(1, Math.max(0, ((x - ax) * dx + (z - az) * dz) / len)) : 0;
+    const d = Math.hypot(x - ax - dx * t, z - az - dz * t);
+    if (d < best) best = d;
+  }
+  return best;
+};
+
+export const regionAt = (x: number, z: number): WorldRegion => {
+  if (Math.hypot(x - ISLAND.x, z - ISLAND.z) < ISLAND.radius + 60) return 'galapagos';
+  if (x < -390) return 'costa';
+  if (x > 440) return 'amazonia';
+  return 'sierra';
+};
+
+const rawHeight = (x: number, z: number): number => {
+  const region = regionAt(x, z);
+  const road = roadDistance(x, z);
+  const amp = region === 'costa' ? 0.6 : region === 'amazonia' ? 1.6 : region === 'galapagos' ? 1.8 : 6.5;
+  let h = baseHeight(x) + noise(x * 0.45, z * 0.45) * amp * smooth(4, 45, road);
+  const mask = smooth(12, 110, road);
+  for (const p of PEAKS) {
+    const d = Math.hypot(x - p.x, z - p.z);
+    if (d < p.r) h += p.h * Math.pow(1 - d / p.r, 1.7) * mask;
+  }
+  for (const v of WORLD_VENUES) {
+    if (Math.abs(x - v.x) - v.halfX >= 47) continue;
+    const d = rectDistance(x, z, v, 7);
+    if (d >= 40) continue;
+    const level = baseHeight(v.x) - 0.06;
+    h += (level - h) * (1 - smooth(0, 40, d));
+  }
+  const shore = coastX(z);
+  if (x < shore + 40) h = -3 + (h + 3) * smooth(shore - 20, shore + 40, x);
+  const island = Math.hypot(x - ISLAND.x, z - ISLAND.z);
+  if (island < ISLAND.radius + 40) {
+    const land = 1.34 + (island > 80 ? noise(x, z) * 0.35 : 0);
+    h = Math.max(h, -3 + (land + 3) * (1 - smooth(ISLAND.radius - 20, ISLAND.radius + 40, island)));
+  }
+  if (x > CAUSEWAY.minX && x < CAUSEWAY.maxX) {
+    const d = Math.abs(z - CAUSEWAY.z);
+    if (d < CAUSEWAY.halfWidth + 6) h = Math.max(h, -3 + 4.6 * (1 - smooth(CAUSEWAY.halfWidth, CAUSEWAY.halfWidth + 6, d)));
+  }
+  return h;
+};
+
+const lattice = new Float32Array((CELLS_X + 1) * (CELLS_Z + 1)).fill(NaN);
+
+const node = (i: number, j: number): number => {
+  const k = j * (CELLS_X + 1) + i;
+  let h = lattice[k];
+  if (Number.isNaN(h)) {
+    h = rawHeight(ORIGIN_X + i * CELL, ORIGIN_Z + j * CELL);
+    lattice[k] = h;
+  }
+  return h;
+};
+
+export const terrainHeight = (x: number, z: number): number => {
+  const fx = Math.min(CELLS_X - 0.001, Math.max(0, (x - ORIGIN_X) / CELL));
+  const fz = Math.min(CELLS_Z - 0.001, Math.max(0, (z - ORIGIN_Z) / CELL));
+  const i = Math.floor(fx);
+  const j = Math.floor(fz);
+  const u = fx - i;
+  const v = fz - j;
+  if (u + v <= 1) {
+    const a = node(i, j);
+    return a + (node(i + 1, j) - a) * u + (node(i, j + 1) - a) * v;
+  }
+  const d = node(i + 1, j + 1);
+  return d + (node(i, j + 1) - d) * (1 - u) + (node(i + 1, j) - d) * (1 - v);
+};
+
+const GROUND: Record<WorldRegion, [number, number]> = {
+  sierra: [0x6f8a4e, 0x8d9156],
+  costa: [0x93935f, 0x7d8f55],
+  amazonia: [0x3f6b33, 0x2f5a2c],
+  galapagos: [0x6e6152, 0x5b5148],
+};
+const FIELDS = [0x8fa858, 0xb8a55c, 0x6f9a4a, 0xa7864f, 0xc2b36a];
+const colorA = new THREE.Color();
+const colorB = new THREE.Color();
+
+const groundColor = (x: number, z: number, h: number, out: THREE.Color): THREE.Color => {
+  const region = regionAt(x, z);
+  const [low, high] = GROUND[region];
+  out.setHex(low).lerp(colorA.setHex(high), smooth(-1, 1, noise(x * 0.3, z * 0.3)));
+  const rel = h - baseHeight(x);
+  if (region === 'sierra' && rel > 0.8 && rel < 22) {
+    const u = Math.floor((x * 0.82 + z * 0.57) / 26);
+    const v = Math.floor((-x * 0.57 + z * 0.82) / 18);
+    out.lerp(colorB.setHex(FIELDS[Math.floor(hash(u, v, 3) * FIELDS.length)]), 0.55);
+  }
+  out.lerp(colorA.setHex(0x9a9260), smooth(14, 34, rel));
+  out.lerp(colorB.setHex(0x6b6258), smooth(34, 52, rel));
+  if (rel > 55) out.lerp(colorA.setHex(0xf1f5f9), smooth(58, 72, rel));
+  if (h < 0.9) out.setHex(h < 0 ? 0x3d5a5c : 0xd8c48c);
+  const road = roadDistance(x, z);
+  if (road < 7 && h > 0.5) out.lerp(colorA.setHex(0xb3a079), 1 - smooth(3, 7, road));
+  return out.offsetHSL(0, 0, (hash(Math.round(x), Math.round(z), 9) - 0.5) * 0.05);
+};
+
+function* gridMesh(
+  x0: number,
+  z0: number,
+  cols: number,
+  rows: number,
+  step: number,
+  height: (x: number, z: number) => number,
+  material: THREE.Material,
+): BuildSteps<THREE.Mesh> {
+  const geo = new THREE.PlaneGeometry(cols * step, rows * step, cols, rows);
+  geo.rotateX(-Math.PI / 2);
+  geo.translate(x0 + (cols * step) / 2, 0, z0 + (rows * step) / 2);
+  const pos = geo.attributes.position as THREE.BufferAttribute;
+  const colors = new Float32Array(pos.count * 3);
+  const tmp = new THREE.Color();
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i);
+    const z = pos.getZ(i);
+    pos.setY(i, height(x, z));
+    groundColor(x, z, terrainHeight(x, z), tmp);
+    colors[i * 3] = tmp.r;
+    colors[i * 3 + 1] = tmp.g;
+    colors[i * 3 + 2] = tmp.b;
+    if (i % 80 === 79) yield 'work';
+  }
+  const index = geo.index!.array;
+  for (let t = 0, q = 0; t < index.length; t += 6, q++) {
+    const a = (q % cols) + Math.floor(q / cols) * (cols + 1);
+    const b = a + cols + 1;
+    index.set([a, b, a + 1, b, b + 1, a + 1], t);
+  }
+  geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  geo.computeVertexNormals();
+  geo.computeBoundingSphere();
+  return new THREE.Mesh(geo, material);
+}
+
+interface Flora {
+  trees: TreeSpecies[];
+  density: number;
+  rock: RockKind;
+  rocks: number;
+  scale: number;
+}
+
+const FLORA: Record<WorldRegion, Flora> = {
+  sierra: { trees: ['eucalyptus', 'alder', 'capuli'], density: 0.11, rock: 'andesite', rocks: 0.025, scale: 0.9 },
+  costa: { trees: ['coconut', 'royalPalm', 'ceibo'], density: 0.09, rock: 'river', rocks: 0.008, scale: 0.85 },
+  amazonia: { trees: ['kapok', 'amazonPalm'], density: 0.34, rock: 'mossy', rocks: 0.012, scale: 0.72 },
+  galapagos: { trees: ['scalesia', 'cactus'], density: 0.13, rock: 'lava', rocks: 0.12, scale: 0.85 },
+};
+
+export interface TreeCollider {
+  x: number;
+  z: number;
+  r: number;
+}
+
+interface Chunk {
+  group: THREE.Group;
+  trunks: TreeCollider[];
+}
+
+function* buildChunk(cx: number, cz: number, material: THREE.Material): BuildSteps<Chunk> {
+  const x0 = ORIGIN_X + cx * CHUNK;
+  const z0 = ORIGIN_Z + cz * CHUNK;
+  const group = new THREE.Group();
+  const ground = yield* gridMesh(x0, z0, CHUNK / CELL, CHUNK / CELL, CELL, terrainHeight, material);
+  ground.receiveShadow = true;
+  group.add(ground);
+  const trunks: TreeCollider[] = [];
+  const buckets = new Map<string, { geometry: THREE.BufferGeometry; material: THREE.Material; list: THREE.Matrix4[] }>();
+  const mats = getNatureMaterials();
+  const dummy = new THREE.Object3D();
+  const STEP = 8;
+  for (let gx = 0; gx < CHUNK; gx += STEP) {
+    yield 'work';
+    for (let gz = 0; gz < CHUNK; gz += STEP) {
+      const wx = x0 + gx;
+      const wz = z0 + gz;
+      const x = wx + hash(wx, wz, 1) * STEP;
+      const z = wz + hash(wx, wz, 2) * STEP;
+      const region = regionAt(x, z);
+      const flora = FLORA[region];
+      const clump = noise(x * 0.8 + 40, z * 0.8 - 20);
+      const r = hash(wx, wz, 4);
+      const tree = r < flora.density * (clump > 0.3 ? 2.4 : clump < -0.4 ? 0.3 : 1);
+      const rock = !tree && hash(wx, wz, 5) < flora.rocks;
+      if (!tree && !rock) continue;
+      const y = terrainHeight(x, z);
+      if (y < 0.9 || y - baseHeight(x) > 40) continue;
+      if (roadDistance(x, z) < 8 || WORLD_VENUES.some((v) => rectDistance(x, z, v, 6) === 0)) continue;
+      const variant = hash(cx, cz, 6) < 0.5 ? 0 : 1;
+      const s = tree ? (0.8 + hash(wx, wz, 7) * 0.6) * flora.scale : 0.35 + Math.pow(hash(wx, wz, 7), 2) * 1.4;
+      const species = flora.trees[Math.floor(hash(wx, wz, 8) * flora.trees.length)];
+      const key = tree ? `${species}:${variant}` : `${flora.rock}:${variant}`;
+      let bucket = buckets.get(key);
+      if (!bucket) {
+        bucket = tree
+          ? { geometry: getTreeGeometry(species, variant, 2).wood, material: mats.lod, list: [] }
+          : { geometry: getRockGeometry(flora.rock, variant, 1), material: mats.rock, list: [] };
+        buckets.set(key, bucket);
+      }
+      dummy.position.set(x, y - 0.15, z);
+      dummy.rotation.set(0, hash(wx, wz, 9) * Math.PI * 2, 0);
+      dummy.scale.setScalar(s);
+      dummy.updateMatrix();
+      bucket.list.push(dummy.matrix.clone());
+      if (tree || s > 0.7) trunks.push({ x, z, r: tree ? 0.4 * s : 0.8 * s });
+    }
+  }
+  for (const bucket of buckets.values()) {
+    const mesh = new THREE.InstancedMesh(bucket.geometry, bucket.material, bucket.list.length);
+    bucket.list.forEach((m, i) => mesh.setMatrixAt(i, m));
+    mesh.computeBoundingSphere();
+    group.add(mesh);
+  }
+  group.traverse((o) => {
+    o.matrixAutoUpdate = false;
+  });
+  return { group, trunks };
+}
+
+const roadRibbon = (road: [number, number][], material: THREE.Material): THREE.Mesh => {
+  const positions: number[] = [];
+  const index: number[] = [];
+  const HALF = 2.6;
+  for (let s = 1; s < road.length; s++) {
+    const [ax, az] = road[s - 1];
+    const [bx, bz] = road[s];
+    const len = Math.hypot(bx - ax, bz - az);
+    if (len < 0.1) continue;
+    const dx = (bx - ax) / len;
+    const dz = (bz - az) / len;
+    const steps = Math.ceil((len + HALF * 2) / 2.5);
+    const start = positions.length / 3;
+    for (let i = 0; i <= steps; i++) {
+      const t = -HALF + ((len + HALF * 2) * i) / steps;
+      for (const side of [-1, 1]) {
+        const x = ax + dx * t - dz * side * HALF;
+        const z = az + dz * t + dx * side * HALF;
+        positions.push(x, terrainHeight(x, z) + 0.09 + (s % 3) * 0.004, z);
+      }
+    }
+    for (let i = 0; i < steps; i++) {
+      const a = start + i * 2;
+      index.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setIndex(index);
+  geo.computeVertexNormals();
+  return new THREE.Mesh(geo, material);
+};
+
+export class WorldTerrain {
+  readonly group = new THREE.Group();
+  private chunks = new Map<number, Chunk>();
+  private material = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+  private roadMaterial = new THREE.MeshLambertMaterial({
+    color: 0xa89470,
+    side: THREE.DoubleSide,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -2,
+  });
+  private seaMaterial = new THREE.MeshStandardMaterial({ color: 0x14607f, roughness: 0.18, metalness: 0.55 });
+  private owned: THREE.BufferGeometry[] = [];
+  private job: { key: number; steps: BuildSteps<void> } | null = { key: -1, steps: this.buildFar() };
+
+  constructor() {
+    const shape = new THREE.Shape();
+    const zFrom = ORIGIN_Z;
+    const zTo = ORIGIN_Z + CHUNKS_Z * CHUNK;
+    shape.moveTo(ORIGIN_X - 900, -zFrom);
+    for (let z = zFrom; z <= zTo; z += 50) shape.lineTo(coastX(z) + 30, -z);
+    shape.lineTo(ORIGIN_X - 900, -zTo);
+    const sea = new THREE.Mesh(new THREE.ShapeGeometry(shape), this.seaMaterial);
+    sea.rotation.x = -Math.PI / 2;
+    sea.position.y = SEA_LEVEL;
+    this.group.add(sea);
+    this.owned.push(sea.geometry);
+  }
+
+  private *buildFar(): BuildSteps<void> {
+    const far = yield* gridMesh(ORIGIN_X, ORIGIN_Z, CELLS_X / FAR_CELLS, CELLS_Z / FAR_CELLS, CELL * FAR_CELLS, (x, z) => {
+      let low = rawHeight(x, z);
+      const land = low > SEA_LEVEL;
+      for (const [dx, dz] of [[18, 0], [-18, 0], [0, 18], [0, -18]]) low = Math.min(low, rawHeight(x + dx, z + dz));
+      return land ? Math.max(low - 2.5, 0.45) : -3.5;
+    }, this.material);
+    this.group.add(far);
+    this.owned.push(far.geometry);
+    const ribbons: THREE.BufferGeometry[] = [];
+    for (const road of WORLD_ROADS) {
+      ribbons.push(roadRibbon(road, this.roadMaterial).geometry);
+      yield 'work';
+    }
+    const roads = new THREE.Mesh(mergeGeometries(ribbons, false), this.roadMaterial);
+    roads.receiveShadow = true;
+    this.group.add(roads);
+    this.owned.push(roads.geometry);
+    for (const ribbon of ribbons) ribbon.dispose();
+  }
+
+  private *addChunk(key: number): BuildSteps<void> {
+    const chunk = yield* buildChunk(key % CHUNKS_X, Math.floor(key / CHUNKS_X), this.material);
+    this.chunks.set(key, chunk);
+    this.group.add(chunk.group);
+  }
+
+  private run(budgetMs: number): void {
+    const start = performance.now();
+    while (this.job && performance.now() - start < budgetMs) {
+      if (this.job.steps.next().done) this.job = null;
+    }
+  }
+
+  get busy(): boolean {
+    return this.job !== null;
+  }
+
+  update(x: number, z: number, budgetMs: number): void {
+    for (const [key, chunk] of this.chunks) {
+      if (this.distance(key % CHUNKS_X, Math.floor(key / CHUNKS_X), x, z) > UNLOAD_RADIUS) this.drop(key, chunk);
+    }
+    const wanted: { key: number; d: number }[] = [];
+    const reach = Math.ceil(LOAD_RADIUS / CHUNK) + 1;
+    const ci = Math.floor((x - ORIGIN_X) / CHUNK);
+    const cj = Math.floor((z - ORIGIN_Z) / CHUNK);
+    for (let i = Math.max(0, ci - reach); i <= Math.min(CHUNKS_X - 1, ci + reach); i++) {
+      for (let j = Math.max(0, cj - reach); j <= Math.min(CHUNKS_Z - 1, cj + reach); j++) {
+        const key = j * CHUNKS_X + i;
+        const d = this.distance(i, j, x, z);
+        if (d < LOAD_RADIUS && !this.chunks.has(key)) wanted.push({ key, d });
+      }
+    }
+    wanted.sort((a, b) => a.d - b.d);
+    const under = wanted[0]?.d === 0 ? wanted[0].key : null;
+    if (under !== null && this.job?.key !== under && this.chunks.size > 0) {
+      for (const _ of this.addChunk(under));
+      return;
+    }
+    if (!this.job && wanted.length) this.job = { key: wanted[0].key, steps: this.addChunk(wanted[0].key) };
+    this.run(budgetMs);
+  }
+
+  blockedByTree(x: number, z: number, radius: number): boolean {
+    const i = Math.floor((x - ORIGIN_X) / CHUNK);
+    const j = Math.floor((z - ORIGIN_Z) / CHUNK);
+    const chunk = this.chunks.get(j * CHUNKS_X + i);
+    return !!chunk && chunk.trunks.some((t) => Math.hypot(t.x - x, t.z - z) < t.r + radius);
+  }
+
+  get chunkCount(): number {
+    return this.chunks.size;
+  }
+
+  dispose(): void {
+    for (const [key, chunk] of this.chunks) this.drop(key, chunk);
+    for (const geo of this.owned) geo.dispose();
+    this.material.dispose();
+    this.roadMaterial.dispose();
+    this.seaMaterial.dispose();
+    this.group.removeFromParent();
+  }
+
+  private distance(i: number, j: number, x: number, z: number): number {
+    const x0 = ORIGIN_X + i * CHUNK;
+    const z0 = ORIGIN_Z + j * CHUNK;
+    return Math.hypot(Math.max(x0 - x, x - x0 - CHUNK, 0), Math.max(z0 - z, z - z0 - CHUNK, 0));
+  }
+
+  private drop(key: number, chunk: Chunk): void {
+    this.group.remove(chunk.group);
+    chunk.group.traverse((o) => {
+      const mesh = o as THREE.InstancedMesh;
+      if (mesh.isInstancedMesh) mesh.dispose();
+      else if (mesh.isMesh) mesh.geometry.dispose();
+    });
+    this.chunks.delete(key);
+  }
+}
