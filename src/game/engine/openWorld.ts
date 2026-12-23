@@ -10,11 +10,13 @@ import { baseHeight, rectDistance, terrainHeight, WorldTerrain } from './openWor
 import { releaseGpuBuffers, type PlazaWorldHandles, type VenueDecor } from './plazaWorld';
 
 const LOW_POWER = typeof window !== 'undefined' && (window.matchMedia('(pointer: coarse)').matches || navigator.hardwareConcurrency <= 4);
-const LOAD_DISTANCE = LOW_POWER ? 110 : 140;
+// Monuments mount far enough that the HD model (never the silhouette) is what you see across a city.
+const LOAD_DISTANCE = LOW_POWER ? 170 : 220;
 const UNLOAD_DISTANCE = LOAD_DISTANCE + 80;
+// Small decor (props, benches, stalls) only renders up close; the landmark itself stays visible while mounted.
 const SHOW_DISTANCE = LOW_POWER ? 60 : 80;
 const HIDE_DISTANCE = SHOW_DISTANCE + 20;
-const MAX_MOUNTED = LOW_POWER ? 2 : 3;
+const MAX_MOUNTED = LOW_POWER ? 3 : 4;
 const KEEP_BONUS = 30;
 const NPC_RANGE = 24;
 const FRAME_BUDGET_MS = 4;
@@ -42,6 +44,7 @@ interface Mounted {
   blocked: Uint8Array;
   cols: number;
   npcs: LandmarkNpcs | null;
+  decorVisible: boolean;
 }
 
 interface Slot {
@@ -304,6 +307,7 @@ export class OpenWorld {
       blocked,
       cols,
       npcs,
+      decorVisible: true,
     };
     while (hidden.length) {
       for (const o of hidden.splice(0, REVEAL_PER_FRAME)) o.visible = true;
@@ -314,8 +318,13 @@ export class OpenWorld {
   }
 
   private animate(slot: Slot, mounted: Mounted, distance: number, dt: number, elapsed: number, player: THREE.Vector3): void {
-    mounted.root.visible = distance < (mounted.root.visible ? HIDE_DISTANCE : SHOW_DISTANCE);
-    slot.silhouette.visible = !mounted.root.visible;
+    const near = distance < (mounted.decorVisible ? HIDE_DISTANCE : SHOW_DISTANCE);
+    if (near !== mounted.decorVisible) {
+      mounted.decorVisible = near;
+      for (const o of mounted.details) o.visible = near;
+    }
+    mounted.root.visible = true;
+    slot.silhouette.visible = false;
     if (distance > 60) return;
     mounted.decor.animate(elapsed);
     local.set(player.x - slot.venue.x, player.y - slot.baseY, player.z - slot.venue.z);

@@ -161,7 +161,8 @@ export default function App() {
       if (phase === 'title' || phase === 'episodes') summaryShownForRef.current = null;
       return;
     }
-    if (hud.isFreeRoam || summaryShownForRef.current === hud.eraId) return;
+    // Free roam, endless, daily and arcade minigames are not chapters: no summary, no auto-pause.
+    if (!engineRef.current?.isStoryRun() || summaryShownForRef.current === hud.eraId) return;
     summaryShownForRef.current = hud.eraId;
     summaryAutoPausedRef.current = true;
     engineRef.current?.setPaused(true);

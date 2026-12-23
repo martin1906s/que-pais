@@ -1547,7 +1547,8 @@ export class CarondeletEngine {
     };
   }
 
-  private spawnAlly(x: number, z: number, permanent: boolean, lookIdx = 0): void {
+  private spawnAlly(x: number, z: number, permanent: boolean, lookIdx = 0, partOfMinigame = false): void {
+    if (this.isMinigame() && !partOfMinigame) return;
     const rig = buildAnimatedCharacter(
       ALLY_LOOKS[lookIdx % ALLY_LOOKS.length],
       'ally',
@@ -1572,6 +1573,23 @@ export class CarondeletEngine {
 
   private getActiveEra(): EraDefinition {
     return this.arcadeEraOverride ?? ERAS[this.eraIndex] ?? ERAS[0];
+  }
+
+  /** Sports minigames field only their own players: no allies, enemies or random world events. */
+  private isMinigame(): boolean {
+    const mode = this.getActiveEra().missionMode;
+    return (
+      mode === 'ecuavoley_arcade' ||
+      mode === 'coches_madera' ||
+      mode === 'partido_gol_2001' ||
+      mode === 'marcha_olimpica' ||
+      mode === 'ciclismo_cumbre'
+    );
+  }
+
+  /** True when the current run is a story chapter, which opens with its newspaper summary. */
+  public isStoryRun(): boolean {
+    return !this.isFreeRoam && !this.isEndless && !this.isDailyRun && this.arcadeEraOverride === null;
   }
 
   public setPet(petId: PetId): void {
@@ -5813,6 +5831,7 @@ export class CarondeletEngine {
   }
 
   private spawnDynamicEnemy(scale = 1.0, label = 'Patrulla Extra'): void {
+    if (this.isMinigame()) return;
     const era = this.getActiveEra();
     const angle = Math.random() * Math.PI * 2;
     const rawX = Math.cos(angle) * 16;
@@ -5908,12 +5927,7 @@ export class CarondeletEngine {
       }
     }
 
-    if (this.isFreeRoam) return;
-    if (
-      era.missionMode === 'partido_gol_2001' ||
-      era.missionMode === 'marcha_olimpica' ||
-      era.missionMode === 'ciclismo_cumbre'
-    ) return;
+    if (this.isFreeRoam || this.isMinigame()) return;
 
     // Trigger dynamic world event every ~19–24 seconds
     this.eventCooldown -= dt;
@@ -6602,8 +6616,8 @@ export class CarondeletEngine {
         void hapticTap('heavy');
 
         // Spawn 2 yellow teammates running to celebrate with player
-        this.spawnAlly(this.px - 2.2, this.pz + 1.0, true, 0);
-        this.spawnAlly(this.px + 2.2, this.pz + 1.0, true, 1);
+        this.spawnAlly(this.px - 2.2, this.pz + 1.0, true, 0, true);
+        this.spawnAlly(this.px + 2.2, this.pz + 1.0, true, 1, true);
 
         // Spawn 10 realistic full-body cheering fans in north stand front row (8 yellow, 2 blue!)
         const skins = [0xe0b28e, 0xd1946a, 0xc98b63, 0x9e6240, 0xd9a17b];
