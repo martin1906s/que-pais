@@ -104,10 +104,26 @@ export function createCocheMaderaMesh(accentHex = 0xdc2626, dorsalNumber?: numbe
     w.rotation.z = Math.PI / 2;
     w.position.set(wx, 0.24, wz);
     w.name = 'bike_wheel';
+    for (const turn of [0, Math.PI / 2]) {
+      const spoke = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.15, 0.028), yellowMat);
+      spoke.rotation.y = turn;
+      w.add(spoke);
+    }
     g.add(w);
     wheels.push(w);
   }
-  g.userData = { wheels };
+
+  const steering = new THREE.Group();
+  steering.position.set(0, 0.8, 0.08);
+  steering.rotation.x = -0.45;
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.16, 0.028, 8, 20), tireMat);
+  const hub = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.035, 0.03), darkWood);
+  steering.add(ring, hub);
+  const column = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.62, 8), darkWood);
+  column.position.set(0, 0.6, 0.23);
+  column.rotation.x = -0.65;
+  g.add(steering, column);
+  g.userData = { wheels, steering, kind: 'kart' };
   return g;
 }
 
@@ -579,14 +595,46 @@ export function createRoadBikeMesh(accentHex = 0xec4899): THREE.Group {
   topTube.position.set(0, 0.84, 0);
   const seatPost = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.56, 8), frameMat);
   seatPost.position.set(0, 0.68, -0.28);
-  const fork = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.68, 8), frameMat);
-  fork.position.set(0, 0.72, 0.58);
-  fork.rotation.x = 0.2;
+  const fork = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.76, 8), frameMat);
+  fork.position.set(0, 0.76, 0.57);
+  fork.rotation.x = -0.3;
   const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.58, 8), tireMat);
   bar.rotation.z = Math.PI / 2;
-  bar.position.set(0, 1.05, 0.52);
-  bike.add(wFront, wBack, topTube, seatPost, fork, bar);
-  bike.userData = { wFront, wBack };
+  bar.position.set(0, 1.11, 0.45);
+  const saddle = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.06, 0.3), tireMat);
+  saddle.position.set(0, 0.95, -0.28);
+  const downTube = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.78, 8), frameMat);
+  downTube.position.set(0, 0.62, 0.25);
+  downTube.rotation.x = 0.95;
+
+  const spokeMat = new THREE.MeshStandardMaterial({ color: 0xd4d4d8, roughness: 0.3, metalness: 0.7 });
+  const spokeGeo = new THREE.BoxGeometry(0.8, 0.018, 0.018);
+  for (const wheel of [wFront, wBack]) {
+    for (let i = 0; i < 4; i++) {
+      const spoke = new THREE.Mesh(spokeGeo, spokeMat);
+      spoke.rotation.z = (i * Math.PI) / 4;
+      wheel.add(spoke);
+    }
+  }
+
+  const crank = new THREE.Group();
+  crank.position.set(0, 0.4, -0.05);
+  crank.add(new THREE.Mesh(new THREE.TorusGeometry(0.09, 0.018, 6, 14).rotateY(Math.PI / 2), spokeMat));
+  const pedals: THREE.Mesh[] = [];
+  const armGeo = new THREE.BoxGeometry(0.025, 0.16, 0.03);
+  const pedalGeo = new THREE.BoxGeometry(0.11, 0.03, 0.09);
+  for (const side of [-1, 1]) {
+    const up = side < 0 ? 1 : -1;
+    const arm = new THREE.Mesh(armGeo, spokeMat);
+    arm.position.set(side * 0.06, up * 0.08, 0);
+    const pedal = new THREE.Mesh(pedalGeo, tireMat);
+    pedal.position.set(side * 0.13, up * 0.16, 0);
+    crank.add(arm, pedal);
+    pedals.push(pedal);
+  }
+
+  bike.add(wFront, wBack, topTube, seatPost, fork, bar, saddle, downTube, crank);
+  bike.userData = { wFront, wBack, crank, pedals, kind: 'bike' };
   return bike;
 }
 

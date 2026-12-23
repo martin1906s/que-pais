@@ -4,6 +4,7 @@ import {
   getDifficultyConfig,
   getPlayerUpgradeModifiers,
 } from './skinsAndShop';
+import { VENUE_WATER } from './water';
 import type {
   ColliderBox,
   DifficultyId,
@@ -279,11 +280,14 @@ export function resolvePlazaPosition(
   radius = 0.65,
   venue: VenueTheme = 'carondelet',
   bounds: typeof PLAZA_BOUNDS = PLAZA_BOUNDS,
+  swim = false,
 ): { x: number; z: number } {
+  const water = swim ? VENUE_WATER[venue] : undefined;
+  if (water) bounds = { ...bounds, maxZ: water.endZ };
   let rx = clamp(x, bounds.minX + radius, bounds.maxX - radius);
   let rz = clamp(z, bounds.minZ + radius, bounds.maxZ - radius);
 
-  const colliders = getVenueColliders(venue);
+  const colliders = water ? [...getVenueColliders(venue).filter((b) => b.maxZ < PLAZA_BOUNDS.maxZ), ...(water.walls ?? [])] : getVenueColliders(venue);
   for (const box of colliders) {
     if (isInsideCollider(rx, rz, box, radius)) {
       const distLeft = Math.abs(rx - (box.minX - radius));

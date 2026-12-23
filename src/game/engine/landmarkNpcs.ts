@@ -141,6 +141,7 @@ for (const r of [0.4, 0.8, 1.3, 1.9]) {
 }
 
 function standable(walk: LandmarkWalk, x: number, z: number, y: number): number | null {
+  if (walk.waterAt(x, z) !== null) return null;
   const g = walk.standAt(x, z, y, 0.3);
   if (g === null || Math.abs(g - y) > 0.3) return null;
   for (const [dx, dz] of [[0.25, 0], [-0.25, 0], [0, 0.25], [0, -0.25]]) {

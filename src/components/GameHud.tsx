@@ -8,6 +8,7 @@ import type { HudSnapshot, PostcardPose, QuickEmoteId, ShopUpgradeId, VenueTheme
 import { CalloutBanner } from './CalloutBanner';
 import { CutsceneOverlay } from './CutsceneOverlay';
 import { TouchControls } from './TouchControls';
+import { VehicleControls } from './VehicleControls';
 import { WorldMap } from './WorldMap';
 
 interface GameHudProps {
@@ -18,6 +19,9 @@ interface GameHudProps {
   onExitFreeRoam: () => void;
   onFastTravel: (venue: VenueTheme) => void;
   onToggleFreeRoamVehicle?: () => void;
+  onVehicleInput: (kind: 'gas' | 'brake', held: boolean) => void;
+  onVehicleHorn: () => void;
+  onExitVehicle: () => void;
   unlockedUpgrades: ShopUpgradeId[];
   /** Sube cada vez que el menú de pausa pide el modo foto. */
   photoRequest: number;
@@ -149,6 +153,9 @@ export function GameHud({
   onExitFreeRoam,
   onFastTravel,
   onToggleFreeRoamVehicle,
+  onVehicleInput,
+  onVehicleHorn,
+  onExitVehicle,
   unlockedUpgrades,
   photoRequest,
   onPause,
@@ -274,6 +281,7 @@ export function GameHud({
       </div>
     );
   }
+  const vehicle = hud.isFreeRoam && hud.freeRoamVehicle !== 'foot' ? hud.freeRoamVehicle : undefined;
   const mods = getPlayerUpgradeModifiers(unlockedUpgrades);
   const marchCost = computeAdjustedActionCost(
     Math.round(50 * mods.protestCostMult),
@@ -659,14 +667,16 @@ export function GameHud({
             </span>
           </div>
           {/* Gesto rápido (saludo / baile / bandera): acción del juego, por eso queda a mano */}
-          <button
-            type="button"
-            onClick={handleTapEmote}
-            className="hud-pause hud-emote pointer-events-auto"
-            aria-label="Gesto rápido: saludo, baile o bandera"
-          >
-            <Smile className="w-5 h-5" aria-hidden="true" />
-          </button>
+          {!vehicle && (
+            <button
+              type="button"
+              onClick={handleTapEmote}
+              className="hud-pause hud-emote pointer-events-auto"
+              aria-label="Gesto rápido: saludo, baile o bandera"
+            >
+              <Smile className="w-5 h-5" aria-hidden="true" />
+            </button>
+          )}
           <button
             type="button"
             onClick={onPause}
@@ -691,7 +701,16 @@ export function GameHud({
         )}
 
         {/* Minimal Desktop Action Strip (hidden on touch/Android where TouchControls appear) */}
-        {!showTouch && (
+        {!showTouch && vehicle && (
+          <VehicleControls
+            vehicle={vehicle}
+            touch={false}
+            onInput={onVehicleInput}
+            onHorn={onVehicleHorn}
+            onExit={onExitVehicle}
+          />
+        )}
+        {!showTouch && !vehicle && (
           <div className="pointer-events-auto flex items-center gap-1.5">
             <button type="button" onClick={onInteract} className="game-btn game-btn-blue text-xs px-3 py-1.5">
               Voz / Usar
@@ -782,6 +801,9 @@ export function GameHud({
           onEcuavoleyAssist={onEcuavoleyAssist}
           onEcuavoleyAttack={onEcuavoleyAttack}
           onKartAction={onKartAction}
+          onVehicleInput={onVehicleInput}
+          onVehicleHorn={onVehicleHorn}
+          onExitVehicle={onExitVehicle}
         />
       )}
     </div>

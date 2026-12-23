@@ -1,12 +1,14 @@
 import * as THREE from 'three';
 import { ERAS } from '../eras';
 import type { VenueTheme } from '../types';
+import { SWIM_DEPTH, VENUE_SURFACE, venueWaterDepth } from '../water';
 import { cancelVenueLandmark, LANDMARK_STEP, mountVenueLandmarkSteps, type BuildSteps, type LandmarkWalk } from './glbLandmarks';
 import { LandmarkNpcs } from './landmarkNpcs';
 import { batchStatic } from './openWorldBatch';
-import { WORLD_BOUNDS, WORLD_VENUES, type WorldVenue } from './openWorldLayout';
+import { CAUSEWAY, coastX, ISLAND, WORLD_BOUNDS, WORLD_VENUES, type WorldVenue } from './openWorldLayout';
+import { OpenWorldPeople } from './openWorldPeople';
 import { createSilhouette, WorldFauna } from './openWorldScenery';
-import { baseHeight, rectDistance, terrainHeight, WorldTerrain } from './openWorldTerrain';
+import { baseHeight, rectDistance, SEA_LEVEL, terrainHeight, WorldTerrain } from './openWorldTerrain';
 import { releaseGpuBuffers, type PlazaWorldHandles, type VenueDecor } from './plazaWorld';
 
 const LOW_POWER = typeof window !== 'undefined' && (window.matchMedia('(pointer: coarse)').matches || navigator.hardwareConcurrency <= 4);
@@ -32,6 +34,7 @@ export interface OpenWorldDeps {
   plaza: PlazaWorldHandles;
   shadowTex: THREE.CanvasTexture;
   onArrive: (name: string) => void;
+  onPeopleReward: (platica: number, title: string) => void;
 }
 
 interface Mounted {
@@ -55,6 +58,10 @@ interface Slot {
 }
 
 const local = new THREE.Vector3();
+const seaSwimmable = (x: number, z: number): boolean =>
+  x >= coastX(z) - 20 ||
+  Math.hypot(x - ISLAND.x, z - ISLAND.z) < ISLAND.radius + 40 ||
+  (x > CAUSEWAY.minX && x < CAUSEWAY.maxX && Math.abs(z - CAUSEWAY.z) < 48);
 const inPlaza = (lx: number, lz: number): boolean => Math.abs(lx) <= 26 && lz >= -7.7 && lz <= 29;
 
 function translateWalk(walk: LandmarkWalk, ox: number, oy: number, oz: number): LandmarkWalk {
@@ -72,6 +79,10 @@ function translateWalk(walk: LandmarkWalk, ox: number, oy: number, oz: number): 
     topAt: (x, z) => walk.topAt(x - ox, z - oz) + oy,
     ceilingAbove: (x, z, y) => walk.ceilingAbove(x - ox, z - oz, y - oy) + oy,
     solidBetween: (x, z, y0, y1) => walk.solidBetween(x - ox, z - oz, y0 - oy, y1 - oy),
+    waterAt: (x, z) => {
+      const s = walk.waterAt(x - ox, z - oz);
+      return s === null ? null : s + oy;
+    },
   };
 }
 
@@ -141,11 +152,13 @@ export class OpenWorld {
   private group = new THREE.Group();
   private terrain = new WorldTerrain();
   private fauna = new WorldFauna();
+  readonly people: OpenWorldPeople;
   private slots: Slot[];
   private job: { slot: Slot; steps: BuildSteps<void> } | null = null;
   private visited = new Set<VenueTheme>(['carondelet', ...readVisited()]);
   private current: VenueTheme | null = 'carondelet';
   private disposed = false;
+  dry = false;
   private boost = true;
   private frame = 0;
   private resolveReady: () => void = () => {};
@@ -161,7 +174,13 @@ export class OpenWorld {
       this.group.add(silhouette);
       return { venue, baseY, silhouette, mounted: null };
     });
-    this.group.add(this.terrain.group, this.fauna.group);
+    this.people = new OpenWorldPeople({
+      shadowTex: deps.shadowTex,
+      lowPower: LOW_POWER,
+      onReward: deps.onPeopleReward,
+      walkable: (x, z, fromY) => (this.terrain.blockedByTree(x, z, 0.3) || this.waterAt(x, z) !== null ? null : this.standAt(x, z, fromY, 0.45)),
+    });
+    this.group.add(this.terrain.group, this.fauna.group, this.people.group);
     deps.scene.add(this.group);
     cancelVenueLandmark();
   }
@@ -197,6 +216,7 @@ export class OpenWorld {
       if (next) this.job = { slot: next, steps: this.mount(next) };
     }
     this.runJob();
+    if (!this.boost) this.people.update(dt, elapsed, player);
     if (this.boost && !this.job && !this.terrain.busy) {
       this.boost = false;
       this.resolveReady();
@@ -361,12 +381,16 @@ export class OpenWorld {
     if (x < WORLD_BOUNDS.minX || x > WORLD_BOUNDS.maxX || z < WORLD_BOUNDS.minZ || z > WORLD_BOUNDS.maxZ) return null;
     const slot = this.slotAt(x, z);
     const ground = terrainHeight(x, z);
-    if (!slot) return ground < 0.5 ? null : ground;
+    const sea = ground < 0.5;
+    if (sea && (this.dry || !seaSwimmable(x, z))) return null;
+    const seaFloor = Math.max(ground, SEA_LEVEL - SWIM_DEPTH);
+    if (!slot) return sea ? seaFloor : ground;
     const { venue, baseY, mounted } = slot;
     const lx = x - venue.x;
     const lz = z - venue.z;
-    if (venue.water && Math.abs(lx) < 40 && lz > 15.8) return null;
-    const floor = inPlaza(lx, lz) ? baseY : ground;
+    const depth = venueWaterDepth(venue.id, lx, lz);
+    if (this.dry && (depth > 0 || mounted?.worldWalk?.waterAt(x, z) != null)) return null;
+    const floor = depth > 0 ? baseY + VENUE_SURFACE - depth : inPlaza(lx, lz) ? baseY : ground;
     const walk = mounted?.worldWalk;
     if (walk && walk.covers(x, z)) {
       const g = walk.standAt(x, z, fromY, reach);
@@ -379,7 +403,17 @@ export class OpenWorld {
       const zi = Math.floor((lz - venue.zMin) / BLOCK_CELL);
       if (mounted.blocked[zi * mounted.cols + xi]) return null;
     }
-    return ground < 0.5 ? null : floor;
+    return sea ? seaFloor : floor;
+  }
+
+  waterAt(x: number, z: number): number | null {
+    const slot = this.slotAt(x, z);
+    if (slot) {
+      const lake = slot.mounted?.worldWalk?.waterAt(x, z) ?? null;
+      if (lake !== null) return lake;
+      if (venueWaterDepth(slot.venue.id, x - slot.venue.x, z - slot.venue.z) > 0) return slot.baseY + VENUE_SURFACE;
+    }
+    return terrainHeight(x, z) < SEA_LEVEL ? SEA_LEVEL : null;
   }
 
   groundY(x: number, z: number, fromY: number): number {
@@ -432,6 +466,7 @@ export class OpenWorld {
       mounted: this.slots.filter((s) => s.mounted).map((s) => s.venue.id),
       loading: this.job?.slot.venue.id ?? null,
       chunks: this.terrain.chunkCount,
+      people: this.people.stats(),
     };
   }
 
@@ -442,6 +477,7 @@ export class OpenWorld {
     for (const slot of this.slots) this.unmount(slot);
     this.terrain.dispose();
     this.fauna.dispose();
+    this.people.dispose();
     this.group.removeFromParent();
     this.deps.plaza.setOpenWorld(null);
   }

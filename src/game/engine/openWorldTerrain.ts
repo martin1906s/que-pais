@@ -1,9 +1,12 @@
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { getRockGeometry, getTreeGeometry, type RockKind, type TreeSpecies } from './flora';
 import type { BuildSteps } from './glbLandmarks';
 import { getNatureMaterials } from './natureGeometry';
 import { CAUSEWAY, ISLAND, WORLD_ROADS, WORLD_VENUES, coastX, type WorldRegion, type WorldVenue } from './openWorldLayout';
+import { buildRoadMesh, buildSignMesh } from './openWorldRoads';
+import { blockHit, buildSettlement, type Block } from './openWorldSettlements';
+import { createVolcanoes } from './openWorldVolcanoes';
+import { townAt } from './openWorldZones';
 
 export const CELL = 5;
 export const CHUNK = 200;
@@ -13,7 +16,7 @@ const CHUNKS_X = 16;
 const CHUNKS_Z = 15;
 const CELLS_X = (CHUNKS_X * CHUNK) / CELL;
 const CELLS_Z = (CHUNKS_Z * CHUNK) / CELL;
-const SEA_LEVEL = 0.3;
+export const SEA_LEVEL = 0.3;
 const LOW_POWER = typeof window !== 'undefined' && (window.matchMedia('(pointer: coarse)').matches || navigator.hardwareConcurrency <= 4);
 const LOAD_RADIUS = LOW_POWER ? 150 : 200;
 const UNLOAD_RADIUS = LOAD_RADIUS + 100;
@@ -159,12 +162,13 @@ export const terrainHeight = (x: number, z: number): number => {
 };
 
 const GROUND: Record<WorldRegion, [number, number]> = {
-  sierra: [0x6f8a4e, 0x8d9156],
-  costa: [0x93935f, 0x7d8f55],
-  amazonia: [0x3f6b33, 0x2f5a2c],
-  galapagos: [0x6e6152, 0x5b5148],
+  sierra: [0x688548, 0x99914f],
+  costa: [0x5f8a45, 0x8f9a52],
+  amazonia: [0x2c5a2a, 0x1d4523],
+  galapagos: [0x332f2c, 0x4d3d34],
 };
-const FIELDS = [0x8fa858, 0xb8a55c, 0x6f9a4a, 0xa7864f, 0xc2b36a];
+const PATCH: Record<WorldRegion, number> = { sierra: 0xb89a5c, costa: 0xa88a58, amazonia: 0x3f6b2c, galapagos: 0x6b4535 };
+const FIELDS = [0x7fa843, 0xc9ab4e, 0x558f3c, 0x99683f, 0xd0c070];
 const colorA = new THREE.Color();
 const colorB = new THREE.Color();
 
@@ -172,19 +176,23 @@ const groundColor = (x: number, z: number, h: number, out: THREE.Color): THREE.C
   const region = regionAt(x, z);
   const [low, high] = GROUND[region];
   out.setHex(low).lerp(colorA.setHex(high), smooth(-1, 1, noise(x * 0.3, z * 0.3)));
+  const dry = region === 'sierra' && z < -440 ? 0.45 : 0;
+  out.lerp(colorB.setHex(PATCH[region]), Math.min(0.9, smooth(0.15, 1.1, noise(x * 0.11 + 31, z * 0.11 - 17)) * 0.8 + dry));
   const rel = h - baseHeight(x);
   if (region === 'sierra' && rel > 0.8 && rel < 22) {
     const u = Math.floor((x * 0.82 + z * 0.57) / 26);
     const v = Math.floor((-x * 0.57 + z * 0.82) / 18);
-    out.lerp(colorB.setHex(FIELDS[Math.floor(hash(u, v, 3) * FIELDS.length)]), 0.55);
+    out.lerp(colorB.setHex(FIELDS[Math.floor(hash(u, v, 3) * FIELDS.length)]), 0.62);
   }
-  out.lerp(colorA.setHex(0x9a9260), smooth(14, 34, rel));
+  out.lerp(colorA.setHex(0xa8914f), smooth(9, 24, rel));
   out.lerp(colorB.setHex(0x6b6258), smooth(34, 52, rel));
   if (rel > 55) out.lerp(colorA.setHex(0xf1f5f9), smooth(58, 72, rel));
-  if (h < 0.9) out.setHex(h < 0 ? 0x3d5a5c : 0xd8c48c);
+  const town = townAt(x, z, 10);
+  if (town && rel < 9) out.lerp(colorA.setHex(town.style === 'village' || town.style === 'coastal' ? 0xa8936c : 0x8f8a7e), town.style === 'village' ? 0.45 : 0.72);
+  if (h < 0.9) out.setHex(h < 0 ? 0x3d5a5c : region === 'galapagos' ? 0x2a2624 : 0xd8c48c);
   const road = roadDistance(x, z);
-  if (road < 7 && h > 0.5) out.lerp(colorA.setHex(0xb3a079), 1 - smooth(3, 7, road));
-  return out.offsetHSL(0, 0, (hash(Math.round(x), Math.round(z), 9) - 0.5) * 0.05);
+  if (road < 8 && h > 0.5) out.lerp(colorA.setHex(town ? 0x9a9488 : 0xb3a079), 1 - smooth(4, 8, road));
+  return out.offsetHSL(0, 0, (hash(Math.round(x), Math.round(z), 9) - 0.5) * 0.06);
 };
 
 function* gridMesh(
@@ -248,6 +256,7 @@ export interface TreeCollider {
 interface Chunk {
   group: THREE.Group;
   trunks: TreeCollider[];
+  blocks: Block[];
 }
 
 function* buildChunk(cx: number, cz: number, material: THREE.Material): BuildSteps<Chunk> {
@@ -257,6 +266,8 @@ function* buildChunk(cx: number, cz: number, material: THREE.Material): BuildSte
   const ground = yield* gridMesh(x0, z0, CHUNK / CELL, CHUNK / CELL, CELL, terrainHeight, material);
   ground.receiveShadow = true;
   group.add(ground);
+  const settlement = yield* buildSettlement(x0, z0, CHUNK, { height: terrainHeight, baseHeight, roadDistance, regionAt });
+  if (settlement.mesh) group.add(settlement.mesh);
   const trunks: TreeCollider[] = [];
   const buckets = new Map<string, { geometry: THREE.BufferGeometry; material: THREE.Material; list: THREE.Matrix4[] }>();
   const mats = getNatureMaterials();
@@ -273,12 +284,12 @@ function* buildChunk(cx: number, cz: number, material: THREE.Material): BuildSte
       const flora = FLORA[region];
       const clump = noise(x * 0.8 + 40, z * 0.8 - 20);
       const r = hash(wx, wz, 4);
-      const tree = r < flora.density * (clump > 0.3 ? 2.4 : clump < -0.4 ? 0.3 : 1);
+      const tree = r < flora.density * (clump > 0.3 ? 2.4 : clump < -0.4 ? 0.3 : 1) * (townAt(x, z) ? 0.2 : 1);
       const rock = !tree && hash(wx, wz, 5) < flora.rocks;
       if (!tree && !rock) continue;
       const y = terrainHeight(x, z);
       if (y < 0.9 || y - baseHeight(x) > 40) continue;
-      if (roadDistance(x, z) < 8 || WORLD_VENUES.some((v) => rectDistance(x, z, v, 6) === 0)) continue;
+      if (roadDistance(x, z) < 8 || WORLD_VENUES.some((v) => rectDistance(x, z, v, 6) === 0) || settlement.taken(x, z, 1.5)) continue;
       const variant = hash(cx, cz, 6) < 0.5 ? 0 : 1;
       const s = tree ? (0.8 + hash(wx, wz, 7) * 0.6) * flora.scale : 0.35 + Math.pow(hash(wx, wz, 7), 2) * 1.4;
       const species = flora.trees[Math.floor(hash(wx, wz, 8) * flora.trees.length)];
@@ -298,6 +309,20 @@ function* buildChunk(cx: number, cz: number, material: THREE.Material): BuildSte
       if (tree || s > 0.7) trunks.push({ x, z, r: tree ? 0.4 * s : 0.8 * s });
     }
   }
+  for (const plant of settlement.plantings) {
+    const key = `${plant.species}:0`;
+    let bucket = buckets.get(key);
+    if (!bucket) {
+      bucket = { geometry: getTreeGeometry(plant.species, 0, 2).wood, material: mats.lod, list: [] };
+      buckets.set(key, bucket);
+    }
+    dummy.position.set(plant.x, terrainHeight(plant.x, plant.z) - 0.15, plant.z);
+    dummy.rotation.set(0, hash(plant.x, plant.z, 9) * Math.PI * 2, 0);
+    dummy.scale.setScalar(plant.s);
+    dummy.updateMatrix();
+    bucket.list.push(dummy.matrix.clone());
+    trunks.push({ x: plant.x, z: plant.z, r: 0.35 * plant.s });
+  }
   for (const bucket of buckets.values()) {
     const mesh = new THREE.InstancedMesh(bucket.geometry, bucket.material, bucket.list.length);
     bucket.list.forEach((m, i) => mesh.setMatrixAt(i, m));
@@ -307,55 +332,17 @@ function* buildChunk(cx: number, cz: number, material: THREE.Material): BuildSte
   group.traverse((o) => {
     o.matrixAutoUpdate = false;
   });
-  return { group, trunks };
+  return { group, trunks, blocks: settlement.blocks };
 }
-
-const roadRibbon = (road: [number, number][], material: THREE.Material): THREE.Mesh => {
-  const positions: number[] = [];
-  const index: number[] = [];
-  const HALF = 2.6;
-  for (let s = 1; s < road.length; s++) {
-    const [ax, az] = road[s - 1];
-    const [bx, bz] = road[s];
-    const len = Math.hypot(bx - ax, bz - az);
-    if (len < 0.1) continue;
-    const dx = (bx - ax) / len;
-    const dz = (bz - az) / len;
-    const steps = Math.ceil((len + HALF * 2) / 2.5);
-    const start = positions.length / 3;
-    for (let i = 0; i <= steps; i++) {
-      const t = -HALF + ((len + HALF * 2) * i) / steps;
-      for (const side of [-1, 1]) {
-        const x = ax + dx * t - dz * side * HALF;
-        const z = az + dz * t + dx * side * HALF;
-        positions.push(x, terrainHeight(x, z) + 0.09 + (s % 3) * 0.004, z);
-      }
-    }
-    for (let i = 0; i < steps; i++) {
-      const a = start + i * 2;
-      index.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
-    }
-  }
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-  geo.setIndex(index);
-  geo.computeVertexNormals();
-  return new THREE.Mesh(geo, material);
-};
 
 export class WorldTerrain {
   readonly group = new THREE.Group();
   private chunks = new Map<number, Chunk>();
   private material = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
-  private roadMaterial = new THREE.MeshLambertMaterial({
-    color: 0xa89470,
-    side: THREE.DoubleSide,
-    polygonOffset: true,
-    polygonOffsetFactor: -2,
-    polygonOffsetUnits: -2,
-  });
   private seaMaterial = new THREE.MeshStandardMaterial({ color: 0x14607f, roughness: 0.18, metalness: 0.55 });
   private owned: THREE.BufferGeometry[] = [];
+  private decals: THREE.Mesh[] = [];
+  private volcanoes = createVolcanoes();
   private job: { key: number; steps: BuildSteps<void> } | null = { key: -1, steps: this.buildFar() };
 
   constructor() {
@@ -368,8 +355,9 @@ export class WorldTerrain {
     const sea = new THREE.Mesh(new THREE.ShapeGeometry(shape), this.seaMaterial);
     sea.rotation.x = -Math.PI / 2;
     sea.position.y = SEA_LEVEL;
-    this.group.add(sea);
+    this.group.add(sea, this.volcanoes);
     this.owned.push(sea.geometry);
+    this.decals.push(this.volcanoes);
   }
 
   private *buildFar(): BuildSteps<void> {
@@ -381,16 +369,10 @@ export class WorldTerrain {
     }, this.material);
     this.group.add(far);
     this.owned.push(far.geometry);
-    const ribbons: THREE.BufferGeometry[] = [];
-    for (const road of WORLD_ROADS) {
-      ribbons.push(roadRibbon(road, this.roadMaterial).geometry);
-      yield 'work';
-    }
-    const roads = new THREE.Mesh(mergeGeometries(ribbons, false), this.roadMaterial);
-    roads.receiveShadow = true;
-    this.group.add(roads);
-    this.owned.push(roads.geometry);
-    for (const ribbon of ribbons) ribbon.dispose();
+    const roads = yield* buildRoadMesh(terrainHeight);
+    const signs = buildSignMesh(terrainHeight);
+    this.group.add(roads, signs);
+    this.decals.push(roads, signs);
   }
 
   private *addChunk(key: number): BuildSteps<void> {
@@ -411,6 +393,8 @@ export class WorldTerrain {
   }
 
   update(x: number, z: number, budgetMs: number): void {
+    this.volcanoes.position.set(x, 0, z);
+    this.volcanoes.visible = x > -1000;
     for (const [key, chunk] of this.chunks) {
       if (this.distance(key % CHUNKS_X, Math.floor(key / CHUNKS_X), x, z) > UNLOAD_RADIUS) this.drop(key, chunk);
     }
@@ -439,7 +423,14 @@ export class WorldTerrain {
     const i = Math.floor((x - ORIGIN_X) / CHUNK);
     const j = Math.floor((z - ORIGIN_Z) / CHUNK);
     const chunk = this.chunks.get(j * CHUNKS_X + i);
-    return !!chunk && chunk.trunks.some((t) => Math.hypot(t.x - x, t.z - z) < t.r + radius);
+    if (chunk && chunk.trunks.some((t) => Math.hypot(t.x - x, t.z - z) < t.r + radius)) return true;
+    for (const dx of [-12, 12]) {
+      for (const dz of [-12, 12]) {
+        const near = this.chunks.get(Math.floor((z + dz - ORIGIN_Z) / CHUNK) * CHUNKS_X + Math.floor((x + dx - ORIGIN_X) / CHUNK));
+        if (near?.blocks.some((block) => blockHit(block, x, z, radius))) return true;
+      }
+    }
+    return false;
   }
 
   get chunkCount(): number {
@@ -450,7 +441,12 @@ export class WorldTerrain {
     for (const [key, chunk] of this.chunks) this.drop(key, chunk);
     for (const geo of this.owned) geo.dispose();
     this.material.dispose();
-    this.roadMaterial.dispose();
+    for (const mesh of this.decals) {
+      const material = mesh.material as THREE.MeshLambertMaterial;
+      material.map?.dispose();
+      material.dispose();
+      mesh.geometry.dispose();
+    }
     this.seaMaterial.dispose();
     this.group.removeFromParent();
   }

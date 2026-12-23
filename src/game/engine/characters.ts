@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { CharacterLook, ShopUpgradeId } from '../types';
 import { attachChullaGlbAsync } from './glbCharacter';
+import { releaseRiderRig } from './riderPose';
 import {
   getCharacterGeometry,
   hasHeroCane,
@@ -240,10 +241,13 @@ export function animateCharacterRig(
     cheering?: boolean;
     dancing?: boolean;
     celebratingGoal?: boolean;
+    swimming?: boolean;
+    wading?: boolean;
     baseScale?: number;
   },
 ): void {
   const baseScale = options?.baseScale ?? 1.0;
+  if (rig.root.userData.riding) releaseRiderRig(rig);
 
   if (rig.hitFlashTimer > 0) {
     rig.hitFlashTimer = Math.max(0, rig.hitFlashTimer - dt);
@@ -280,6 +284,45 @@ export function animateCharacterRig(
     P.lKnee = 0.35; P.rKnee = 0.35;
     P.grip = 0.6;
     rate = 24;
+  } else if (options?.swimming) {
+    grounded = false;
+    if (moving) {
+      const t = elapsed * 5.2;
+      const stroke = Math.sin(t);
+      const kick = Math.sin(elapsed * 11);
+      P.bodyRX = 1.15; P.bodyY = 0.56; P.bodyZ = -0.7;
+      P.bodyRZ = stroke * 0.12;
+      P.spineRY = stroke * 0.14;
+      P.lArmX = -1.75 + stroke * 1.25; P.rArmX = -1.75 - stroke * 1.25;
+      P.lArmZ = -0.2 - Math.max(0, Math.cos(t)) * 0.55;
+      P.rArmZ = 0.2 + Math.max(0, -Math.cos(t)) * 0.55;
+      P.lElbow = 0.25 + Math.max(0, Math.cos(t)) * 1.1;
+      P.rElbow = 0.25 + Math.max(0, -Math.cos(t)) * 1.1;
+      P.lLegX = 0.08 + kick * 0.38; P.rLegX = 0.08 - kick * 0.38;
+      P.lKnee = 0.2 + Math.max(0, -kick) * 0.45; P.rKnee = 0.2 + Math.max(0, kick) * 0.45;
+      P.headRX = -0.95;
+    } else {
+      const t = elapsed * 3.4 + seed;
+      P.bodyRX = 0.2; P.bodyY = -0.2;
+      P.lArmX = -0.8 + Math.sin(t) * 0.2; P.rArmX = -0.8 + Math.sin(t) * 0.2;
+      P.lArmZ = -0.95 - Math.cos(t) * 0.3; P.rArmZ = 0.95 + Math.cos(t) * 0.3;
+      P.lElbow = 0.7 + Math.cos(t) * 0.25; P.rElbow = 0.7 + Math.cos(t) * 0.25;
+      P.lLegX = -0.35 + Math.sin(t) * 0.35; P.rLegX = -0.35 - Math.sin(t) * 0.35;
+      P.lKnee = 0.8 - Math.sin(t) * 0.35; P.rKnee = 0.8 + Math.sin(t) * 0.35;
+      P.headRX = -0.18;
+    }
+    P.lAnkle = P.bodyRX + 0.5; P.rAnkle = P.bodyRX + 0.5;
+    rate = 14;
+  } else if (options?.wading && moving) {
+    const s = Math.sin(walkPhase);
+    const c = Math.cos(walkPhase);
+    P.bodyRX = 0.1; P.spineRX = 0.1; P.spineRY = -s * 0.2;
+    P.lLegX = -0.3 + s * 0.55; P.rLegX = -0.3 - s * 0.55;
+    P.lKnee = 0.2 + Math.max(0, -c) * 1.6; P.rKnee = 0.2 + Math.max(0, c) * 1.6;
+    P.lArmX = -s * 0.45; P.rArmX = s * 0.45;
+    P.lArmZ = -0.5; P.rArmZ = 0.5;
+    P.lElbow = 0.5; P.rElbow = 0.5;
+    rate = 16;
   } else if (options?.dancing) {
     const beat = elapsed * 8.5 + seed;
     const bounce = Math.abs(Math.sin(beat));
@@ -440,6 +483,7 @@ export function animateCharacterRig(
   const rBend = Math.max(P.rElbow, moving ? 0 : driven(rig.rightArm), rig.root.userData.caneGroup?.visible ? 0.3 : hold);
 
   rig.bodyPivot.position.y += (P.bodyY - rig.bodyPivot.position.y) * k;
+  rig.bodyPivot.position.z += (P.bodyZ - rig.bodyPivot.position.z) * k;
   ease(rig.bodyPivot, P.bodyRX, P.bodyRY, P.bodyRZ);
   ease(J.pelvis, 0, P.pelvisRY, P.pelvisRZ);
   ease(J.spineLower, P.spineRX * 0.4, P.spineRY * 0.2, P.spineRZ * 0.4);
@@ -492,7 +536,7 @@ const THIGH = 0.42;
 const SHIN = 0.41;
 
 const REST_POSE = {
-  bodyY: 0, bodyRX: 0, bodyRY: 0, bodyRZ: 0,
+  bodyY: 0, bodyZ: 0, bodyRX: 0, bodyRY: 0, bodyRZ: 0,
   pelvisRY: 0, pelvisRZ: 0,
   spineRX: 0, spineRY: 0, spineRZ: 0, breath: 0,
   headRX: 0, headRY: 0, headRZ: 0,

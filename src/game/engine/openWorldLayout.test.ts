@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { ERAS } from '../eras';
-import { WORLD_BOUNDS, WORLD_ROADS, WORLD_VENUES, coastX, gateOf } from './openWorldLayout';
+import { WORLD_BOUNDS, WORLD_ROADS, WORLD_VENUES, gateOf } from './openWorldLayout';
 import { rectDistance, terrainHeight } from './openWorldTerrain';
 
 test('venue footprints never overlap', () => {
@@ -37,7 +37,7 @@ test('roads reach every gate without crossing a footprint or the sea', () => {
         const z = az + (bz - az) * t;
         const hit = WORLD_VENUES.find((v) => rectDistance(x, z, v, -0.5) === 0);
         if (hit) problems.add(`${hit.id} on road ${road[s - 1]} -> ${road[s]}`);
-        if (x < coastX(z) && terrainHeight(x, z) < 0.6) problems.add(`sea at ${Math.round(x)},${Math.round(z)}`);
+        if (terrainHeight(x, z) < 0.6) problems.add(`sea at ${Math.round(x)},${Math.round(z)}`);
       }
     }
   }

@@ -1,3 +1,4 @@
+import { SWIM_DEPTH } from '../water';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
@@ -844,6 +845,7 @@ interface WalkField {
   floors: (Float32Array | null)[];
   /** Obstacle spans per cell as [bottom0, top0, bottom1, top1, ...]. */
   spans: (Float32Array | null)[];
+  water: Map<number, number>;
   frontY: number;
 }
 
@@ -853,6 +855,7 @@ const WALK_BATCH = 4000;
 export const LANDMARK_STEP = 0.75;
 /** Free height the player needs above a floor. */
 const LANDMARK_HEADROOM = 1.7;
+const SWIM_REACH = 40;
 const walkFieldCache = new Map<string, WalkField>();
 
 function* buildWalkField(nodeName: string, merged: THREE.Object3D): BuildSteps<WalkField> {
@@ -1059,10 +1062,28 @@ function* buildWalkField(nodeName: string, merged: THREE.Object3D): BuildSteps<W
     else if (open(k, v)) floors[k] = Float32Array.from([...f, v]).sort().reverse();
   }
 
-  // Open water is not walkable: only decks and shores above the surface stay.
-  for (const [k, level] of waterLevels) {
-    if (floors[k]?.some((v) => v > level - 0.1)) continue;
-    floors[k] = null;
+  const water = new Map<number, number>();
+  for (const [k, level] of waterLevels) if (!floors[k]?.some((v) => v > level - 0.1)) water.set(k, level);
+  const fromShore = new Map<number, number>();
+  const queue: number[] = [];
+  for (const k of water.keys()) {
+    if ([1, -1, cols, -cols].some((d) => !water.has(k + d) && floors[k + d])) {
+      fromShore.set(k, 1);
+      queue.push(k);
+    }
+  }
+  for (let i = 0; i < queue.length; i++) {
+    if (i % WALK_BATCH === WALK_BATCH - 1) yield 'work';
+    const k = queue[i];
+    for (const d of [1, -1, cols, -cols]) {
+      if (!water.has(k + d) || fromShore.has(k + d) || fromShore.get(k)! * cell >= SWIM_REACH) continue;
+      fromShore.set(k + d, fromShore.get(k)! + 1);
+      queue.push(k + d);
+    }
+  }
+  for (const [k, level] of water) {
+    const steps = fromShore.get(k);
+    floors[k] = steps === undefined ? null : Float32Array.of(level - Math.min(SWIM_DEPTH, steps * cell * 0.5));
     spans[k] = null;
   }
 
@@ -1076,7 +1097,7 @@ function* buildWalkField(nodeName: string, merged: THREE.Object3D): BuildSteps<W
   }
   samples.sort((p, q) => p - q);
   const frontY = samples.length ? samples[Math.floor(samples.length / 2)] : box.min.y;
-  const field: WalkField = { minX: ox, minZ: oz, maxX: box.max.x, maxZ: box.max.z, cell, cols, rows, floors, spans, frontY };
+  const field: WalkField = { minX: ox, minZ: oz, maxX: box.max.x, maxZ: box.max.z, cell, cols, rows, floors, spans, water, frontY };
   walkFieldCache.set(nodeName, field);
   return field;
 }
@@ -1132,6 +1153,7 @@ export interface LandmarkWalk {
   ceilingAbove(x: number, z: number, y: number): number;
   /** True when solid geometry crosses the vertical interval [y0, y1] at (x, z). */
   solidBetween(x: number, z: number, y0: number, y1: number): boolean;
+  waterAt(x: number, z: number): number | null;
 }
 
 let activeWalk: LandmarkWalk | null = null;
@@ -1193,6 +1215,10 @@ function makeLandmarkWalk(venue: VenueTheme, f: WalkField, offX: number, offY: n
       const sp = f.spans[k];
       if (sp) for (let j = 0; j < sp.length; j += 2) if (sp[j + 1] >= lo && sp[j] <= hi) return true;
       return false;
+    },
+    waterAt(x: number, z: number): number | null {
+      const level = f.water.get(cellOf(x, z));
+      return level === undefined ? null : level + offY;
     },
     standAt(x: number, z: number, fromY: number, reach: number): number | null {
       const k = cellOf(x, z);

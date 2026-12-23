@@ -676,6 +676,7 @@ interface SkeletonSync {
   handR: THREE.Group;
   elbowR: THREE.Vector3;
   posed: THREE.Quaternion[];
+  rest: Record<string, THREE.Vector3>;
 }
 
 const _qA = new THREE.Quaternion();
@@ -729,15 +730,21 @@ function prepareSkeletonSync(rig: AnimatedCharacterRig, skeletonRoot: THREE.Obje
     rig.rightArm.updateWorldMatrix(true, false);
     rig.rightArm.worldToLocal(forearmR.getWorldPosition(elbowR));
   }
-  return { drives, handR, elbowR, posed: drives.map(() => new THREE.Quaternion()) };
+  const rest: Record<string, THREE.Vector3> = {};
+  for (const bone of bones) rest[bone.name] = rig.bodyPivot.worldToLocal(bone.getWorldPosition(new THREE.Vector3()));
+  return { drives, handR, elbowR, posed: drives.map(() => new THREE.Quaternion()), rest };
 }
 
 /** Natural elbow/knee bend derived from how far the limb swings (radians). */
 function elbowBend(arm: THREE.Object3D): number {
+  const ride = arm.userData.rideBend as number | undefined;
+  if (ride !== undefined) return ride;
   const x = arm.rotation.x;
   return Math.min(1.3, 0.16 + Math.max(0, -x) * 0.36 + Math.max(0, x) * 0.12 + Math.abs(arm.rotation.z) * 0.15);
 }
 function kneeBend(leg: THREE.Object3D): number {
+  const ride = leg.userData.rideBend as number | undefined;
+  if (ride !== undefined) return ride;
   const x = leg.rotation.x;
   const extra = (leg.userData.kneeExtra as number | undefined) ?? 0;
   return Math.min(1.5, 0.06 + extra + Math.max(0, -x) * 0.95 + Math.max(0, x) * 0.3);
@@ -766,7 +773,11 @@ function syncSkeleton(rig: AnimatedCharacterRig, sk: SkeletonSync): void {
         const leg = limb(d.side, false);
         const k = kneeBend(leg);
         _qA.copy(leg.quaternion).multiply(_qB.setFromAxisAngle(_xAxis, k));
-        if (d.kind === 'foot') _qA.multiply(_qB.setFromAxisAngle(_xAxis, -k * 0.75));
+        if (d.kind === 'foot') {
+          const ride = leg.userData.rideFoot as THREE.Quaternion | undefined;
+          if (ride) _qA.copy(ride);
+          else _qA.multiply(_qB.setFromAxisAngle(_xAxis, -k * 0.75));
+        }
         break;
       }
       default:

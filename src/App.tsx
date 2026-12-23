@@ -534,6 +534,18 @@ export default function App() {
     engineRef.current?.toggleFreeRoamVehicle();
   }, []);
 
+  const handleVehicleInput = useCallback((kind: 'gas' | 'brake', held: boolean) => {
+    engineRef.current?.setVehicleInput(kind, held);
+  }, []);
+
+  const handleVehicleHorn = useCallback(() => {
+    engineRef.current?.triggerVehicleHorn();
+  }, []);
+
+  const handleExitVehicle = useCallback(() => {
+    engineRef.current?.exitFreeRoamVehicle();
+  }, []);
+
   const handleDismissTutorial = useCallback(() => {
     commitSave((prev) => (prev.tutorialSeen ? prev : { ...prev, tutorialSeen: true }));
   }, [commitSave]);
@@ -715,6 +727,9 @@ export default function App() {
           onExitFreeRoam={handleReturnTitle}
           onFastTravel={handleFastTravel}
           onToggleFreeRoamVehicle={handleToggleFreeRoamVehicle}
+          onVehicleInput={handleVehicleInput}
+          onVehicleHorn={handleVehicleHorn}
+          onExitVehicle={handleExitVehicle}
           unlockedUpgrades={save.unlockedUpgrades}
           photoRequest={photoRequest}
           onPause={handlePause}

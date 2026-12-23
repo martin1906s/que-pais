@@ -791,9 +791,11 @@ export function buildPlazaWorld(
       venueGroup.add(water);
       activeWaterMesh = water;
 
-      const seawall = new THREE.Mesh(new THREE.BoxGeometry(52, 0.95, 1.25), mats.stone);
-      seawall.position.set(0, 0.48, 15.8);
-      venueGroup.add(seawall);
+      for (const side of [-15, 15]) {
+        const seawall = new THREE.Mesh(new THREE.BoxGeometry(22, 0.95, 1.25), mats.stone);
+        seawall.position.set(side, 0.48, 15.8);
+        venueGroup.add(seawall);
+      }
 
       [-10, -4, 0, 5, 11].forEach((cx, i) => {
         const crossG = new THREE.Group();
@@ -1600,9 +1602,9 @@ export function buildPlazaWorld(
       // PARQUE NACIONAL GALÁPAGOS — PLAYA Y TORTUGAS GIGANTES
       plazaFloor.material = new THREE.MeshStandardMaterial({ color: 0xf3dfb6, roughness: 0.92, bumpMap: earthTex.bumpMap, bumpScale: 0.04 });
       // Turquoise ocean on south edge
-      activeWaterMesh = new THREE.Mesh(new THREE.PlaneGeometry(60, 14), mats.water);
+      activeWaterMesh = new THREE.Mesh(new THREE.PlaneGeometry(80, 32), mats.water);
       activeWaterMesh.rotation.x = -Math.PI / 2;
-      activeWaterMesh.position.set(0, 0.04, 19.5);
+      activeWaterMesh.position.set(0, 0.04, 28.5);
       venueGroup.add(activeWaterMesh);
       for (const [i, [rx, rz, rs]] of [[-13, 6, 1.8], [13, 6, 1.9], [-18, -6, 3.2], [18, -6, 3.0], [0, -13, 4.5]].entries()) {
         const rock = createRockMesh('lava', i % 2, 8);
