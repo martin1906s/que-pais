@@ -358,6 +358,20 @@ export class EcuadorAudioSynth {
     });
   }
 
+  public playBikeBell(): void {
+    for (let i = 0; i < 2; i++) {
+      this.playTone(2093, 2093, 0.22, 'sine', 0.18, i * 0.14);
+      this.playTone(3136, 3120, 0.16, 'triangle', 0.09, i * 0.14);
+    }
+  }
+
+  public playKartHorn(): void {
+    for (let i = 0; i < 2; i++) {
+      this.playTone(349.23, 345, 0.18, 'square', 0.1, i * 0.22);
+      this.playTone(440, 436, 0.18, 'sawtooth', 0.09, i * 0.22);
+    }
+  }
+
   /** 1.1 Colonial Quito bronze church bell chime */
   public playChurchBell(): void {
     if (this.muted) return;

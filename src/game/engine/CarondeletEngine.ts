@@ -1,7 +1,10 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { getLandmarkWalk, LANDMARK_STEP, type LandmarkWalk } from './glbLandmarks';
+import { getLandmarkWalk, getPendingLandmark, landmarkLocalToWorld, LANDMARK_STEP, type LandmarkWalk } from './glbLandmarks';
 import { LandmarkNpcs } from './landmarkNpcs';
+import { OpenWorld } from './openWorld';
+import { WaterFx } from './waterFx';
+import { SWIM_FROM, VENUE_SURFACE, VENUE_WATER, venueWaterDepth, WADE_FROM } from '../water';
 import { ARCADE_COCHES_ERA, ARCADE_ECUAVOLEY_ERA } from '../arcadeEras';
 import { EcuadorAudioSynth } from '../audio';
 import { ERAS } from '../eras';
@@ -24,6 +27,7 @@ import {
   PLAYER_SPAWN,
   resolvePlazaPosition,
   PLAZA_BOUNDS,
+  LANDMARK_RELAYS,
 } from '../rules';
 import {
   getDifficultyConfig,
@@ -59,7 +63,8 @@ import {
   triggerCharacterHitFlash,
   type AnimatedCharacterRig,
 } from './characters';
-import { preloadChullaGlb, setRigCaneVisible, syncCharacterSkeletons } from './glbCharacter';
+import { poseRiderRig, type RideKind, type RideState } from './riderPose';
+import { preloadChullaGlb,setRigCaneVisible, syncCharacterSkeletons } from './glbCharacter';
 import {
   createCameraPropMesh,
   createCocheMaderaMesh,
@@ -85,7 +90,8 @@ import {
   type PetRig3D,
   type PigeonRig3D,
 } from './glbExpansion';
-import { buildPlazaWorld, type PlazaWorldHandles } from './plazaWorld';
+import { buildPlazaWorld, releaseGpuBuffers, type PlazaWorldHandles } from './plazaWorld';
+import { photoTexturesReady } from './photoTextures';
 import { createContactShadowTexture, createSoccerBallTexture } from './textures';
 
 export interface EngineCallbacks {
@@ -99,6 +105,7 @@ export interface EngineCallbacks {
   onAchievement?: (achievementId: string) => void;
   onDailyComplete?: () => void;
   onToggleSummary?: () => void;
+  onSceneLoading?: (loading: boolean) => void;
   onArcadeComplete?: (mode: 'ecuavoley' | 'coches', won: boolean, place?: number) => void;
 }
 
@@ -216,6 +223,8 @@ const _dummy = new THREE.Object3D();
 const _color = new THREE.Color();
 /** Key light strength per unit of era.sunIntensity (physically based lighting, r155+). */
 const SUN_SCALE = 1.55;
+const SCENE_LOAD_TIMEOUT_MS = 20000;
+const HITCH_SECONDS = 0.25;
 /** Sun position relative to the point it lights: front-right and ~45° up for readable shadows. */
 const SUN_OFFSET = new THREE.Vector3(19, 26, 15);
 
@@ -445,6 +454,11 @@ export class CarondeletEngine {
   private gliding = false;
   private glidePonchoRig: GlidePonchoRig3D | null = null;
   private freeRoamVehicle: 'foot' | 'bike' | 'kart' = 'foot';
+  private driveSpeed = 0;
+  private driveHeading = 0;
+  private driveCamBlend = 0;
+  private vehicleGas = false;
+  private vehicleBrake = false;
   private playerFlashlight: THREE.SpotLight;
   private blackoutLightTarget: THREE.Object3D;
   private raceElapsedSec = 0;
@@ -482,6 +496,9 @@ export class CarondeletEngine {
   private grounded = true;
   private coyoteTimer = 0;
   private jumpBufferTimer = 0;
+  private waterFx: WaterFx | null = null;
+  private waterDepth = 0;
+  private splashTimer = 0;
   private dashTimer = 0;
   private dashCooldown = 0;
   private denunciaCooldown = 0;
@@ -518,12 +535,14 @@ export class CarondeletEngine {
   private allies: AllyActor[] = [];
   private roleNpcs: RoleNpcActor[] = [];
   private landmarkNpcs = new LandmarkNpcs();
+  private openWorld: OpenWorld | null = null;
   private bonusPickups: BonusPickup[] = [];
   private boostPads: Array<{ mesh: THREE.Mesh; x: number; z: number; cd: number }> = [];
   private extractionPortal: THREE.Group | null = null;
   private relayRing: THREE.Mesh | null = null;
   private relayIndex = 0;
-  private relayWaypoints: Array<{ x: number; z: number }> = [];
+  private relayWaypoints: Array<{ x: number; z: number; y?: number; seconds?: number }> = [];
+  private placedWalk: LandmarkWalk | null = null;
   private speedBoostTimer = 0;
   private missionTimerSec: number | null = null;
   private waveCurrent = 1;
@@ -568,6 +587,7 @@ export class CarondeletEngine {
   private raceOffTrack = false;
   private prevPlayerFacing = 0;
   private bikeLean = 0;
+  private readonly rideState: RideState = { crank: Math.PI / 2, steer: 0, speed: 0, travel: 0, elapsed: 0, standing: false };
   private raceHazards: Array<{ mesh: THREE.Object3D; x: number; z: number; cd: number }> = [];
   private raceRivals: Array<{
     rig: AnimatedCharacterRig;
@@ -613,6 +633,7 @@ export class CarondeletEngine {
   private comboTimer = 0;
   private stealthAlertRatio = 0;
   private graphicsQuality: 'auto' | 'alta' | 'media' = 'auto';
+  private appliedQuality: 'auto' | 'alta' | 'media' | null = null;
   private fpsAccum = 0;
   private fpsFrames = 0;
   private lowFpsStrikes = 0;
@@ -637,6 +658,9 @@ export class CarondeletEngine {
   } | null = null;
 
   private resizeObserver: ResizeObserver;
+  private sceneLoading = false;
+  private sceneLoadToken = 0;
+  private startupAssetsReady = false;
 
   constructor(
     mountEl: HTMLElement,
@@ -711,7 +735,8 @@ export class CarondeletEngine {
     this.keyLight.position.copy(SUN_OFFSET);
     this.keyLight.castShadow = !this.isSoftwareGl;
     // Tight frustum that follows the player (see followSun) = crisp shadows from a 1024 map.
-    this.keyLight.shadow.mapSize.set(1024, 1024);
+    const shadowSize = window.matchMedia('(pointer: coarse)').matches ? 512 : 1024;
+    this.keyLight.shadow.mapSize.set(shadowSize, shadowSize);
     this.keyLight.shadow.camera.near = 4;
     this.keyLight.shadow.camera.far = 80;
     this.keyLight.shadow.camera.left = -19;
@@ -772,6 +797,7 @@ export class CarondeletEngine {
     this.shockwaveRing.rotation.x = -Math.PI / 2;
     this.shockwaveRing.position.y = 0.09;
     this.scene.add(this.shockwaveRing);
+    this.waterFx = new WaterFx(this.scene);
 
     // 3D Floating Compass Arrow at player's feet (points to active target!)
     const arrowGeo = new THREE.ConeGeometry(0.28, 0.72, 4);
@@ -874,17 +900,47 @@ export class CarondeletEngine {
 
   /** A4 — Cycle mount (Foot -> Road Bike -> Custom Wooden Kart) during Free Roam */
   public toggleFreeRoamVehicle(): void {
+    this.mountFreeRoamVehicle(
+      this.freeRoamVehicle === 'foot'
+        ? 'bike'
+        : this.freeRoamVehicle === 'bike'
+          ? 'kart'
+          : 'foot',
+    );
+  }
+
+  public exitFreeRoamVehicle(): void {
+    if (this.freeRoamVehicle !== 'foot') this.mountFreeRoamVehicle('foot');
+  }
+
+  public setVehicleInput(kind: 'gas' | 'brake', held: boolean): void {
+    if (kind === 'gas') this.vehicleGas = held;
+    else this.vehicleBrake = held;
+    if (held) void hapticTap('light');
+  }
+
+  public triggerVehicleHorn(): void {
+    if (!this.isDriving() || this.phase !== 'playing') return;
+    if (this.freeRoamVehicle === 'bike') this.audio.playBikeBell();
+    else this.audio.playKartHorn();
+    void hapticTap('light');
+  }
+
+  private isDriving(): boolean {
+    return this.isFreeRoam && this.freeRoamVehicle !== 'foot';
+  }
+
+  private mountFreeRoamVehicle(next: 'foot' | 'bike' | 'kart'): void {
     if (!this.isFreeRoam || this.phase !== 'playing') return;
     if (this.playerBike) {
       this.eraActorsGroup.remove(this.playerBike);
       this.playerBike = null;
     }
-    const next: 'foot' | 'bike' | 'kart' =
-      this.freeRoamVehicle === 'foot'
-        ? 'bike'
-        : this.freeRoamVehicle === 'bike'
-          ? 'kart'
-          : 'foot';
+    this.driveSpeed = 0;
+    this.driveHeading = this.pFacing;
+    this.vehicleGas = false;
+    this.vehicleBrake = false;
+    this.dashTimer = 0;
     this.freeRoamVehicle = next;
     if (next === 'bike') {
       const bike = createRoadBikeMesh(0xec4899);
@@ -1010,6 +1066,10 @@ export class CarondeletEngine {
   }
 
   public setMenuScreen(screen: 'title' | 'episodes' | 'shop'): void {
+    if (this.openWorld) {
+      this.isFreeRoam = false;
+      this.loadEraScene(this.eraIndex);
+    }
     this.phase = screen;
     this.playerRig.root.visible = true;
     if (screen !== 'shop' && (this.previewSkinId || this.previewUpgradeId)) {
@@ -1124,26 +1184,31 @@ export class CarondeletEngine {
     this.jumpBufferTimer = 0;
     this.pvx = 0;
     this.pvz = 0;
+    this.driveSpeed = 0;
+    this.vehicleGas = false;
+    this.vehicleBrake = false;
   }
 
   public setGraphicsQuality(quality: 'auto' | 'alta' | 'media'): void {
     this.graphicsQuality = quality;
-    if (this.isSoftwareGl) return;
+    if (this.isSoftwareGl || quality === this.appliedQuality) return;
+    this.appliedQuality = quality;
+    this.setShadowsActive(quality !== 'media');
     if (quality === 'media') {
       this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 0.92));
-      this.renderer.shadowMap.enabled = false;
-      this.keyLight.castShadow = false;
     } else if (quality === 'alta') {
       // Crisp 1.35x + 1024 tight-frustum shadow = sharp AND smooth 60 FPS on mobile GPUs!
       this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.35));
-      this.renderer.shadowMap.enabled = true;
-      this.keyLight.castShadow = true;
     } else {
       this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.15));
-      this.renderer.shadowMap.enabled = true;
-      this.keyLight.castShadow = true;
     }
     this.handleResize();
+  }
+
+  private setShadowsActive(active: boolean): void {
+    this.renderer.shadowMap.autoUpdate = active;
+    this.renderer.shadowMap.needsUpdate = true;
+    this.keyLight.shadow.intensity = active ? 1 : 0;
   }
 
   public setVirtualJoystick(x: number, y: number): void {
@@ -1243,7 +1308,7 @@ export class CarondeletEngine {
       this.addCombo(1);
       void hapticTap('medium');
       this.audio.playPickup();
-      this.spawnParticleBurst(tg.target.spec.x, 1.5, tg.target.spec.z, 12, [0x22c55e, 0xfacc15], 4.5);
+      this.spawnParticleBurst(tg.target.spec.x, (tg.target.spec.y ?? 0) + 1.5, tg.target.spec.z,12, [0x22c55e, 0xfacc15], 4.5);
       if (tg.hits >= tg.needed) {
         const doneObj = tg.target;
         this.timingGame = null;
@@ -1341,26 +1406,75 @@ export class CarondeletEngine {
     this.showCallout('¡PLAZA SIN FIN · OLEADA 1!', '#F59E0B');
   }
 
-  public startFreeRoam(eraIndex: number): void {
+  public startFreeRoam(): void {
     this.isEndless = false;
     this.isDailyRun = false;
     this.dailyModifier = 'none';
     this.isFreeRoam = true;
-    this.startNewGame(eraIndex, true);
-    // Remove enemies, timers, and objective markers for pure peaceful 3D exploration & photo mode!
-    for (const e of this.enemies) {
-      e.rig.root.visible = false;
-      e.telegraphRing.visible = false;
-      if (e.visionCone) e.visionCone.visible = false;
-    }
-    this.enemies = [];
-    this.objectives.forEach((o) => { o.group.visible = false; });
-    if (this.relayRing) this.relayRing.visible = false;
-    if (this.extractionPortal) this.extractionPortal.visible = false;
-    this.missionTimerSec = null;
-    this.compassArrow.visible = false;
-    this.showCallout('TURISMO LIBRE · EXPLORA', '#38BDF8');
+    this.startNewGame(Math.max(0, ERAS.findIndex((e) => e.venue === 'carondelet')), true);
+    this.showCallout('TURISMO LIBRE · RECORRE EL ECUADOR', '#38BDF8');
     this.emitHud(true);
+  }
+
+  public fastTravel(venue: VenueTheme): void {
+    const spot = this.openWorld?.fastTravel(venue);
+    if (!spot) return;
+    this.placeInFreeWorld(spot.x, spot.y, spot.z);
+    this.emitHud(true);
+  }
+
+  private placeInFreeWorld(x: number, y: number, z: number): void {
+    this.px = x;
+    this.py = y;
+    this.pz = z;
+    this.pvx = 0;
+    this.pvy = 0;
+    this.pvz = 0;
+    this.driveSpeed = 0;
+    this.grounded = true;
+    this.petX = x + 1.2;
+    this.petZ = z + 1.2;
+    this.playerRig.root.position.set(x, y, z);
+    this.playerRig.shadowMesh.position.y = 0.018;
+    this.camPos.set(x, y + 9.4, z + 10.6);
+    this.camLook.set(x, y + 1.8, z - 2.4);
+    this.camera.position.copy(this.camPos);
+    this.camera.lookAt(this.camLook);
+  }
+
+  private openFreeWorld(): void {
+    this.clearEraActors();
+    this.camera.far = 1500;
+    this.camera.updateProjectionMatrix();
+    (this.scene.fog as THREE.FogExp2).density = 0.0022;
+    const openWorld = new OpenWorld({
+      scene: this.scene,
+      camera: this.camera,
+      renderer: this.renderer,
+      plaza: this.world,
+      shadowTex: this.shadowTex,
+      onArrive: (name) => this.showCallout(`¡LLEGASTE A ${name.toUpperCase()}!`, '#38BDF8'),
+      onPeopleReward: (platica, title) => {
+        const delta = Math.max(platica, -this.walletPlatica);
+        this.walletPlatica += delta;
+        this.stats.platica += delta;
+        this.callbacks.onWalletChange(delta);
+        this.audio.playPickup();
+        this.showCallout(delta ? `${title} ${delta > 0 ? '+' : '-'}$${Math.abs(Math.round(delta))}` : title, '#FACC15');
+        this.emitHud(true);
+      },
+    });
+    this.openWorld = openWorld;
+    this.placeInFreeWorld(PLAYER_SPAWN.x, openWorld.spawnY, PLAYER_SPAWN.z);
+    this.holdSceneUntilReady(openWorld.spawnReady);
+  }
+
+  private closeFreeWorld(): void {
+    if (!this.openWorld) return;
+    this.openWorld.dispose();
+    this.openWorld = null;
+    this.camera.far = 240;
+    this.camera.updateProjectionMatrix();
   }
 
   private addCombo(amount = 1): void {
@@ -1489,7 +1603,8 @@ export class CarondeletEngine {
     };
   }
 
-  private spawnAlly(x: number, z: number, permanent: boolean, lookIdx = 0): void {
+  private spawnAlly(x: number, z: number, permanent: boolean, lookIdx = 0, partOfMinigame = false): void {
+    if (this.isMinigame() && !partOfMinigame) return;
     const rig = buildAnimatedCharacter(
       ALLY_LOOKS[lookIdx % ALLY_LOOKS.length],
       'ally',
@@ -1514,6 +1629,23 @@ export class CarondeletEngine {
 
   private getActiveEra(): EraDefinition {
     return this.arcadeEraOverride ?? ERAS[this.eraIndex] ?? ERAS[0];
+  }
+
+  /** Sports minigames field only their own players: no allies, enemies or random world events. */
+  private isMinigame(): boolean {
+    const mode = this.getActiveEra().missionMode;
+    return (
+      mode === 'ecuavoley_arcade' ||
+      mode === 'coches_madera' ||
+      mode === 'partido_gol_2001' ||
+      mode === 'marcha_olimpica' ||
+      mode === 'ciclismo_cumbre'
+    );
+  }
+
+  /** True when the current run is a story chapter, which opens with its newspaper summary. */
+  public isStoryRun(): boolean {
+    return !this.isFreeRoam && !this.isEndless && !this.isDailyRun && this.arcadeEraOverride === null;
   }
 
   public setPet(petId: PetId): void {
@@ -1902,10 +2034,13 @@ export class CarondeletEngine {
     this.audio.setRainAmbient(false);
     this.relicMesh = null;
     this.relicCollected = false;
+    releaseGpuBuffers(this.eraActorsGroup);
     while (this.eraActorsGroup.children.length > 0) {
       this.eraActorsGroup.remove(this.eraActorsGroup.children[0]);
     }
     this.objectives = [];
+    this.relayWaypoints = [];
+    this.placedWalk = null;
     this.enemies = [];
     this.allies = [];
     this.roleNpcs = [];
@@ -1938,6 +2073,7 @@ export class CarondeletEngine {
   }
 
   private loadEraScene(index: number): void {
+    this.closeFreeWorld();
     this.eraIndex = clamp(index, 0, ERAS.length - 1);
     const era = this.getActiveEra();
     this.clearEraActors();
@@ -2846,6 +2982,37 @@ export class CarondeletEngine {
     this.playerRig.root.position.set(this.px, 0, this.pz);
     this.playerRig.root.rotation.y = this.pFacing;
     this.informantQuoteIdx = 0;
+    this.holdSceneUntilReady();
+  }
+
+  /** Keeps the canvas covered and the simulation frozen until the venue can be shown finished. */
+  private holdSceneUntilReady(extra?: Promise<unknown>): void {
+    const token = ++this.sceneLoadToken;
+    const waits: Promise<unknown>[] = extra ? [extra] : [];
+    const landmark = getPendingLandmark();
+    if (landmark) waits.push(landmark);
+    if (!this.startupAssetsReady) waits.push(preloadChullaGlb(), photoTexturesReady());
+    this.setSceneLoading(true);
+    const reveal = (): void => {
+      if (this.disposed || !this.sceneLoading || token !== this.sceneLoadToken) return;
+      this.startupAssetsReady = true;
+      syncCharacterSkeletons();
+      this.renderer.render(this.scene, this.camera);
+      this.setSceneLoading(false);
+    };
+    const warmUp = (): void => {
+      window.requestAnimationFrame(() => {
+        if (this.disposed || token !== this.sceneLoadToken) return;
+        void this.renderer.compileAsync(this.scene, this.camera).then(reveal, reveal);
+      });
+    };
+    window.setTimeout(reveal, SCENE_LOAD_TIMEOUT_MS);
+    void Promise.all(waits).then(warmUp, warmUp);
+  }
+
+  private setSceneLoading(loading: boolean): void {
+    this.sceneLoading = loading;
+    this.callbacks.onSceneLoading?.(loading);
   }
 
   // --- Public API ---
@@ -2865,7 +3032,11 @@ export class CarondeletEngine {
     this.callbacks.onPhaseChange('playing', 'none', { ...this.stats }, this.eraIndex);
 
     const era = this.getActiveEra();
-    if (this.isFreeRoam) return;
+    if (this.isFreeRoam) {
+      this.openFreeWorld();
+      this.emitHud(true);
+      return;
+    }
     if (
       era.missionMode === 'partido_gol_2001' ||
       era.missionMode === 'marcha_olimpica' ||
@@ -2889,7 +3060,7 @@ export class CarondeletEngine {
     this.camera.position.copy(this.camPos);
     this.camera.lookAt(this.camLook);
     syncCharacterSkeletons();
-    this.renderer.render(this.scene, this.camera);
+    if (!this.sceneLoading) this.renderer.render(this.scene, this.camera);
     this.emitHud(true);
   }
 
@@ -3217,7 +3388,7 @@ export class CarondeletEngine {
     this.audio.playPickup();
     this.spawnParticleBurst(
       obj.spec.x,
-      1.2,
+      (obj.spec.y ?? 0) + 1.2,
       obj.spec.z,
       16,
       [0xf4c430, 0x1d4ed8, 0xd62828],
@@ -3254,6 +3425,13 @@ export class CarondeletEngine {
 
   public triggerInteractOrDenuncia(): void {
     if (this.phase !== 'playing' || this.activeDialogue || this.cutscene) return;
+    if (this.isFreeRoam) {
+      if (this.openWorld?.people.interact()) {
+        this.audio.playDialoguePop();
+        this.emitHud(true);
+      }
+      return;
+    }
 
     // -1. Soccer kick / header in 2001 Atahualpa mode (and block ALL dialogues on the pitch!)
     if (this.getActiveEra().missionMode === 'partido_gol_2001') {
@@ -3347,7 +3525,7 @@ export class CarondeletEngine {
 
     if (era.missionMode === 'transmision_ritmo' || era.missionMode === 'diablada_ritmo') {
       for (const obj of this.objectives) {
-        if (!obj.collected && Math.hypot(this.px - obj.spec.x, this.pz - obj.spec.z) < 3.4) {
+        if (!obj.collected && this.targetDist(obj.spec) < 3.4) {
           this.timingGame = {
             target: obj,
             cursor: 0.08,
@@ -3486,7 +3664,7 @@ export class CarondeletEngine {
     // 1. Check nearby Vigilia / Protest activation point (encender_protesta: hold [E] channels; tap starts channel!)
     if (era.missionMode === 'encender_protesta') {
       for (const obj of this.objectives) {
-        if (!obj.collected && Math.hypot(this.px - obj.spec.x, this.pz - obj.spec.z) < 3.0) {
+        if (!obj.collected && this.targetDist(obj.spec) < 3.0) {
           this.channelTarget = obj;
           if (!this.keysHeld.has('KeyE')) {
             // Canvas click instant progress boost (35% per click) so mouse players can also light memorials smoothly
@@ -3815,6 +3993,13 @@ export class CarondeletEngine {
       return;
     }
 
+    if ((code === 'KeyH' || code === 'KeyF') && this.phase === 'playing' && this.isDriving()) {
+      if (e.repeat) return;
+      if (code === 'KeyH') this.triggerVehicleHorn();
+      else this.exitFreeRoamVehicle();
+      return;
+    }
+
     if (code === 'KeyH' && !e.repeat && this.phase === 'playing') {
       this.callbacks.onToggleSummary?.();
       return;
@@ -3932,11 +4117,11 @@ export class CarondeletEngine {
     const timeScale = this.slowMoTimer > 0 ? 0.28 : 1.0;
 
     const simDt =
-      this.phase === 'playing' && !this.activeDialogue && !this.cutscene && this.hitstopTimer <= 0
+      this.phase === 'playing' && !this.sceneLoading && !this.activeDialogue && !this.cutscene && this.hitstopTimer <= 0
         ? dt * timeScale
         : 0;
 
-    if (this.cutscene && this.phase === 'playing') {
+    if (this.cutscene && this.phase === 'playing' && !this.sceneLoading) {
       this.cutscene.timer -= dt;
       if (this.cutscene.kind === 'tiktok' || this.cutscene.kind === 'intro_dance') {
         if (this.leaderRig) {
@@ -4117,7 +4302,7 @@ export class CarondeletEngine {
           tg.cursor = 0;
           tg.dir = 1;
         }
-        if (Math.hypot(this.px - tg.target.spec.x, this.pz - tg.target.spec.z) > 4.2) {
+        if (this.targetDist(tg.target.spec) > 4.2) {
           this.timingGame = null;
         }
       }
@@ -4147,7 +4332,10 @@ export class CarondeletEngine {
 
     this.updateParticles(dt);
     this.updateShockwave(dt);
+    this.waterFx?.update(dt);
     this.updateCamera(dt);
+    const cameraWater = this.waterSurfaceAt(this.camPos.x, this.camPos.z);
+    if (cameraWater !== null && this.camera.position.y < cameraWater + 0.5) this.camera.position.y = cameraWater + 0.5;
 
     if (this.activeCallout) {
       this.activeCallout.timer -= dt;
@@ -4160,7 +4348,7 @@ export class CarondeletEngine {
     this.justPressed.clear();
 
     // Adaptive FPS scaler in 'auto' mode so low-end Android phones stay smooth
-    if (this.graphicsQuality === 'auto' && !this.isSoftwareGl && this.phase === 'playing') {
+    if (this.graphicsQuality === 'auto' && !this.isSoftwareGl && this.phase === 'playing' && !this.sceneLoading && rawDt < HITCH_SECONDS) {
       this.fpsAccum += rawDt;
       this.fpsFrames += 1;
       if (this.fpsAccum >= 1.5) {
@@ -4171,8 +4359,7 @@ export class CarondeletEngine {
           this.lowFpsStrikes += 1;
           if (this.lowFpsStrikes >= 2) {
             this.renderer.setPixelRatio(0.92);
-            this.renderer.shadowMap.enabled = false;
-            this.keyLight.castShadow = false;
+            this.setShadowsActive(false);
             this.handleResize();
             this.lowFpsStrikes = -99; // Done downgrading
           }
@@ -4190,7 +4377,7 @@ export class CarondeletEngine {
     }
 
     syncCharacterSkeletons();
-    this.renderer.render(this.scene, this.camera);
+    if (!this.sceneLoading) this.renderer.render(this.scene, this.camera);
     this.scheduleNextTick();
   }
 
@@ -4199,8 +4386,9 @@ export class CarondeletEngine {
     const texel = (this.keyLight.shadow.camera.right * 2) / this.keyLight.shadow.mapSize.x;
     const cx = Math.round(this.px / texel) * texel;
     const cz = Math.round(this.pz / texel) * texel;
-    this.keyLight.target.position.set(cx, 0, cz);
-    this.keyLight.position.set(cx + SUN_OFFSET.x, SUN_OFFSET.y, cz + SUN_OFFSET.z);
+    const cy = this.openWorld ? this.py : 0;
+    this.keyLight.target.position.set(cx, cy, cz);
+    this.keyLight.position.set(cx + SUN_OFFSET.x, cy + SUN_OFFSET.y, cz + SUN_OFFSET.z);
     this.keyLight.target.updateMatrixWorld();
   }
 
@@ -4236,12 +4424,17 @@ export class CarondeletEngine {
     }
 
     this.followSun();
-    this.landmarkNpcs.update(era.venue, dt, this.elapsed, _v1.set(this.px, this.py, this.pz), this.eraActorsGroup, this.shadowTex, () => [
-      ...this.objectives.map((o) => o.spec),
-      ...this.relayWaypoints,
-      LEADER_POS,
-      INFORMANT_POS,
-    ]);
+    this.placeLandmarkTargets(era.venue);
+    if (this.openWorld) {
+      this.openWorld.update(dt, this.elapsed, _v1.set(this.px, this.py, this.pz));
+    } else {
+      this.landmarkNpcs.update(era.venue, dt, this.elapsed, _v1.set(this.px, this.py, this.pz), this.eraActorsGroup, this.shadowTex, () => [
+        ...this.objectives.map((o) => o.spec),
+        ...this.relayWaypoints,
+        LEADER_POS,
+        INFORMANT_POS,
+      ]);
+    }
     this.world.updateAmbient(this.elapsed, this.blackoutDark, this.isRaining, this.goalScored2001);
 
     if (this.leaderRig && !this.activeDialogue) {
@@ -4424,7 +4617,16 @@ export class CarondeletEngine {
       iz /= len;
     }
 
-    if (this.justPressed.has('Space')) {
+    const driving = this.isDriving();
+    if (this.openWorld) this.openWorld.dry = driving;
+    const surface = this.waterSurfaceAt(this.px, this.pz);
+    const depth = surface === null || driving ? 0 : surface - this.py;
+    const swimming = depth > SWIM_FROM;
+    const wading = !swimming && depth > WADE_FROM;
+
+    if (driving || swimming) {
+      this.jumpBufferTimer = 0;
+    } else if (this.justPressed.has('Space')) {
       this.jumpBufferTimer = 0.13;
     } else {
       this.jumpBufferTimer = Math.max(0, this.jumpBufferTimer - dt);
@@ -4447,8 +4649,8 @@ export class CarondeletEngine {
       this.playerRig.scaleY = 1.2;
       this.playerRig.scaleZ = 0.84;
       this.audio.playJump();
-      this.spawnParticleBurst(this.px, 0.15, this.pz, 6, [0xe4dac6, 0xffffff], 2.5);
-    } else if (this.justPressed.has('Space') && !this.grounded && this.airJumpsLeft > 0) {
+      this.spawnParticleBurst(this.px, this.py + 0.15, this.pz, 6, [0xe4dac6, 0xffffff], 2.5);
+    } else if (!driving && !swimming && this.justPressed.has('Space') && !this.grounded && this.airJumpsLeft > 0) {
       // A1 — Double Jump + Open Andean Poncho Glide!
       this.airJumpsLeft = 0;
       this.gliding = true;
@@ -4462,7 +4664,12 @@ export class CarondeletEngine {
       this.showCallout('¡PLANEO ANDINO!', '#38BDF8');
     }
 
+    if (swimming || wading) this.dashTimer = 0;
+
     if (
+      !driving &&
+      !swimming &&
+      !wading &&
       (this.justPressed.has('ShiftLeft') || this.justPressed.has('ShiftRight')) &&
       this.dashCooldown <= 0
     ) {
@@ -4514,15 +4721,18 @@ export class CarondeletEngine {
 
     if (this.dashTimer > 0) {
       this.dashTimer = Math.max(0, this.dashTimer - dt);
+    } else if (driving) {
+      const passive = getSkinPassive(this.selectedSkinId);
+      this.updateDrive(dt, ix, iz, Math.min(1, len), 8.4 * mods.moveSpeedMult * passive.speedMult);
     } else {
       const boostMult =
         (this.speedBoostTimer > 0 ? 1.42 : 1.0) *
-        (this.espumillaBoostTimer > 0 ? 1.35 : 1.0) *
-        (this.isFreeRoam && this.freeRoamVehicle !== 'foot' ? 1.52 : 1.0);
+        (this.espumillaBoostTimer > 0 ? 1.35 : 1.0);
       const dailyMult = this.dailyModifier === 'double_speed' ? 1.38 : 1.0;
       const racePenalty = (this.raceSlowTimer > 0 ? 0.52 : 1.0) * (this.raceOffTrack ? 0.58 : 1.0);
       const passive = getSkinPassive(this.selectedSkinId);
-      const moveSpeed = 8.4 * mods.moveSpeedMult * passive.speedMult * boostMult * dailyMult * racePenalty;
+      const waterPenalty = swimming ? 0.45 : wading ? 0.65 : 1;
+      const moveSpeed = 8.4 * mods.moveSpeedMult * passive.speedMult * boostMult * dailyMult * racePenalty * waterPenalty;
       const targetVx = ix * moveSpeed;
       const targetVz = iz * moveSpeed;
       const accel = 1 - Math.exp(-15 * dt);
@@ -4584,24 +4794,36 @@ export class CarondeletEngine {
     const venue = this.getActiveEra().venue;
     const walk = getLandmarkWalk(venue);
     let resolved: { x: number; z: number };
-    if (walk) {
+    if (this.openWorld && driving) {
+      resolved = this.moveVehicle(dt);
+    } else if (this.openWorld) {
+      resolved = this.openWorld.move(this.px, this.pz, this.py, this.px + this.pvx * dt, this.pz + this.pvz * dt, this.grounded ? LANDMARK_STEP : 0.05);
+    } else if (walk) {
       resolved = this.resolveLandmarkMove(walk, venue, this.px + this.pvx * dt, this.pz + this.pvz * dt);
     } else {
-      resolved = resolvePlazaPosition(this.px + this.pvx * dt, this.pz + this.pvz * dt, 0.65, venue);
+      resolved = resolvePlazaPosition(this.px + this.pvx * dt, this.pz + this.pvz * dt, 0.65, venue, undefined, true);
     }
     const movedDist = Math.hypot(resolved.x - this.px, resolved.z - this.pz);
     this.px = resolved.x;
     this.pz = resolved.z;
-    if (walk && this.grounded && this.pvy <= 0) {
+    if (this.openWorld && this.grounded && this.pvy <= 0) {
+      const g = this.openWorld.standAt(this.px, this.pz, this.py, LANDMARK_STEP);
+      if (g !== null && g >= this.py - LANDMARK_STEP_DOWN) this.py = g;
+      else if (g !== null) this.grounded = false;
+    } else if (walk && this.grounded && this.pvy <= 0) {
       // Follow stairs, ramps and terraces; walk off a ledge → start falling.
       const g = this.landmarkStandY(walk, this.px, this.pz, this.py, LANDMARK_STEP);
       if (g !== null && g >= this.py - LANDMARK_STEP_DOWN) this.py = g;
       else this.grounded = false;
+    } else if (VENUE_WATER[venue] && this.grounded && this.pvy <= 0) {
+      this.py = 0 - venueWaterDepth(venue, this.px, this.pz);
     }
 
     const hSpeed = Math.hypot(this.pvx, this.pvz);
     if (this.cameraMode === 'first') {
       this.pFacing = this.fpYaw;
+    } else if (driving) {
+      this.pFacing = this.driveHeading;
     } else if (len > 0 || hSpeed > 0.65) {
       const steering = len > 0 && this.dashTimer <= 0;
       const targetAngle = Math.atan2(steering ? ix : this.pvx, steering ? iz : this.pvz);
@@ -4616,20 +4838,42 @@ export class CarondeletEngine {
     // back to the idle pose instead of freezing mid-stride.
     const coveredSpeed = dt > 0 ? Math.min(hSpeed, movedDist / dt) : 0;
     this.playerAnimSpeed += (coveredSpeed - this.playerAnimSpeed) * (1 - Math.exp(-12 * dt));
+    const rideKind = this.playerBike?.userData.kind as RideKind | undefined;
     this.playerRig.root.position.set(this.px, this.playerBike ? this.py + 0.35 : this.py, this.pz);
     this.playerRig.root.rotation.y = this.pFacing;
     if (this.playerBike) {
       let dYaw = this.pFacing - this.prevPlayerFacing;
       while (dYaw > Math.PI) dYaw -= Math.PI * 2;
       while (dYaw < -Math.PI) dYaw += Math.PI * 2;
-      const targetLean = clamp((-dYaw / Math.max(0.016, dt)) * 0.11, -0.34, 0.34);
+      const leanScale = rideKind === 'kart' ? 0.25 : 1;
+      const targetLean = clamp((-dYaw / Math.max(0.016, dt)) * 0.11, -0.34, 0.34) * leanScale;
       this.bikeLean += (targetLean - this.bikeLean) * (1 - Math.exp(-10 * dt));
       const hSpd = Math.hypot(this.pvx, this.pvz);
-      const { wFront, wBack, wheels } = this.playerBike.userData as {
+      const { wFront, wBack, wheels, crank, pedals, steering } = this.playerBike.userData as {
         wFront?: THREE.Object3D;
         wBack?: THREE.Object3D;
         wheels?: THREE.Object3D[];
+        crank?: THREE.Object3D;
+        pedals?: THREE.Object3D[];
+        steering?: THREE.Object3D;
       };
+      const ride = this.rideState;
+      const turbo = driving && (this.vehicleGas || this.keysHeld.has('ShiftLeft') || this.keysHeld.has('ShiftRight'));
+      const braking = driving && (this.vehicleBrake || this.keysHeld.has('Space'));
+      const pedaling = !braking && hSpd > 0.6 && (!driving || turbo || len > 0.05);
+      if (pedaling) ride.crank = (ride.crank + Math.min(13, hSpd * 0.7) * dt) % (Math.PI * 2);
+      else ride.crank += Math.sin(Math.PI / 2 - ride.crank) * Math.min(1, 5 * dt);
+      const steer = clamp(dYaw / Math.max(0.016, dt) / 2.5, -1, 1);
+      ride.steer += (steer - ride.steer) * (1 - Math.exp(-9 * dt));
+      ride.speed = hSpd;
+      ride.travel += movedDist;
+      ride.elapsed = this.elapsed;
+      ride.standing = turbo && !braking && hSpd > 0.6;
+      if (crank && pedals) {
+        crank.rotation.x = ride.crank;
+        for (const pedal of pedals) pedal.rotation.x = -ride.crank;
+      }
+      if (steering) steering.rotation.z = -ride.steer * 0.7;
       if (hSpd > 0.2) {
         const spin = (hSpd * dt) / 0.36;
         if (wFront && wBack) {
@@ -4644,13 +4888,15 @@ export class CarondeletEngine {
       this.playerBike.rotation.y = this.pFacing;
       this.playerBike.rotation.z = this.bikeLean;
       this.playerRig.root.rotation.z = this.bikeLean * 0.85;
+      if (rideKind) poseRiderRig(this.playerRig, rideKind, this.playerBike, ride);
       this.playerBike.visible = this.cameraMode !== 'first' || this.phase !== 'playing';
     } else {
       this.playerRig.root.rotation.z = 0;
     }
     this.prevPlayerFacing = this.pFacing;
-    this.playerRig.shadowMesh.position.y = 0.018 - this.py;
-    this.playerRig.shadowMesh.scale.setScalar(clamp(1 - this.py * 0.14, 0.45, 1.05));
+    const lift = this.openWorld ? Math.max(0, this.py - this.openWorld.groundY(this.px, this.pz, this.py)) : this.py;
+    this.playerRig.shadowMesh.position.y = 0.018 - lift;
+    this.playerRig.shadowMesh.scale.setScalar(clamp(1 - lift * 0.14, 0.45, 1.05));
 
     if (this.quickEmoteTimer > 0) {
       this.quickEmoteTimer -= dt;
@@ -4665,14 +4911,20 @@ export class CarondeletEngine {
 
     const pose = this.isFreeRoam ? this.postcardPose : null;
     const emote = this.quickEmoteTimer > 0 ? this.quickEmote : null;
-    animateCharacterRig(this.playerRig, dt, this.elapsed, this.playerAnimSpeed, this.walkPhase, {
-      inAir: !this.grounded,
-      dashing: this.dashTimer > 0,
-      cheering: pose === 'saludo' || pose === 'guitarra' || emote === 'saludo' || emote === 'bandera',
-      celebratingGoal: pose === 'gol',
-      dancing: pose === 'baile' || emote === 'baile',
-      baseScale: 1.05,
-    });
+    if (!rideKind) {
+      animateCharacterRig(this.playerRig, dt, this.elapsed, this.playerAnimSpeed, this.walkPhase, {
+        swimming,
+        wading,
+        inAir: !this.grounded && !swimming,
+        dashing: this.dashTimer > 0,
+        cheering: pose === 'saludo' || pose === 'guitarra' || emote === 'saludo' || emote === 'bandera',
+        celebratingGoal: pose === 'gol',
+        dancing: pose === 'baile' || emote === 'baile',
+        baseScale: 1.05,
+      });
+    }
+    this.updateWaterEffects(dt, swimming, wading);
+
     if (emote === 'bandera' && this.handFlagMesh) {
       this.playerRig.rightArm.rotation.x = -2.45 + Math.sin(this.elapsed * 9) * 0.14;
       this.handFlagMesh.rotation.y = Math.sin(this.elapsed * 12) * 0.28;
@@ -4696,6 +4948,85 @@ export class CarondeletEngine {
         }
       }
     }
+  }
+
+  private waterSurfaceAt(x: number, z: number): number | null {
+    if (this.openWorld) return this.openWorld.waterAt(x, z);
+    const venue = this.getActiveEra().venue;
+    const lake = getLandmarkWalk(venue)?.waterAt(x, z) ?? null;
+    if (lake !== null) return lake;
+    return venueWaterDepth(venue, x, z) > 0 ? VENUE_SURFACE : null;
+  }
+
+  private updateWaterEffects(dt: number, swimming: boolean, wading: boolean): void {
+    const surface = this.waterSurfaceAt(this.px, this.pz);
+    const depth = surface === null || this.isDriving() ? 0 : surface - this.py;
+    this.playerRig.shadowMesh.visible = depth <= WADE_FROM;
+    if (swimming) this.playerRig.root.position.y += Math.sin(this.elapsed * 2.8) * 0.05;
+    const previous = this.waterDepth;
+    this.waterDepth = depth;
+    this.splashTimer -= dt;
+    if (surface === null || depth <= 0.05) return;
+    if (previous <= 0.05 && !this.grounded) {
+      this.spawnParticleBurst(this.px, surface, this.pz, 18, [0xffffff, 0xbae6fd, 0x7dd3fc], 3.6);
+      this.waterFx?.ripple(this.px, surface, this.pz);
+    }
+    if (this.splashTimer > 0 || !(swimming || wading)) return;
+    const moving = this.playerAnimSpeed > 0.35;
+    this.splashTimer = moving ? 0.22 : 0.6;
+    this.waterFx?.ripple(this.px, surface, this.pz);
+    if (moving) this.spawnParticleBurst(this.px, surface, this.pz, swimming ? 3 : 2, [0xffffff, 0xbae6fd], 1.4);
+  }
+
+  private updateDrive(dt: number, ix: number, iz: number, len: number, walkSpeed: number): void {
+    const kart = this.freeRoamVehicle === 'kart';
+    const turbo = this.vehicleGas || this.keysHeld.has('ShiftLeft') || this.keysHeld.has('ShiftRight');
+    const brake = this.vehicleBrake || this.keysHeld.has('Space');
+    const steering = len > 0.05;
+    const throttle = steering ? len : turbo ? 1 : 0;
+    const top = walkSpeed * (kart ? (turbo ? 4.2 : 3.5) : turbo ? 2.8 : 2.3);
+    let target = brake ? 0 : top * throttle;
+    if (steering) {
+      let diff = Math.atan2(ix, iz) - this.driveHeading;
+      while (diff > Math.PI) diff -= Math.PI * 2;
+      while (diff < -Math.PI) diff += Math.PI * 2;
+      if (Math.abs(diff) > 2.2) target *= 0.3;
+      const turnRate = (kart ? (brake ? 4.4 : 3.2) : 5.2) * (1 - 0.35 * Math.min(1, this.driveSpeed / 36));
+      this.driveHeading += clamp(diff * 6, -turnRate, turnRate) * dt;
+    }
+    const rate = brake ? (kart ? 2.2 : 3.4) : target > this.driveSpeed ? (kart ? 1.15 : 2.1) : 1.5;
+    this.driveSpeed += (target - this.driveSpeed) * (1 - Math.exp(-rate * dt));
+    const grip = 1 - Math.exp(-(kart ? (brake ? 2 : 5.5) : 12) * dt);
+    this.pvx += (Math.sin(this.driveHeading) * this.driveSpeed - this.pvx) * grip;
+    this.pvz += (Math.cos(this.driveHeading) * this.driveSpeed - this.pvz) * grip;
+    if (kart && brake && this.grounded && this.driveSpeed > 9 && Math.random() < 0.4) {
+      this.spawnParticleBurst(this.px, this.py + 0.2, this.pz, 1, [0xe4dac6, 0xffffff], 2.2);
+    }
+  }
+
+  private moveVehicle(dt: number): { x: number; z: number } {
+    const world = this.openWorld!;
+    const intended = Math.hypot(this.pvx, this.pvz) * dt;
+    const steps = Math.max(1, Math.ceil(intended / 0.25));
+    const h = dt / steps;
+    let x = this.px;
+    let z = this.pz;
+    for (let i = 0; i < steps; i++) {
+      const next = world.move(x, z, this.py, x + this.pvx * h, z + this.pvz * h, this.grounded ? LANDMARK_STEP : 0.05);
+      x = next.x;
+      z = next.z;
+      if (this.grounded && this.pvy <= 0) {
+        const g = world.standAt(x, z, this.py, LANDMARK_STEP);
+        if (g !== null && g >= this.py - LANDMARK_STEP_DOWN) this.py = g;
+      }
+    }
+    const moved = Math.hypot(x - this.px, z - this.pz);
+    if (dt > 0 && moved < intended * 0.75) {
+      this.driveSpeed = Math.min(this.driveSpeed, moved / dt);
+      this.pvx = (x - this.px) / dt;
+      this.pvz = (z - this.pz) / dt;
+    }
+    return { x, z };
   }
 
   private updateObjectives(dt: number): void {
@@ -4786,7 +5117,7 @@ export class CarondeletEngine {
     for (const obj of this.objectives) {
       if (obj.collected) continue;
       const pulse = 1 + Math.sin(this.elapsed * 4.5 + obj.spec.x) * 0.1;
-      obj.beaconRing.scale.setScalar(pulse);
+      obj.beaconRing.scale.setScalar(obj.spec.y === undefined ? pulse : pulse * 0.65);
 
       if (obj.citizenRig) {
         animateCharacterRig(obj.citizenRig, dt, this.elapsed, 0, 0, {
@@ -4803,7 +5134,7 @@ export class CarondeletEngine {
         }
       }
 
-      const dist = Math.hypot(this.px - obj.spec.x, this.pz - obj.spec.z);
+      const dist = this.targetDist(obj.spec);
       if ((era.missionMode === 'marcha_recoleccion' || era.missionMode === 'sigilo_archivo') && dist < 2.05) {
         if (era.missionMode === 'sigilo_archivo' && this.stealthAlertRatio < 0.25) {
           this.addCombo(2);
@@ -5281,10 +5612,45 @@ export class CarondeletEngine {
     return g;
   }
 
+  private targetDist(target: { x: number; z: number; y?: number }): number {
+    if (target.y !== undefined && (this.py - target.y < -1.2 || this.py - target.y > 2.2)) return Infinity;
+    return Math.hypot(this.px - target.x, this.pz - target.z);
+  }
+
+  private placeLandmarkTargets(venue: VenueTheme): void {
+    const walk = this.openWorld || this.isFreeRoam ? null : getLandmarkWalk(venue);
+    if (!walk || walk === this.placedWalk) return;
+    this.placedWalk = walk;
+    for (const obj of this.objectives) {
+      if (!obj.spec.at) continue;
+      const at = landmarkLocalToWorld(venue, ...obj.spec.at);
+      if (!at) continue;
+      obj.spec = { ...obj.spec, x: at.x, y: at.y, z: at.z };
+      obj.group.position.copy(at);
+    }
+    const relay = LANDMARK_RELAYS[venue];
+    if (!relay || !this.relayRing) return;
+    this.relayWaypoints = relay.map(({ at, seconds }) => {
+      const world = landmarkLocalToWorld(venue, ...at)!;
+      return { x: world.x, y: world.y, z: world.z, seconds };
+    });
+    this.relayRing.scale.setScalar(0.55);
+    this.placeRelayRing();
+    if (this.relayIndex === 0 && this.missionTimerSec !== null) this.missionTimerSec = relay[0].seconds;
+  }
+
+  private placeRelayRing(): void {
+    const wp = this.relayWaypoints[this.relayIndex];
+    if (!wp || !this.relayRing) return;
+    this.relayRing.position.set(wp.x, wp.y === undefined ? 1.8 : wp.y + 1.15, wp.z);
+  }
+
   /** Height the player lands on at (x, z) (plaza floor when there is no landmark). */
   private getGroundY(x: number, z: number, fromY = this.py): number {
-    const walk = getLandmarkWalk(this.getActiveEra().venue);
-    if (!walk) return 0;
+    if (this.openWorld) return this.openWorld.groundY(x, z, fromY);
+    const venue = this.getActiveEra().venue;
+    const walk = getLandmarkWalk(venue);
+    if (!walk) return 0 - venueWaterDepth(venue, x, z);
     return this.landmarkStandY(walk, x, z, fromY, 0.05) ?? 0;
   }
 
@@ -5334,11 +5700,15 @@ export class CarondeletEngine {
     return 1;
   }
 
+  private cameraWalk(): LandmarkWalk | null {
+    return this.openWorld ? this.openWorld.walkAt(this.px, this.pz) : getLandmarkWalk(this.getActiveEra().venue);
+  }
+
   private updateCamera(dt: number): void {
     const damp = 1 - Math.exp(-6.5 * dt);
 
     // Inside a roofed landmark: warm fill light, brighter sky fill, camera kept under the ceiling.
-    const roomWalk = this.phase === 'playing' || this.phase === 'paused' ? getLandmarkWalk(this.getActiveEra().venue) : null;
+    const roomWalk = this.phase === 'playing' || this.phase === 'paused' ? this.cameraWalk() : null;
     const ceilingY = roomWalk ? roomWalk.ceilingAbove(this.px, this.pz, this.py) : Infinity;
     const indoors = ceilingY < Infinity;
     this.indoorBlend += ((indoors ? 1 : 0) - this.indoorBlend) * (1 - Math.exp(-3 * dt));
@@ -5426,7 +5796,7 @@ export class CarondeletEngine {
         while (diff < -Math.PI) diff += Math.PI * 2;
         this.orbitYaw += diff * (1 - Math.exp(-3.2 * dt));
       }
-      let radius = isRace ? 9.8 : 11.0;
+      let radius = (isRace ? 9.8 : 11.0) * (1 + 0.35 * this.driveCamBlend);
       const targetY = this.py + 1.55;
       // On a walkable landmark, lift the camera over walls and roofs between it and the player;
       // if no pitch clears the view, pull it in close.
@@ -5435,7 +5805,7 @@ export class CarondeletEngine {
       const lookUpT = this.orbitPitch < FREE_CAM_MIN_ORBIT ? (FREE_CAM_MIN_ORBIT - this.orbitPitch) / (FREE_CAM_MIN_ORBIT + FREE_CAM_SKY_PITCH) : 0;
       let camPitch = lookUpT > 0 ? FREE_CAM_MIN_ORBIT - 0.2 * lookUpT : this.orbitPitch;
       radius *= 1 - 0.55 * lookUpT;
-      const camWalk = getLandmarkWalk(this.getActiveEra().venue);
+      const camWalk = this.cameraWalk();
       if (camWalk && indoors) {
         // Indoors: stay under the vault and pull in in front of walls, never lift through the roof.
         camPitch = Math.min(camPitch, Math.asin(Math.min(0.95, Math.max(0.05, (ceilingY - 0.6 - targetY) / radius))));
@@ -5466,8 +5836,9 @@ export class CarondeletEngine {
       }
       const horiz = Math.cos(camPitch) * radius;
       const targetCamX = this.px + Math.sin(this.orbitYaw) * horiz;
-      const targetCamY = Math.max(0.65, this.py + 0.45, targetY + Math.sin(camPitch) * radius);
       const targetCamZ = this.pz + Math.cos(this.orbitYaw) * horiz;
+      const camFloor = this.openWorld ? this.openWorld.cameraFloor(targetCamX, targetCamZ) : 0.65;
+      const targetCamY = Math.max(camFloor, this.py + 0.45, targetY + Math.sin(camPitch) * radius);
       _v1.set(targetCamX, targetCamY, targetCamZ);
       _v2.set(this.px, targetY, this.pz);
       if (lookUpT > 0) {
@@ -5507,7 +5878,7 @@ export class CarondeletEngine {
       this.camPos.lerp(_v1, chaseDamp);
       this.camLook.lerp(_v2, chaseDamp);
     } else {
-      const onLandmark = getLandmarkWalk(this.getActiveEra().venue) !== null;
+      const onLandmark = this.openWorld !== null || getLandmarkWalk(this.getActiveEra().venue) !== null;
       let targetCamX = onLandmark ? clamp(this.px * 0.9, -40, 40) : clamp(this.px * 0.9, -21, 21);
       let targetCamZ = onLandmark ? Math.min(27.5, this.pz + 10.6) : clamp(this.pz + 10.6, 0.5, 27.5);
       let targetCamY = onLandmark ? 9.4 + this.py : 9.4 + this.py * 0.35;
@@ -5519,6 +5890,12 @@ export class CarondeletEngine {
         if (Math.abs(this.px) > 1.5) this.camSideSign = Math.sign(this.px);
         targetCamX += this.camSideSign * (5.0 - monDist);
         targetCamY += (5.0 - monDist) * 0.35;
+      }
+
+      if (this.openWorld) {
+        targetCamX = this.px;
+        targetCamZ = this.pz + 10.6 * (1 + 0.45 * this.driveCamBlend);
+        targetCamY = this.py + 9.4 * (1 + 0.3 * this.driveCamBlend);
       }
 
       const lookY = 1.8 + (onLandmark ? this.py : this.py * 0.35);
@@ -5533,8 +5910,16 @@ export class CarondeletEngine {
       }
       _v1.set(targetCamX, targetCamY, targetCamZ);
       _v2.set(this.px, lookY, this.pz - 2.4);
-      this.camPos.lerp(_v1, damp);
-      this.camLook.lerp(_v2, damp);
+      let followDamp = damp;
+      if (this.isDriving()) {
+        followDamp = 1 - Math.exp(-12 * dt);
+        _v1.x += this.pvx / 12;
+        _v1.z += this.pvz / 12;
+        _v2.x += this.pvx / 12;
+        _v2.z += this.pvz / 12;
+      }
+      this.camPos.lerp(_v1, followDamp);
+      this.camLook.lerp(_v2, followDamp);
     }
 
     const shake = this.cameraTrauma * this.cameraTrauma * 0.45 * this.shakeScale;
@@ -5548,7 +5933,9 @@ export class CarondeletEngine {
       (this.getActiveEra().missionMode === 'marcha_olimpica' ||
         this.getActiveEra().missionMode === 'ciclismo_cumbre');
     const baseFov = this.phase === 'shop' ? 38 : this.cameraMode === 'first' ? 66 : isRaceCam ? 54 : 46;
-    const targetFov = this.dashTimer > 0 || this.speedBoostTimer > 0 ? baseFov + (isRaceCam ? 9 : 7) : baseFov;
+    const driveRatio = this.isDriving() ? Math.min(1, Math.hypot(this.pvx, this.pvz) / 34) : 0;
+    this.driveCamBlend += (driveRatio - this.driveCamBlend) * (1 - Math.exp(-3 * dt));
+    const targetFov = (this.dashTimer > 0 || this.speedBoostTimer > 0 ? baseFov + (isRaceCam ? 9 : 7) : baseFov) + 12 * this.driveCamBlend;
     if (Math.abs(this.camera.fov - targetFov) > 0.05) {
       this.camera.fov += (targetFov - this.camera.fov) * (1 - Math.exp(-10 * dt));
       this.camera.updateProjectionMatrix();
@@ -5659,6 +6046,7 @@ export class CarondeletEngine {
   }
 
   private spawnDynamicEnemy(scale = 1.0, label = 'Patrulla Extra'): void {
+    if (this.isMinigame()) return;
     const era = this.getActiveEra();
     const angle = Math.random() * Math.PI * 2;
     const rawX = Math.cos(angle) * 16;
@@ -5754,12 +6142,7 @@ export class CarondeletEngine {
       }
     }
 
-    if (this.isFreeRoam) return;
-    if (
-      era.missionMode === 'partido_gol_2001' ||
-      era.missionMode === 'marcha_olimpica' ||
-      era.missionMode === 'ciclismo_cumbre'
-    ) return;
+    if (this.isFreeRoam || this.isMinigame()) return;
 
     // Trigger dynamic world event every ~19–24 seconds
     this.eventCooldown -= dt;
@@ -6313,20 +6696,21 @@ export class CarondeletEngine {
       const wp = this.relayWaypoints[this.relayIndex];
       if (wp) {
         this.relayRing.rotation.y += dt * 2.2;
-        if (Math.hypot(this.px - wp.x, this.pz - wp.z) < 2.3) {
+        if (this.targetDist(wp) < (wp.y === undefined ? 2.3 : 1.6)) {
           this.relayIndex += 1;
           this.speedBoostTimer = 2.2;
           this.audio.playPickup();
           void hapticTap('medium');
-          this.spawnParticleBurst(wp.x, 1.8, wp.z, 14, [0xfacc15, 0xffffff], 5.2);
+          this.spawnParticleBurst(wp.x, (wp.y ?? 0) + 1.8, wp.z, 14, [0xfacc15, 0xffffff], 5.2);
           if (this.relayIndex >= this.relayWaypoints.length) {
             this.completeAllMissionObjectives(`¡POSTA COMPLETA! HABLA CON ${era.leaderName.toUpperCase()}`);
           } else {
             const next = this.relayWaypoints[this.relayIndex];
-            this.relayRing.position.set(next.x, 1.8, next.z);
-            if (this.missionTimerSec !== null) this.missionTimerSec += 6;
+            this.placeRelayRing();
+            const bonus = next.seconds ?? 6;
+            if (this.missionTimerSec !== null) this.missionTimerSec += bonus;
             this.addCombo(1);
-            this.showCallout(`ANILLO ${this.relayIndex}/${this.relayWaypoints.length} · +6s`, '#FACC15');
+            this.showCallout(`ANILLO ${this.relayIndex}/${this.relayWaypoints.length} · +${bonus}s`, '#FACC15');
           }
         }
       }
@@ -6447,8 +6831,8 @@ export class CarondeletEngine {
         void hapticTap('heavy');
 
         // Spawn 2 yellow teammates running to celebrate with player
-        this.spawnAlly(this.px - 2.2, this.pz + 1.0, true, 0);
-        this.spawnAlly(this.px + 2.2, this.pz + 1.0, true, 1);
+        this.spawnAlly(this.px - 2.2, this.pz + 1.0, true, 0, true);
+        this.spawnAlly(this.px + 2.2, this.pz + 1.0, true, 1, true);
 
         // Spawn 10 realistic full-body cheering fans in north stand front row (8 yellow, 2 blue!)
         const skins = [0xe0b28e, 0xd1946a, 0xc98b63, 0x9e6240, 0xd9a17b];
@@ -6529,6 +6913,7 @@ export class CarondeletEngine {
           tx = o.spec.x;
           tz = o.spec.z;
         }
+        if (o.spec.y !== undefined) break;
       }
       if (tx === null && !this.isEndless) {
         tx = LEADER_POS.x;
@@ -6538,7 +6923,7 @@ export class CarondeletEngine {
     if (tx !== null && tz !== null && this.phase === 'playing' && !this.activeDialogue && !this.cutscene && !this.isFreeRoam) {
       const ang = Math.atan2(tx - this.px, tz - this.pz);
       this.compassArrow.visible = true;
-      this.compassArrow.position.set(this.px + Math.sin(ang) * 1.55, 0.35 + Math.sin(this.elapsed * 6) * 0.08, this.pz + Math.cos(ang) * 1.55);
+      this.compassArrow.position.set(this.px + Math.sin(ang) * 1.55, this.py + 0.35 + Math.sin(this.elapsed * 6) * 0.08, this.pz + Math.cos(ang) * 1.55);
       this.compassArrow.rotation.y = ang;
     } else {
       this.compassArrow.visible = false;
@@ -6609,7 +6994,8 @@ export class CarondeletEngine {
   }
 
   private getNearbyPrompt(): string | null {
-    if (this.phase !== 'playing' || this.activeDialogue || this.cutscene || this.isFreeRoam) return null;
+    if (this.phase !== 'playing' || this.activeDialogue || this.cutscene) return null;
+    if (this.isFreeRoam) return this.openWorld?.people.prompt() ?? null;
     const era = this.getActiveEra();
     if (
       era.missionMode === 'partido_gol_2001' ||
@@ -6678,13 +7064,13 @@ export class CarondeletEngine {
       }
     } else if (era.missionMode === 'encender_protesta') {
       for (const obj of this.objectives) {
-        if (!obj.collected && Math.hypot(this.px - obj.spec.x, this.pz - obj.spec.z) < 3.0) {
+        if (!obj.collected && this.targetDist(obj.spec) < 3.0) {
           return `Mantén · ${obj.spec.label}`;
         }
       }
     } else if (era.missionMode === 'transmision_ritmo' || era.missionMode === 'diablada_ritmo') {
       for (const obj of this.objectives) {
-        if (!obj.collected && Math.hypot(this.px - obj.spec.x, this.pz - obj.spec.z) < 3.4) {
+        if (!obj.collected && this.targetDist(obj.spec) < 3.4) {
           return era.missionMode === 'diablada_ritmo'
             ? `Ritmo · ${obj.spec.label}`
             : `Calibrar · ${obj.spec.label}`;
@@ -6692,7 +7078,7 @@ export class CarondeletEngine {
       }
     } else if (era.missionMode === 'sabotaje_corrupcion') {
       for (const obj of this.objectives) {
-        if (!obj.collected && Math.hypot(this.px - obj.spec.x, this.pz - obj.spec.z) < 3.6) {
+        if (!obj.collected && this.targetDist(obj.spec) < 3.6) {
           return `Desmantelar · ${obj.spec.label} (${obj.hp})`;
         }
       }
@@ -7017,7 +7403,7 @@ export class CarondeletEngine {
       const r = 3.2;
       const cx = this.px + Math.cos(this.petAngle) * r;
       const cz = this.pz + Math.sin(this.petAngle) * r;
-      pet.root.position.set(cx, 4.4 + Math.sin(this.elapsed * 2.4) * 0.35, cz);
+      pet.root.position.set(cx, (this.openWorld ? this.py : 0) + 4.4 + Math.sin(this.elapsed * 2.4) * 0.35, cz);
       pet.root.rotation.y = -this.petAngle;
       if (pet.wingL && pet.wingR) {
         const flap = Math.sin(this.elapsed * 6.5) * 0.28;
@@ -7058,7 +7444,8 @@ export class CarondeletEngine {
       : dist > 0.45
         ? Math.abs(Math.sin(this.elapsed * (pet.petId === 'cuy' ? 14 : 10))) * (pet.petId === 'tortuga' ? 0.04 : 0.16)
         : 0;
-    pet.root.position.set(this.petX, hop, this.petZ);
+    const petGround = this.openWorld ? this.openWorld.groundY(this.petX, this.petZ, this.py + 0.5) : 0;
+    pet.root.position.set(this.petX, petGround + hop, this.petZ);
     if (pet.tail) {
       pet.tail.rotation.z = Math.sin(this.elapsed * (this.petHappyTimer > 0 ? 22 : 12)) * 0.5;
     }
@@ -7122,7 +7509,7 @@ export class CarondeletEngine {
       eraIndex: this.eraIndex,
       eraCount: ERAS.length,
       yearLabel: era.yearLabel,
-      locationLabel: era.locationLabel,
+      locationLabel: this.openWorld ? (this.openWorld.snapshot(this.px, this.pz).venueName ?? 'Caminos del Ecuador') : era.locationLabel,
       eraTitle: era.title,
       missionMode: era.missionMode,
       missionModeLabel: era.missionModeLabel,
@@ -7210,8 +7597,9 @@ export class CarondeletEngine {
         return this.isRaining ? 'Sierra · Llovizna Andina' : 'Sierra · Aire Andino';
       })(),
       postcardPose: this.postcardPose,
+      openWorld: this.openWorld ? { ...this.openWorld.snapshot(this.px, this.pz), x: this.px, z: this.pz, facing: this.pFacing } : null,
       minimap:
-        this.phase === 'playing' && !this.activeDialogue && !this.cutscene
+        !this.openWorld && this.phase === 'playing' && !this.activeDialogue && !this.cutscene
           ? {
               px: this.px,
               pz: this.pz,
@@ -7263,6 +7651,8 @@ export class CarondeletEngine {
 
   public dispose(): void {
     this.disposed = true;
+    this.waterFx?.dispose();
+    this.closeFreeWorld();
     historicalAudio.stopAll();
     cancelAnimationFrame(this.frameId);
     clearTimeout(this.frameId);

@@ -371,7 +371,7 @@ function GroupRoute({
               <Button variant="primary" size="lg" icon={Play} iconClassName="fill-current" onClick={() => enterLevel(onStartEra)} className="flex-1">
                 {done ? 'Rejugar' : 'Jugar'}
               </Button>
-              <Button variant="info" icon={Compass} onClick={() => enterLevel(onStartFreeRoam)} title="Turismo libre, sin enemigos">
+              <Button variant="info" icon={Compass} onClick={() => enterLevel(onStartFreeRoam)} title="Mundo abierto: recorre todo el Ecuador desde Quito">
                 Pasear
               </Button>
               <IconButton icon={BookOpen} label="Resumen histórico" onClick={() => onOpenSummary(era.id)} />

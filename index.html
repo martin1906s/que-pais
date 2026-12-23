@@ -15,9 +15,52 @@
       name="description"
       content="Aventura 3D de ficción histórica y sátira cívica inspirada en la historia del Ecuador (1830–2025)."
     />
+    <link rel="preload" as="fetch" crossorigin href="/src/assets/models/pack_landmarks_hd3.glb" />
+    <link rel="preload" as="fetch" crossorigin href="/src/assets/models/chulla_quiteno.glb" />
+    <style>
+      .scene-loader {
+        position: fixed;
+        inset: 0;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 14px;
+        background: linear-gradient(180deg, #3f7fb5 0%, #8fc1dd 55%, #f2c98a 100%);
+        color: #fff;
+        font: 700 14px 'Segoe UI', system-ui, sans-serif;
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+        text-shadow: 0 1px 3px rgba(0, 0, 0, 0.5);
+        pointer-events: none;
+      }
+      .scene-loader[data-loading='false'] {
+        opacity: 0;
+        visibility: hidden;
+        transition: opacity 0.45s ease, visibility 0s 0.45s;
+      }
+      .scene-loader-spinner {
+        width: 44px;
+        height: 44px;
+        border-radius: 50%;
+        border: 4px solid rgba(255, 255, 255, 0.35);
+        border-top-color: #facc15;
+        animation: scene-loader-spin 0.9s linear infinite;
+      }
+      @keyframes scene-loader-spin {
+        to {
+          transform: rotate(360deg);
+        }
+      }
+    </style>
   </head>
   <body class="bg-[#090d16] text-slate-100 overflow-hidden select-none touch-none">
-    <div id="root"></div>
+    <div id="root">
+      <div class="scene-loader" data-loading="true" role="status">
+        <span class="scene-loader-spinner"></span>
+        <span>Cargando…</span>
+      </div>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

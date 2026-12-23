@@ -10,6 +10,7 @@ import {
   Zap,
 } from 'lucide-react';
 import type { HudSnapshot } from '../game/types';
+import { VehicleControls } from './VehicleControls';
 
 interface TouchControlsProps {
   hud: HudSnapshot;
@@ -27,6 +28,9 @@ interface TouchControlsProps {
   onEcuavoleyAssist?: () => void;
   onEcuavoleyAttack?: (isSpike: boolean) => void;
   onKartAction?: (kind: 'turbo' | 'brake' | 'shove') => void;
+  onVehicleInput: (kind: 'gas' | 'brake', held: boolean) => void;
+  onVehicleHorn: () => void;
+  onExitVehicle: () => void;
 }
 
 const MAX_RADIUS = 44;
@@ -48,6 +52,9 @@ export function TouchControls({
   onEcuavoleyAssist,
   onEcuavoleyAttack,
   onKartAction,
+  onVehicleInput,
+  onVehicleHorn,
+  onExitVehicle,
 }: TouchControlsProps) {
   const baseRef = useRef<HTMLDivElement | null>(null);
   const pointerIdRef = useRef<number | null>(null);
@@ -158,7 +165,15 @@ export function TouchControls({
 
       {/* RIGHT: Minigame-Specific Custom Controls OR Standard Action Arc */}
       <div className="pointer-events-none flex flex-col items-end gap-2">
-        {isEcuavoley ? (
+        {hud.isFreeRoam && hud.freeRoamVehicle && hud.freeRoamVehicle !== 'foot' ? (
+          <VehicleControls
+            vehicle={hud.freeRoamVehicle}
+            touch
+            onInput={onVehicleInput}
+            onHorn={onVehicleHorn}
+            onExit={onExitVehicle}
+          />
+        ) : isEcuavoley ? (
           /* BOTONES DEDICADOS DE ECUAVÓLEY 3v3: arco ergonómico sin solapamientos */
           <div className="pointer-events-auto relative w-60 h-36">
             <button

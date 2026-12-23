@@ -33,11 +33,25 @@ const loader = new THREE.TextureLoader();
 /** Clones made before their image arrived; they need their own needsUpdate to upload. */
 const pendingClones = new WeakMap<THREE.Texture, THREE.Texture[]>();
 
+const downloads: Promise<void>[] = [];
+
+export function photoTexturesReady(): Promise<unknown> {
+  return Promise.all(downloads);
+}
+
 function load(url: string, srgb: boolean, aniso: number): THREE.Texture {
-  const tex = loader.load(url, (t) => {
-    for (const c of pendingClones.get(t) ?? []) c.needsUpdate = true;
-    pendingClones.delete(t);
-  });
+  let done = (): void => {};
+  downloads.push(new Promise((resolve) => (done = resolve)));
+  const tex = loader.load(
+    url,
+    (t) => {
+      for (const c of pendingClones.get(t) ?? []) c.needsUpdate = true;
+      pendingClones.delete(t);
+      done();
+    },
+    undefined,
+    () => done(),
+  );
   tex.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
   tex.anisotropy = aniso;
