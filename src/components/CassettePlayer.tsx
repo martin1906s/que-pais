@@ -6,6 +6,7 @@ import {
   type AudioPlaybackState,
   type EcuadorTrackId,
 } from '../game/historicalAudio';
+import { LICENSED_TRACKS } from '../game/licensedMusic';
 import { uiConfirm, uiTick } from './ui';
 
 /** Color de la carcasa de cada casete: así cada canción se reconoce de un vistazo. */
@@ -102,14 +103,14 @@ export function CassettePlayer() {
             <span className="cassette-label">
               <span className="cassette-label-head">
                 <span className="cassette-side">{index < half ? 'A' : 'B'}</span>
-                <span className="cassette-title">{track.shortLabel}</span>
+                <span className="cassette-title">{audio.licensedIndex >= 0 ? LICENSED_TRACKS[audio.licensedIndex].title : track.shortLabel}</span>
               </span>
               <span className="cassette-window">
                 <Reel size={34 - progress * 16} />
                 <span className="cassette-tape" aria-hidden="true" />
                 <Reel size={18 + progress * 16} />
               </span>
-              <span className="cassette-genre">{track.genre}</span>
+              <span className="cassette-genre">{audio.licensedIndex >= 0 ? 'Marqués · demo' : track.genre}</span>
             </span>
             <span className="cassette-foot" aria-hidden="true" />
           </button>
@@ -169,6 +170,43 @@ export function CassettePlayer() {
             </ol>
           </div>
         ))}
+        {LICENSED_TRACKS.length > 0 && (
+          <div className="cassette-jcard-side">
+            <p className="cassette-jcard-side-name">Lado C · Marqués</p>
+            <ol>
+              {LICENSED_TRACKS.map((t, i) => {
+                const current = audio.licensedIndex === i;
+                return (
+                  <li key={t.url}>
+                    <button
+                      type="button"
+                      className={`cassette-track ${current ? 'is-current' : ''}`}
+                      onClick={() => {
+                        uiTick();
+                        if (current) toggle();
+                        else historicalAudio.playLicensedFile(i);
+                      }}
+                      aria-current={current ? 'true' : undefined}
+                    >
+                      <span className="cassette-track-num">{ECUADOR_TRACKS.length + i + 1}</span>
+                      <span className="cassette-track-text">
+                        <span className="cassette-track-name">{t.title}</span>
+                        <span className="cassette-track-genre">Marqués · demo</span>
+                      </span>
+                      {current && playing && (
+                        <span className="cassette-eq" aria-label="Sonando">
+                          <i />
+                          <i />
+                          <i />
+                        </span>
+                      )}
+                    </button>
+                  </li>
+                );
+              })}
+            </ol>
+          </div>
+        )}
         </div>
       </div>
     </div>

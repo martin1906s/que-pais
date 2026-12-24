@@ -38,6 +38,8 @@ export interface AudioPlaybackState {
   blockedByAutoplay: boolean;
   /** Credit line while the licensed demo instrumental plays, else empty. */
   licensedCredit: string;
+  /** Index in LICENSED_TRACKS of the licensed file playing, or -1. */
+  licensedIndex: number;
 }
 
 /**
@@ -429,6 +431,7 @@ class HistoricalAudioController {
     muted: false,
     blockedByAutoplay: false,
     licensedCredit: '',
+    licensedIndex: -1,
   };
   private fileAudio: HTMLAudioElement | null = null;
   private licensedScore: TrackScore | null = null;
@@ -1073,6 +1076,15 @@ class HistoricalAudioController {
 
   private fileIndex = -1;
 
+  /** Plays one licensed file (and then the rest in order), chosen from the music settings. */
+  public playLicensedFile(index: number): void {
+    if (!LICENSED_TRACKS.length) return;
+    this.muted = false;
+    this.userStopped = false;
+    this.fileIndex = (index - 1 + LICENSED_TRACKS.length) % LICENSED_TRACKS.length;
+    this.startFile(LICENSED_TRACKS[0].replaces[0]);
+  }
+
   private startFile(id: EcuadorTrackId): void {
     if (this.tickTimer !== null) {
       window.clearInterval(this.tickTimer);
@@ -1102,6 +1114,7 @@ class HistoricalAudioController {
       currentTrackTitle: `${track.title} · ${track.artist}`,
       blockedByAutoplay: false,
       licensedCredit: track.credit,
+      licensedIndex: this.fileIndex,
     });
     audio.play().catch(() => this.emit({ anthemPlaying: false, blockedByAutoplay: true, licensedCredit: '' }));
   }
@@ -1111,7 +1124,7 @@ class HistoricalAudioController {
     this.fileAudio.onended = null;
     this.fileAudio.pause();
     this.fileAudio = null;
-    if (this.state.licensedCredit) this.emit({ licensedCredit: '' });
+    if (this.state.licensedCredit || this.state.licensedIndex >= 0) this.emit({ licensedCredit: '', licensedIndex: -1 });
   }
 
   public playAnthem(): void {
