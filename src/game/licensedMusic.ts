@@ -1,4 +1,5 @@
-import type { EcuadorTrackId } from './musicScores';
+import { buildSongScore, type SongSpec } from './licensedScores';
+import type { EcuadorTrackId, TrackScore } from './musicScores';
 
 /**
  * Licensed instrumental for a rights-review demo. The audio lives in src/assets/music/licensed/,
@@ -38,3 +39,27 @@ export const LICENSED_TRACK: LicensedTrack | null = url
       replaces: ['alma_en_los_labios'],
     }
   : null;
+
+/** Synthesized arrangements of the licensed songs (src/assets/music/licensed/*.ts exporting SONGS). */
+export interface LicensedSong {
+  title: string;
+  credit: string;
+  score: TrackScore;
+}
+
+let specs: SongSpec[] = [];
+try {
+  const modules = import.meta.glob('../assets/music/licensed/*.ts', { eager: true, import: 'SONGS' }) as Record<string, SongSpec[]>;
+  specs = Object.values(modules).flat();
+} catch {
+  specs = [];
+}
+
+export const LICENSED_SONGS: LicensedSong[] = specs.map((spec) => ({
+  title: spec.title,
+  credit: `«${spec.title}» · Marqués · versión instrumental de ¡Qué País! · demo para revisión de derechos`,
+  score: buildSongScore(spec),
+}));
+
+/** Scenes whose music the licensed songs replace: the title screen and the Quito pasillo chapters. */
+export const LICENSED_SCENES: readonly EcuadorTrackId[] = ['alma_en_los_labios'];

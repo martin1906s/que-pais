@@ -13,7 +13,7 @@ import {
   type TrackScore,
   type VoiceStyle,
 } from './musicScores';
-import { LICENSED_TRACK } from './licensedMusic';
+import { LICENSED_SCENES, LICENSED_SONGS, LICENSED_TRACK } from './licensedMusic';
 
 export type { EcuadorTrackId };
 
@@ -431,6 +431,8 @@ class HistoricalAudioController {
     licensedCredit: '',
   };
   private fileAudio: HTMLAudioElement | null = null;
+  private licensedScore: TrackScore | null = null;
+  private licensedIndex = -1;
 
   constructor() {
     // Detener audio inmediatamente si la app/pestaña pasa a segundo plano o se cierra
@@ -898,19 +900,24 @@ class HistoricalAudioController {
       void this.ctx.resume();
     }
 
-    const score = SCORES[this.activeTrackId];
-    const beatSec = 60 / score.bpm;
+    let score = this.licensedScore ?? SCORES[this.activeTrackId];
     const lookaheadSec = 0.35;
     const now = this.ctx.currentTime;
 
-    const cycleDurSec = score.totalBeats * beatSec;
     while (
-      now + lookaheadSec >= this.cycleStartTime + cycleDurSec &&
+      now + lookaheadSec >= this.cycleStartTime + score.totalBeats * (60 / score.bpm) &&
       this.scheduledUntilBeat >= score.totalBeats - 0.001
     ) {
-      this.cycleStartTime += cycleDurSec;
+      this.cycleStartTime += score.totalBeats * (60 / score.bpm) + (this.licensedScore ? 1.5 : 0);
       this.scheduledUntilBeat = -0.001;
+      if (this.licensedScore) {
+        // Play the licensed songs one after another, with a short breath between them.
+        const song = this.nextLicensedSong();
+        this.emit({ currentTrackTitle: `${song.title} · Marqués`, licensedCredit: song.credit });
+        score = song.score;
+      }
     }
+    const beatSec = 60 / score.bpm;
 
     const targetBeat = Math.min(
       score.totalBeats,
@@ -1009,6 +1016,8 @@ class HistoricalAudioController {
       return;
     }
     this.stopFile();
+    this.licensedScore = null;
+    const song = LICENSED_SCENES.includes(spec.id) && LICENSED_SONGS.length ? this.nextLicensedSong() : null;
     const crossfading = this.state.anthemPlaying;
     if (this.tickTimer !== null) {
       window.clearInterval(this.tickTimer);
@@ -1043,8 +1052,9 @@ class HistoricalAudioController {
         anthemPlaying: true,
         anthemLoading: false,
         currentTrackId: spec.id,
-        currentTrackTitle: spec.title,
+        currentTrackTitle: song ? `${song.title} · Marqués` : spec.title,
         blockedByAutoplay: false,
+        licensedCredit: song?.credit ?? '',
       });
 
       this.pumpScheduler();
@@ -1052,6 +1062,13 @@ class HistoricalAudioController {
     } catch {
       this.emit({ anthemPlaying: false, anthemLoading: false, blockedByAutoplay: true });
     }
+  }
+
+  private nextLicensedSong(): (typeof LICENSED_SONGS)[number] {
+    this.licensedIndex = (this.licensedIndex + 1) % LICENSED_SONGS.length;
+    const song = LICENSED_SONGS[this.licensedIndex];
+    this.licensedScore = song.score;
+    return song;
   }
 
   private startFile(id: EcuadorTrackId): void {
