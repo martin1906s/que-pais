@@ -13,7 +13,7 @@ import {
   type TrackScore,
   type VoiceStyle,
 } from './musicScores';
-import { LICENSED_SCENES, LICENSED_SONGS, LICENSED_TRACK } from './licensedMusic';
+import { LICENSED_SCENES, LICENSED_SONGS, LICENSED_TRACKS } from './licensedMusic';
 
 export type { EcuadorTrackId };
 
@@ -1011,7 +1011,7 @@ class HistoricalAudioController {
   private startTrack(trackId: EcuadorTrackId): void {
     if (typeof window === 'undefined') return;
     const spec = ECUADOR_TRACKS.find((t) => t.id === trackId) ?? ECUADOR_TRACKS[0];
-    if (LICENSED_TRACK && LICENSED_TRACK.replaces.includes(spec.id)) {
+    if (LICENSED_TRACKS.length && LICENSED_TRACKS[0].replaces.includes(spec.id)) {
       this.startFile(spec.id);
       return;
     }
@@ -1071,19 +1071,29 @@ class HistoricalAudioController {
     return song;
   }
 
+  private fileIndex = -1;
+
   private startFile(id: EcuadorTrackId): void {
-    const track = LICENSED_TRACK;
-    if (!track) return;
     if (this.tickTimer !== null) {
       window.clearInterval(this.tickTimer);
       this.tickTimer = null;
     }
     this.releaseMaster(CROSSFADE_SEC);
-    const audio = this.fileAudio ?? new Audio(track.url);
-    this.fileAudio = audio;
-    audio.loop = true;
-    audio.volume = 0.8;
     this.activeTrackId = id;
+    this.playNextFile(id);
+  }
+
+  /** Plays the licensed files one after another. */
+  private playNextFile(id: EcuadorTrackId): void {
+    this.fileIndex = (this.fileIndex + 1) % LICENSED_TRACKS.length;
+    const track = LICENSED_TRACKS[this.fileIndex];
+    this.fileAudio?.pause();
+    const audio = new Audio(track.url);
+    this.fileAudio = audio;
+    audio.volume = 0.8;
+    audio.onended = () => {
+      if (this.fileAudio === audio) this.playNextFile(id);
+    };
     this.emit({
       muted: false,
       anthemPlaying: true,
@@ -1098,7 +1108,9 @@ class HistoricalAudioController {
 
   private stopFile(): void {
     if (!this.fileAudio) return;
+    this.fileAudio.onended = null;
     this.fileAudio.pause();
+    this.fileAudio = null;
     if (this.state.licensedCredit) this.emit({ licensedCredit: '' });
   }
 

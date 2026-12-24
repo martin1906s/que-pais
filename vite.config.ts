@@ -23,7 +23,13 @@ export default defineConfig(() => {
           const srcAssets = path.resolve(__dirname, 'src/assets');
           const distAssets = path.resolve(distDir, 'src/assets');
           if (fs.existsSync(distDir) && fs.existsSync(srcAssets)) {
-            fs.cpSync(srcAssets, distAssets, {recursive: true, force: true});
+            // Licensed demo music is bundled through import.meta.glob; never copy it raw.
+            const licensed = path.join(srcAssets, 'music', 'licensed');
+            fs.cpSync(srcAssets, distAssets, {
+              recursive: true,
+              force: true,
+              filter: (src) => !src.startsWith(licensed),
+            });
           }
         },
       },
