@@ -5,11 +5,17 @@ import type { EcuadorTrackId } from './musicScores';
  * which git ignores: without the file nothing changes, so it can never ship unauthorized.
  * Name the file after the song, e.g. "Miénteme.mp3".
  */
-const files = import.meta.glob('../assets/music/licensed/*.{mp3,ogg,m4a,wav}', {
-  eager: true,
-  query: '?url',
-  import: 'default',
-}) as Record<string, string>;
+// Vite inlines import.meta.glob at build time; the bun test runner has no such call and throws.
+let files: Record<string, string> = {};
+try {
+  files = import.meta.glob('../assets/music/licensed/*.{mp3,ogg,m4a,wav}', {
+    eager: true,
+    query: '?url',
+    import: 'default',
+  }) as Record<string, string>;
+} catch {
+  files = {};
+}
 
 export interface LicensedTrack {
   url: string;
