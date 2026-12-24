@@ -13,6 +13,7 @@ import {
   type TrackScore,
   type VoiceStyle,
 } from './musicScores';
+import { LICENSED_TRACK } from './licensedMusic';
 
 export type { EcuadorTrackId };
 
@@ -35,6 +36,8 @@ export interface AudioPlaybackState {
   speechSupported: boolean;
   muted: boolean;
   blockedByAutoplay: boolean;
+  /** Credit line while the licensed demo instrumental plays, else empty. */
+  licensedCredit: string;
 }
 
 /**
@@ -425,7 +428,9 @@ class HistoricalAudioController {
       typeof window !== 'undefined' && typeof window.speechSynthesis !== 'undefined',
     muted: false,
     blockedByAutoplay: false,
+    licensedCredit: '',
   };
+  private fileAudio: HTMLAudioElement | null = null;
 
   constructor() {
     // Detener audio inmediatamente si la app/pestaña pasa a segundo plano o se cierra
@@ -501,6 +506,7 @@ class HistoricalAudioController {
   }
 
   public stopAnthem(): void {
+    this.stopFile();
     if (this.tickTimer !== null) {
       window.clearInterval(this.tickTimer);
       this.tickTimer = null;
@@ -998,6 +1004,11 @@ class HistoricalAudioController {
   private startTrack(trackId: EcuadorTrackId): void {
     if (typeof window === 'undefined') return;
     const spec = ECUADOR_TRACKS.find((t) => t.id === trackId) ?? ECUADOR_TRACKS[0];
+    if (LICENSED_TRACK && LICENSED_TRACK.replaces.includes(spec.id)) {
+      this.startFile(spec.id);
+      return;
+    }
+    this.stopFile();
     const crossfading = this.state.anthemPlaying;
     if (this.tickTimer !== null) {
       window.clearInterval(this.tickTimer);
@@ -1041,6 +1052,37 @@ class HistoricalAudioController {
     } catch {
       this.emit({ anthemPlaying: false, anthemLoading: false, blockedByAutoplay: true });
     }
+  }
+
+  private startFile(id: EcuadorTrackId): void {
+    const track = LICENSED_TRACK;
+    if (!track) return;
+    if (this.tickTimer !== null) {
+      window.clearInterval(this.tickTimer);
+      this.tickTimer = null;
+    }
+    this.releaseMaster(CROSSFADE_SEC);
+    const audio = this.fileAudio ?? new Audio(track.url);
+    this.fileAudio = audio;
+    audio.loop = true;
+    audio.volume = 0.8;
+    this.activeTrackId = id;
+    this.emit({
+      muted: false,
+      anthemPlaying: true,
+      anthemLoading: false,
+      currentTrackId: id,
+      currentTrackTitle: `${track.title} · ${track.artist}`,
+      blockedByAutoplay: false,
+      licensedCredit: track.credit,
+    });
+    audio.play().catch(() => this.emit({ anthemPlaying: false, blockedByAutoplay: true, licensedCredit: '' }));
+  }
+
+  private stopFile(): void {
+    if (!this.fileAudio) return;
+    this.fileAudio.pause();
+    if (this.state.licensedCredit) this.emit({ licensedCredit: '' });
   }
 
   public playAnthem(): void {

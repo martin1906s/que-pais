@@ -9,6 +9,7 @@ import { GameHud } from './components/GameHud';
 import { HistoricalSummaryDrawer } from './components/HistoricalSummaryDrawer';
 import { HowToPlayModal } from './components/HowToPlayModal';
 import { LegalDisclaimerModal } from './components/LegalDisclaimerModal';
+import { LicensedCredit } from './components/LicensedCredit';
 import { PassportModal } from './components/PassportModal';
 import { PassportSetupModal } from './components/PassportSetupModal';
 import { SettingsModal } from './components/SettingsModal';
@@ -846,6 +847,8 @@ export default function App() {
         }}
         onClose={() => setSettingsOpen(false)}
       />
+
+      <LicensedCredit />
 
       {/* Portrait fallback prompt for mobile web browsers */}
       <div className="rotate-overlay fixed inset-0 z-[100] bg-[#070b15] text-white flex-col items-center justify-center gap-3 p-6 text-center">

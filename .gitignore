@@ -9,3 +9,6 @@ coverage/
 *.jks
 *.keystore
 keystore.properties
+
+# Licensed music: only for private rights-review demos, never committed
+src/assets/music/licensed/
