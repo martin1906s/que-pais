@@ -807,15 +807,17 @@ export function GameHud({
           )}
         </div>
 
-        {/* Top-Right: sello del capítulo + pausa */}
+        {/* Top-Right: sello del capítulo (solo en capítulos) + emotes + pausa */}
         <div className="flex items-start gap-2 shrink-0">
-          <div className="hud-chapter" aria-label={`Año ${hud.yearLabel}. Objetivos ${hud.objectivesCollected} de ${hud.objectivesTotal}`}>
-            <span className="hud-chapter-year font-mono-num">{hud.yearLabel}</span>
-            <span className="hud-chapter-goals font-mono-num" data-testid="hud-objectives">
-              <Flag className="w-3.5 h-3.5" aria-hidden="true" />
-              {hud.objectivesCollected}/{hud.objectivesTotal}
-            </span>
-          </div>
+          {!hud.isFreeRoam && (
+            <div className="hud-chapter" aria-label={`Año ${hud.yearLabel}. Objetivos ${hud.objectivesCollected} de ${hud.objectivesTotal}`}>
+              <span className="hud-chapter-year font-mono-num">{hud.yearLabel}</span>
+              <span className="hud-chapter-goals font-mono-num" data-testid="hud-objectives">
+                <Flag className="w-3.5 h-3.5" aria-hidden="true" />
+                {hud.objectivesCollected}/{hud.objectivesTotal}
+              </span>
+            </div>
+          )}
           {/* Gesto rápido (saludo / baile / bandera): acción del juego, por eso queda a mano */}
           {!vehicle && (
             <button

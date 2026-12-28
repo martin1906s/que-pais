@@ -1753,6 +1753,7 @@ export class CarondeletEngine {
   }
 
   private openFreeWorld(): void {
+    this.setDialogue(null);
     this.clearEraActors();
     this.camera.far = 1500;
     this.camera.updateProjectionMatrix();
