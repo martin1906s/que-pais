@@ -392,31 +392,42 @@ export class WorldTerrain {
     return this.job !== null;
   }
 
-  update(x: number, z: number, budgetMs: number): void {
+  update(x: number, z: number, budgetMs: number, vx = 0, vz = 0): void {
     this.volcanoes.position.set(x, 0, z);
     this.volcanoes.visible = x > -1000;
+    // Look-ahead streaming anchor when moving fast so chunks ahead build before arrival
+    const speed = Math.hypot(vx, vz);
+    const lead = speed > 5 ? Math.min(3.5, 1.5 + speed * 0.08) : 0;
+    const focusX = x + vx * lead;
+    const focusZ = z + vz * lead;
+
+    // Unload at most 1 far chunk per frame to avoid GC/GPU disposal spikes
     for (const [key, chunk] of this.chunks) {
-      if (this.distance(key % CHUNKS_X, Math.floor(key / CHUNKS_X), x, z) > UNLOAD_RADIUS) this.drop(key, chunk);
+      if (this.distance(key % CHUNKS_X, Math.floor(key / CHUNKS_X), x, z) > UNLOAD_RADIUS) {
+        this.drop(key, chunk);
+        break;
+      }
     }
     const wanted: { key: number; d: number }[] = [];
     const reach = Math.ceil(LOAD_RADIUS / CHUNK) + 1;
-    const ci = Math.floor((x - ORIGIN_X) / CHUNK);
-    const cj = Math.floor((z - ORIGIN_Z) / CHUNK);
+    const ci = Math.floor((focusX - ORIGIN_X) / CHUNK);
+    const cj = Math.floor((focusZ - ORIGIN_Z) / CHUNK);
     for (let i = Math.max(0, ci - reach); i <= Math.min(CHUNKS_X - 1, ci + reach); i++) {
       for (let j = Math.max(0, cj - reach); j <= Math.min(CHUNKS_Z - 1, cj + reach); j++) {
         const key = j * CHUNKS_X + i;
-        const d = this.distance(i, j, x, z);
+        const d = this.distance(i, j, focusX, focusZ);
         if (d < LOAD_RADIUS && !this.chunks.has(key)) wanted.push({ key, d });
       }
     }
     wanted.sort((a, b) => a.d - b.d);
     const under = wanted[0]?.d === 0 ? wanted[0].key : null;
-    if (under !== null && this.job?.key !== under && this.chunks.size > 0) {
-      for (const _ of this.addChunk(under));
-      return;
+    // Never synchronously build a full chunk on the main thread (causes 150-600ms freeze);
+    // instead, preempt any distant background chunk job and give the immediate chunk a small boost.
+    if (under !== null && this.job?.key !== under && this.job?.key !== -1) {
+      this.job = { key: under, steps: this.addChunk(under) };
     }
     if (!this.job && wanted.length) this.job = { key: wanted[0].key, steps: this.addChunk(wanted[0].key) };
-    this.run(budgetMs);
+    this.run(under !== null ? Math.min(budgetMs * 2.2, 6) : budgetMs);
   }
 
   blockedByTree(x: number, z: number, radius: number): boolean {

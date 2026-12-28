@@ -15,6 +15,7 @@ interface TrafficCar {
   kind: EcuadorVehicleKind;
   root: THREE.Group;
   headlights: THREE.MeshBasicMaterial;
+  beams: THREE.Group;
   active: boolean;
   road: number;
   vertex: number;
@@ -65,12 +66,29 @@ export function getVehicleDisplayName(kind: EcuadorVehicleKind): string {
 export function buildEcuadorVehicleMesh(
   kind: EcuadorVehicleKind,
   isPolice = false,
-): { root: THREE.Group; headlights: THREE.MeshBasicMaterial } {
+): { root: THREE.Group; headlights: THREE.MeshBasicMaterial; beams: THREE.Group } {
   const root = new THREE.Group();
   const headlights = new THREE.MeshBasicMaterial({ color: 0xfef08a });
   const darkMat = new THREE.MeshLambertMaterial({ color: 0x1e293b });
   const glassMat = new THREE.MeshLambertMaterial({ color: 0x93c5fd });
   const tailMat = new THREE.MeshBasicMaterial({ color: 0xef4444 });
+  const beams = new THREE.Group();
+  beams.visible = false;
+  const beamMat = new THREE.MeshBasicMaterial({
+    color: 0xfef9c3,
+    transparent: true,
+    opacity: 0.16,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    side: THREE.DoubleSide,
+  });
+  const addBeam = (x: number, y: number, z: number, length = 7.5, radius = 1.45) => {
+    const cone = new THREE.Mesh(new THREE.ConeGeometry(radius, length, 8, 1, true), beamMat);
+    cone.rotation.x = -Math.PI / 2;
+    cone.position.set(x, y - 0.18, z + length / 2);
+    beams.add(cone);
+  };
+  root.add(beams);
 
   const addWheel = (x: number, y: number, z: number, r = 0.34, w = 0.24) => {
     const wheel = new THREE.Mesh(new THREE.CylinderGeometry(r, r, w, 10), darkMat);
@@ -92,7 +110,8 @@ export function buildEcuadorVehicleMesh(
     root.add(lamp);
     addWheel(0, 0.34, 0.58, 0.32, 0.16);
     addWheel(0, 0.34, -0.58, 0.32, 0.16);
-    return { root, headlights };
+    addBeam(0, 0.86, 0.82, 6.2, 1.1);
+    return { root, headlights, beams };
   }
 
   if (kind === 'bus') {
@@ -125,7 +144,9 @@ export function buildEcuadorVehicleMesh(
     addWheel(1.05, 0.45, 1.95, 0.45, 0.3);
     addWheel(-1.05, 0.45, -1.95, 0.45, 0.3);
     addWheel(1.05, 0.45, -1.95, 0.45, 0.3);
-    return { root, headlights };
+    addBeam(-0.72, 0.85, 3.25, 9.0, 1.7);
+    addBeam(0.72, 0.85, 3.25, 9.0, 1.7);
+    return { root, headlights, beams };
   }
 
   if (kind === 'pickup') {
@@ -154,7 +175,9 @@ export function buildEcuadorVehicleMesh(
     addWheel(0.92, 0.38, 1.25, 0.38, 0.26);
     addWheel(-0.92, 0.38, -1.25, 0.38, 0.26);
     addWheel(0.92, 0.38, -1.25, 0.38, 0.26);
-    return { root, headlights };
+    addBeam(-0.62, 0.82, 2.12, 7.8, 1.45);
+    addBeam(0.62, 0.82, 2.12, 7.8, 1.45);
+    return { root, headlights, beams };
   }
 
   // Default: Yellow Ecuadorian Taxi (or Police Sedan when isPolice=true)
@@ -199,7 +222,9 @@ export function buildEcuadorVehicleMesh(
   addWheel(0.88, 0.34, 1.18, 0.34, 0.24);
   addWheel(-0.88, 0.34, -1.18, 0.34, 0.24);
   addWheel(0.88, 0.34, -1.18, 0.34, 0.24);
-  return { root, headlights };
+  addBeam(-0.58, 0.74, 1.98, 7.5, 1.4);
+  addBeam(0.58, 0.74, 1.98, 7.5, 1.4);
+  return { root, headlights, beams };
 }
 
 export class OpenWorldTraffic {
@@ -217,9 +242,11 @@ export class OpenWorldTraffic {
 
   setNightFactor(night: number): void {
     this.nightFactor = Math.max(0, Math.min(1, night));
-    const hex = this.nightFactor > 0.35 ? 0xfef08a : 0xd6d3d1;
+    const dark = this.nightFactor > 0.35;
+    const hex = dark ? 0xfef08a : 0xd6d3d1;
     for (const car of this.cars) {
       car.headlights.color.setHex(hex);
+      car.beams.visible = dark;
     }
   }
 
@@ -329,13 +356,16 @@ export class OpenWorldTraffic {
   private acquire(kind: EcuadorVehicleKind): TrafficCar {
     const spare = this.cars.find((c) => !c.active && c.kind === kind);
     if (spare) return spare;
-    const { root, headlights } = buildEcuadorVehicleMesh(kind);
-    headlights.color.setHex(this.nightFactor > 0.35 ? 0xfef08a : 0xd6d3d1);
+    const { root, headlights, beams } = buildEcuadorVehicleMesh(kind);
+    const dark = this.nightFactor > 0.35;
+    headlights.color.setHex(dark ? 0xfef08a : 0xd6d3d1);
+    beams.visible = dark;
     this.group.add(root);
     const car: TrafficCar = {
       kind,
       root,
       headlights,
+      beams,
       active: false,
       road: 0,
       vertex: 0,

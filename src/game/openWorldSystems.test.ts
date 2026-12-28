@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 import * as THREE from 'three';
 import { evaluateDayNight } from './engine/openWorldDayNight';
+import { OpenWorldSky } from './engine/openWorldSky';
 import { buildEcuadorVehicleMesh, getVehicleDisplayName, OpenWorldTraffic } from './engine/openWorldTraffic';
 import { OpenWorldWanted } from './engine/openWorldWanted';
 import { ecuadorRadio, RADIO_STATIONS } from './radio';
@@ -103,4 +104,14 @@ test('Ecuadorian traffic builds all 4 vehicle archetypes and updates cleanly', (
 test('Infinito button on TitleScreen launches Free Roam (paseo libre), not wave chapter', () => {
   const appSrc = readFileSync(join(process.cwd(), 'src', 'App.tsx'), 'utf8');
   assert.ok(appSrc.includes('onStartEndless={handleStartFreeRoam}'));
+});
+
+test('OpenWorldSky renders dome + stars at night and disposes cleanly', () => {
+  const sky = new OpenWorldSky();
+  const horizon = new THREE.Color(0x0d1834);
+  sky.update(10, 20, 23, 1.0, horizon, false);
+  assert.equal(sky.group.position.x, 10);
+  assert.equal(sky.group.position.z, 20);
+  sky.update(10, 20, 12, 0.0, horizon, false);
+  sky.dispose();
 });

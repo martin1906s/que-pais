@@ -8,6 +8,7 @@ import { batchStatic } from './openWorldBatch';
 import { CAUSEWAY, coastX, ISLAND, WORLD_BOUNDS, WORLD_VENUES, type WorldRegion, type WorldVenue } from './openWorldLayout';
 import { OpenWorldPeople } from './openWorldPeople';
 import { createSilhouette, WorldFauna } from './openWorldScenery';
+import { OpenWorldSky } from './openWorldSky';
 import { baseHeight, rectDistance, SEA_LEVEL, terrainHeight, WorldTerrain } from './openWorldTerrain';
 import { OpenWorldTraffic } from './openWorldTraffic';
 import { OpenWorldWanted } from './openWorldWanted';
@@ -158,6 +159,7 @@ export class OpenWorld {
   private group = new THREE.Group();
   private terrain = new WorldTerrain();
   private fauna = new WorldFauna();
+  readonly sky = new OpenWorldSky();
   readonly people: OpenWorldPeople;
   readonly traffic: OpenWorldTraffic;
   readonly wanted: OpenWorldWanted;
@@ -209,7 +211,7 @@ export class OpenWorld {
         this.wanted.addHeat(heat, reason);
       },
     });
-    this.group.add(this.terrain.group, this.fauna.group, this.people.group, this.traffic.group, this.wanted.group);
+    this.group.add(this.sky.group, this.terrain.group, this.fauna.group, this.people.group, this.traffic.group, this.wanted.group);
     deps.scene.add(this.group);
     cancelVenueLandmark();
   }
@@ -218,10 +220,10 @@ export class OpenWorld {
     return baseHeight(0);
   }
 
-  update(dt: number, elapsed: number, player: THREE.Vector3, playerYaw = 0, playerSpeed = 0): void {
+  update(dt: number, elapsed: number, player: THREE.Vector3, playerYaw = 0, playerSpeed = 0, vx = 0, vz = 0): void {
     this.frame++;
     this.deps.plaza.setOpenWorld(player);
-    this.terrain.update(player.x, player.z, this.boost ? BOOST_BUDGET_MS / 2 : FRAME_BUDGET_MS / 2);
+    this.terrain.update(player.x, player.z, this.boost ? BOOST_BUDGET_MS / 2 : FRAME_BUDGET_MS / 2, vx, vz);
     this.fauna.update(player.x, player.z, elapsed);
 
     const near: { slot: Slot; rank: number }[] = [];
@@ -522,6 +524,7 @@ export class OpenWorld {
     this.job = null;
     this.resolveReady();
     for (const slot of this.slots) this.unmount(slot);
+    this.sky.dispose();
     this.terrain.dispose();
     this.fauna.dispose();
     this.people.dispose();

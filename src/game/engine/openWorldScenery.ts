@@ -100,13 +100,16 @@ const FLOCKS: FlockSpec[] = [
   { x: -1330, z: 300, count: 4, radius: 45, height: 20, make: createFrigatebird },
 ];
 
+const ALL_FAUNA: (HerdSpec | FlockSpec)[] = [...HERDS, ...FLOCKS];
+
 export class WorldFauna {
   readonly group = new THREE.Group();
   private live = new Map<HerdSpec | FlockSpec, { root: THREE.Group; update: (elapsed: number) => void }>();
 
   update(x: number, z: number, elapsed: number): void {
     let spawned = false;
-    for (const spec of [...HERDS, ...FLOCKS]) {
+    for (let i = 0; i < ALL_FAUNA.length; i++) {
+      const spec = ALL_FAUNA[i];
       const d = Math.hypot(spec.x - x, spec.z - z);
       let entry = this.live.get(spec);
       if (!entry && d < 210 && !spawned) {

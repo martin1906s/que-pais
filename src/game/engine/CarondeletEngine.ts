@@ -459,9 +459,13 @@ export class CarondeletEngine {
   private gliding = false;
   private glidePonchoRig: GlidePonchoRig3D | null = null;
   private freeRoamVehicle: 'foot' | 'bike' | 'kart' | EcuadorVehicleKind = 'foot';
+  private playerVehicleBeams: THREE.Group | null = null;
   private openWorldHour = 10.5;
   private dayNightSummary: { hour: number; clockText: string; label: string; weatherText: string; raining: boolean } | null = null;
   private activeGig: { kind: 'taxi' | 'delivery'; title: string; targetName: string; tx: number; tz: number; reward: number } | null = null;
+  private smoothedFrameMs = 16.6;
+  private currentDpr = 1.25;
+  private drsCooldown = 0;
   private driveSpeed = 0;
   private driveHeading = 0;
   private driveCamBlend = 0;
@@ -1019,6 +1023,7 @@ export class CarondeletEngine {
       this.eraActorsGroup.remove(this.playerBike);
       this.playerBike = null;
     }
+    this.playerVehicleBeams = null;
     this.driveSpeed = 0;
     this.driveHeading = this.pFacing;
     this.vehicleGas = false;
@@ -1040,11 +1045,12 @@ export class CarondeletEngine {
       this.playerBike = kart;
       this.showCallout(`¡COCHE DE MADERA #${this.kartDorsalNumber}!`, '#FACC15');
     } else if (next === 'taxi' || next === 'bus' || next === 'pickup' || next === 'moto') {
-      const { root } = buildEcuadorVehicleMesh(next);
+      const { root, beams } = buildEcuadorVehicleMesh(next);
       root.position.set(this.px, 0, this.pz);
       root.rotation.y = this.pFacing;
       this.eraActorsGroup.add(root);
       this.playerBike = root;
+      this.playerVehicleBeams = beams;
       this.showCallout(`¡AL VOLANTE: ${getVehicleDisplayName(next).toUpperCase()}!`, '#FACC15');
     } else {
       this.showCallout('A PIE · PASEO LIBRE', '#38BDF8');
@@ -1592,6 +1598,7 @@ export class CarondeletEngine {
     ecuadorRadio.stop();
     streetVoiceEngine.stopAll();
     this.camera.far = 240;
+    this.camera.fov = 46;
     this.camera.updateProjectionMatrix();
   }
 
@@ -4553,7 +4560,7 @@ export class CarondeletEngine {
     this.placeLandmarkTargets(era.venue);
     if (this.openWorld) {
       const pSpeed = Math.hypot(this.pvx, this.pvz);
-      this.openWorld.update(dt, this.elapsed, _v1.set(this.px, this.py, this.pz), this.pFacing, pSpeed);
+      this.openWorld.update(dt, this.elapsed, _v1.set(this.px, this.py, this.pz), this.pFacing, pSpeed, this.pvx, this.pvz);
 
       // Progressive Day/Night cycle & regional weather in Open World
       this.openWorldHour = (this.openWorldHour + dt / 25) % 24;
@@ -4567,11 +4574,47 @@ export class CarondeletEngine {
         raining: dn.raining,
       };
       this.isRaining = dn.raining;
-      this.scene.background = dn.skyColor;
-      (this.scene.fog as THREE.FogExp2).color.copy(dn.fogColor);
+      if (this.scene.background instanceof THREE.Color) {
+        this.scene.background.copy(dn.skyColor);
+      } else {
+        this.scene.background = dn.skyColor.clone();
+      }
+      const fog = this.scene.fog as THREE.FogExp2;
+      fog.color.copy(dn.fogColor);
+      const targetFog =
+        (region === 'amazonia' ? 0.0027 : region === 'costa' || region === 'galapagos' ? 0.0017 : 0.0022) +
+        (dn.raining ? 0.00045 : 0);
+      fog.density += (targetFog - fog.density) * Math.min(1, dt * 2);
       this.keyLight.intensity = dn.sunIntensity;
       this.hemiLight.intensity = dn.hemiIntensity;
+      this.openWorld.sky.update(this.px, this.pz, dn.hour, dn.nightFactor, dn.fogColor, dn.raining);
       this.openWorld.traffic.setNightFactor(dn.nightFactor);
+      if (this.playerVehicleBeams) {
+        this.playerVehicleBeams.visible = dn.nightFactor > 0.35;
+      }
+
+      // Dynamic FOV for crisp speed sensation while driving (zero GPU cost)
+      const targetFov = this.isDriving() ? 46 + clamp((pSpeed - 6) * 0.55, 0, 12) : 46;
+      if (Math.abs(this.camera.fov - targetFov) > 0.05) {
+        this.camera.fov += (targetFov - this.camera.fov) * Math.min(1, dt * 5);
+        this.camera.updateProjectionMatrix();
+      }
+
+      // Adaptive Resolution Scaling (DRS) to prevent frame drops at high speed
+      this.smoothedFrameMs += (dt * 1000 - this.smoothedFrameMs) * 0.08;
+      this.drsCooldown -= dt;
+      if (!this.isSoftwareGl && this.drsCooldown <= 0) {
+        const maxDpr = Math.min(window.devicePixelRatio || 1, 1.5);
+        if (this.smoothedFrameMs > 25 && this.currentDpr > 0.85) {
+          this.currentDpr = Math.max(0.85, Math.round((this.currentDpr - 0.15) * 100) / 100);
+          this.renderer.setPixelRatio(this.currentDpr);
+          this.drsCooldown = 2.0;
+        } else if (this.smoothedFrameMs < 15.5 && this.currentDpr < maxDpr) {
+          this.currentDpr = Math.min(maxDpr, Math.round((this.currentDpr + 0.1) * 100) / 100);
+          this.renderer.setPixelRatio(this.currentDpr);
+          this.drsCooldown = 3.0;
+        }
+      }
 
       // Street Gig (Encargo) arrival check
       if (this.activeGig) {
@@ -5172,7 +5215,8 @@ export class CarondeletEngine {
   private moveVehicle(dt: number): { x: number; z: number } {
     const world = this.openWorld!;
     const intended = Math.hypot(this.pvx, this.pvz) * dt;
-    const steps = Math.max(1, Math.ceil(intended / 0.25));
+    const stepSize = this.driveSpeed > 15 ? 0.65 : 0.35;
+    const steps = Math.min(5, Math.max(1, Math.ceil(intended / stepSize)));
     const h = dt / steps;
     let x = this.px;
     let z = this.pz;
