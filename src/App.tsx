@@ -570,6 +570,14 @@ export default function App() {
     engineRef.current?.useNearbyStall();
   }, []);
 
+  const handleUseAttraction = useCallback(() => {
+    engineRef.current?.triggerNearbyAttraction();
+  }, []);
+
+  const handleSelectEvent = useCallback((ev: 'none' | 'carnaval' | 'apagon' | 'ano_viejo') => {
+    engineRef.current?.setEcuadorEvent(ev);
+  }, []);
+
   const handlePhotoTaken = useCallback(() => {
     engineRef.current?.notifyPhotoTaken();
   }, []);
@@ -776,6 +784,8 @@ export default function App() {
           onCycleTime={handleCycleTime}
           onStartGig={handleStartGig}
           onUseStall={handleUseStall}
+          onUseAttraction={handleUseAttraction}
+          onSelectEvent={handleSelectEvent}
           onPhotoTaken={handlePhotoTaken}
           onVehicleInput={handleVehicleInput}
           onVehicleHorn={handleVehicleHorn}

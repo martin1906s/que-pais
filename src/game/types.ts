@@ -409,6 +409,8 @@ export interface HudSnapshot {
   nearbyPed?: boolean;
   nearbyVehiclePrompt?: string | null;
   nearbyStallPrompt?: string | null;
+  nearbyAttractionPrompt?: string | null;
+  activeEcuadorEvent?: 'none' | 'carnaval' | 'apagon' | 'ano_viejo';
   activeGig?: { title: string; targetName: string; distanceM: number; reward: number; kind?: string } | null;
   nearBall: boolean;
   soccerScoreText: string | null;
@@ -530,4 +532,12 @@ export interface SaveProgress {
   lastStreakClaimDate: string | null;
 }
 
-export type QuickEmoteId = 'saludo' | 'baile' | 'bandera';
+export type QuickEmoteId =
+  | 'saludo'
+  | 'baile'
+  | 'bandera'
+  | 'marimba'
+  | 'salsa'
+  | 'diablada'
+  | 'gol'
+  | 'carioca';

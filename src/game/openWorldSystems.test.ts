@@ -4,6 +4,8 @@ import { join } from 'node:path';
 import test from 'node:test';
 import * as THREE from 'three';
 import { ambientDrivingAudio } from './ambientDrivingAudio';
+import { EMOTE_WHEEL_OPTIONS } from '../components/EmoteWheelModal';
+import { GLIDER_RAMPS, OpenWorldAttractions } from './engine/openWorldAttractions';
 import { evaluateDayNight } from './engine/openWorldDayNight';
 import { OpenWorldGps } from './engine/openWorldGps';
 import { OpenWorldSky } from './engine/openWorldSky';
@@ -144,4 +146,25 @@ test('OpenWorldGps, street huecas/workshops, traffic lights, and driving audio w
     elapsed: 3.2,
   });
   ambientDrivingAudio.stop();
+});
+
+test('Ecuadorian attractions (Chiva, Train, Equator, Swing, Gliders, Monigotes, Market) and 8-emote wheel work cleanly', () => {
+  assert.equal(EMOTE_WHEEL_OPTIONS.length, 8);
+  assert.equal(GLIDER_RAMPS.length, 3);
+
+  const attr = new OpenWorldAttractions(() => 0);
+  attr.update(0.2, 2.0, 90, -310, 8, 8);
+  assert.equal(attr.isNearEquator(20, -592), true);
+  assert.equal(attr.findPrompt(20, -592)?.kind, 'equator_egg');
+  assert.equal(attr.findPrompt(214, 938)?.kind, 'swing');
+  assert.equal(attr.findPrompt(18, 24)?.kind, 'market');
+  assert.equal(attr.burnMonigote('monigote_quito'), true);
+  assert.equal(attr.burnMonigote('monigote_quito'), false);
+  attr.resetMonigotes();
+  assert.equal(attr.burnMonigote('monigote_quito'), true);
+  attr.dispose();
+
+  ecuadorRadio.setStation('noticias_fm');
+  ecuadorRadio.announceLiveEvent('¡La Chiva Fiestera recorre Quito!');
+  assert.equal(ecuadorRadio.getState().nowPlaying, '¡La Chiva Fiestera recorre Quito!');
 });

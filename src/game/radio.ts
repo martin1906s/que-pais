@@ -116,9 +116,18 @@ class EcuadorRadioController {
   private audioEl: HTMLAudioElement | null = null;
   private active = false;
   private muted = false;
+  private liveHeadline: string | null = null;
 
   public getLicensedSongs(): readonly LicensedSong[] {
     return LICENSED_SONGS;
+  }
+
+  /** Broadcasts a live Radio Carondelet breaking-news flash about what the player just did. */
+  public announceLiveEvent(headline: string): void {
+    this.liveHeadline = headline;
+    if (!this.muted && this.active && RADIO_STATIONS[this.stationIndex].id === 'noticias_fm') {
+      streetVoiceEngine.speakCategory('radio', undefined, null, null, 0, 1200, headline);
+    }
   }
 
   public getState(): RadioState {
@@ -126,6 +135,8 @@ class EcuadorRadioController {
     let nowPlaying = st.tagline;
     if (st.mode === 'mp3' && LICENSED_SONGS.length > 0) {
       nowPlaying = LICENSED_SONGS[this.mp3Index % LICENSED_SONGS.length].title;
+    } else if (st.mode === 'news' && this.liveHeadline) {
+      nowPlaying = this.liveHeadline;
     } else if (st.mode === 'off') {
       nowPlaying = 'Silencio';
     }

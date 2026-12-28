@@ -6,6 +6,7 @@ import { cancelVenueLandmark, LANDMARK_STEP, mountVenueLandmarkSteps, type Build
 import { LandmarkNpcs } from './landmarkNpcs';
 import { batchStatic } from './openWorldBatch';
 import { CAUSEWAY, coastX, ISLAND, WORLD_BOUNDS, WORLD_VENUES, type WorldRegion, type WorldVenue } from './openWorldLayout';
+import { OpenWorldAttractions } from './openWorldAttractions';
 import { OpenWorldGps } from './openWorldGps';
 import { OpenWorldPeople } from './openWorldPeople';
 import { createSilhouette, WorldFauna } from './openWorldScenery';
@@ -44,6 +45,7 @@ export interface OpenWorldDeps {
   onBusted?: (finePlatica: number) => void;
   onEscaped?: (bonusPlatica: number) => void;
   onTrafficHorn?: (x: number, z: number) => void;
+  onStreetGoal?: () => void;
 }
 
 interface Mounted {
@@ -164,6 +166,7 @@ export class OpenWorld {
   readonly sky = new OpenWorldSky();
   readonly gps = new OpenWorldGps();
   readonly stalls: OpenWorldStallsAndLights;
+  readonly attractions: OpenWorldAttractions;
   readonly people: OpenWorldPeople;
   readonly traffic: OpenWorldTraffic;
   readonly wanted: OpenWorldWanted;
@@ -216,7 +219,8 @@ export class OpenWorld {
       },
     });
     this.stalls = new OpenWorldStallsAndLights((x, z) => terrainHeight(x, z));
-    this.group.add(this.sky.group, this.gps.group, this.stalls.group, this.terrain.group, this.fauna.group, this.people.group, this.traffic.group, this.wanted.group);
+    this.attractions = new OpenWorldAttractions((x, z) => terrainHeight(x, z));
+    this.group.add(this.sky.group, this.gps.group, this.stalls.group, this.attractions.group, this.terrain.group, this.fauna.group, this.people.group, this.traffic.group, this.wanted.group);
     deps.scene.add(this.group);
     cancelVenueLandmark();
   }
@@ -257,6 +261,7 @@ export class OpenWorld {
       this.traffic.update(dt, player, playerYaw, playerSpeed);
       this.wanted.update(dt, elapsed, player, playerYaw, playerSpeed);
       this.gps.update(player.x, player.y, player.z, elapsed, terrainHeight);
+      this.attractions.update(dt, elapsed, player.x, player.z, vx, vz, this.deps.onStreetGoal);
     }
     if (this.boost && !this.job && !this.terrain.busy) {
       this.boost = false;
@@ -533,6 +538,7 @@ export class OpenWorld {
     this.sky.dispose();
     this.gps.dispose();
     this.stalls.dispose();
+    this.attractions.dispose();
     this.terrain.dispose();
     this.fauna.dispose();
     this.people.dispose();

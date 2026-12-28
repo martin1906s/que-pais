@@ -1,5 +1,6 @@
 import { Camera, Car, Clock, MapPin, Navigation, Radio, Smartphone, X } from 'lucide-react';
 import { useState } from 'react';
+import type { EcuadorEventKind } from '../game/engine/openWorldAttractions';
 import { WORLD_VENUES } from '../game/engine/openWorldLayout';
 import type { EcuadorVehicleKind } from '../game/engine/openWorldTraffic';
 import { RADIO_STATIONS, type RadioStationId } from '../game/radio';
@@ -16,11 +17,12 @@ interface GtaPhoneModalProps {
   onSelectVehicle: (vehicle: GtaVehicleChoice) => void;
   onSelectRadio: (station: RadioStationId) => void;
   onStartGig: (kind: StreetGigKind) => void;
+  onSelectEvent?: (event: EcuadorEventKind) => void;
   onCycleTime: () => void;
   onOpenPhoto: () => void;
 }
 
-type Tab = 'home' | 'gps' | 'radio' | 'cars' | 'gigs';
+type Tab = 'home' | 'gps' | 'radio' | 'cars' | 'gigs' | 'events';
 
 export function GtaPhoneModal({
   open,
@@ -30,6 +32,7 @@ export function GtaPhoneModal({
   onSelectVehicle,
   onSelectRadio,
   onStartGig,
+  onSelectEvent,
   onCycleTime,
   onOpenPhoto,
 }: GtaPhoneModalProps) {
@@ -137,8 +140,64 @@ export function GtaPhoneModal({
                   <Camera className="w-5 h-5 text-fuchsia-300" />
                   <span className="text-[11px] font-bold">Selfie</span>
                 </button>
+                <button
+                  type="button"
+                  onClick={() => setTab('events')}
+                  className="col-span-3 flex items-center justify-center gap-2 py-2 rounded-2xl bg-gradient-to-r from-amber-500/20 via-rose-500/20 to-purple-500/20 border border-amber-400/40 hover:brightness-125 text-xs font-black text-amber-200"
+                >
+                  🎉 Eventos Ecuador (Carnaval · Año Viejo · Apagón)
+                </button>
               </div>
             </>
+          )}
+
+          {tab === 'events' && (
+            <div className="space-y-2">
+              <div className="text-xs font-bold text-amber-300 uppercase">Calendario Ecuatoriano</div>
+              <button
+                type="button"
+                onClick={() => {
+                  onSelectEvent?.('carnaval');
+                  onClose();
+                }}
+                className="w-full text-left px-3 py-2 rounded-xl bg-purple-500/20 border border-purple-400/40 hover:bg-purple-500/30"
+              >
+                <div className="text-xs font-bold text-purple-300">🫧 Carnaval (Sin Chapa)</div>
+                <div className="text-[10px] text-white/75">Espuma y fiesta en las plazas</div>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  onSelectEvent?.('ano_viejo');
+                  onClose();
+                }}
+                className="w-full text-left px-3 py-2 rounded-xl bg-orange-500/20 border border-orange-400/40 hover:bg-orange-500/30"
+              >
+                <div className="text-xs font-bold text-orange-300">🔥 Noche de Año Viejo</div>
+                <div className="text-[10px] text-white/75">Quema monigotes en Quito, Guayaquil y Cuenca</div>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  onSelectEvent?.('apagon');
+                  onClose();
+                }}
+                className="w-full text-left px-3 py-2 rounded-xl bg-slate-700/40 border border-amber-400/40 hover:bg-slate-700/60"
+              >
+                <div className="text-xs font-bold text-amber-300">⚡ Apagón Nacional (45s)</div>
+                <div className="text-[10px] text-white/75">Se va la luz en todo el país</div>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  onSelectEvent?.('none');
+                  onClose();
+                }}
+                className="w-full text-center px-3 py-1.5 rounded-xl bg-white/10 text-xs font-bold"
+              >
+                Volver a día normal
+              </button>
+            </div>
           )}
 
           {tab === 'gps' && (
