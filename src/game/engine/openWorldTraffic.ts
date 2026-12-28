@@ -84,9 +84,11 @@ export function buildEcuadorVehicleMesh(
 ): { root: THREE.Group; headlights: THREE.MeshBasicMaterial; beams: THREE.Group } {
   const root = new THREE.Group();
   const headlights = new THREE.MeshBasicMaterial({ color: 0xfef08a });
-  const darkMat = new THREE.MeshLambertMaterial({ color: 0x1e293b });
-  const glassMat = new THREE.MeshLambertMaterial({ color: 0x93c5fd });
+  const darkMat = new THREE.MeshStandardMaterial({ color: 0x181c24, roughness: 0.78, metalness: 0.25 });
+  const rimMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.22, metalness: 0.85 });
+  const glassMat = new THREE.MeshStandardMaterial({ color: 0x1e3a5f, roughness: 0.08, metalness: 0.9 });
   const tailMat = new THREE.MeshBasicMaterial({ color: 0xef4444 });
+  const paint = (color: number) => new THREE.MeshStandardMaterial({ color, roughness: 0.28, metalness: 0.48 });
   const beams = new THREE.Group();
   beams.visible = false;
   const beamMat = new THREE.MeshBasicMaterial({
@@ -106,10 +108,13 @@ export function buildEcuadorVehicleMesh(
   root.add(beams);
 
   const addWheel = (x: number, y: number, z: number, r = 0.34, w = 0.24) => {
-    const wheel = new THREE.Mesh(new THREE.CylinderGeometry(r, r, w, 10), darkMat);
+    const wheel = new THREE.Mesh(new THREE.CylinderGeometry(r, r, w, 12), darkMat);
     wheel.rotation.z = Math.PI / 2;
     wheel.position.set(x, y, z);
-    root.add(wheel);
+    const rim = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.56, r * 0.56, w + 0.02, 10), rimMat);
+    rim.rotation.z = Math.PI / 2;
+    rim.position.set(x, y, z);
+    root.add(wheel, rim);
   };
 
   if (kind === 'helicopter') {
@@ -243,12 +248,12 @@ export function buildEcuadorVehicleMesh(
 
   // Default: Yellow Ecuadorian Taxi (or Police Sedan when isPolice=true)
   const mainColor = isPolice ? 0xf8fafc : 0xfacc15;
-  const body = new THREE.Mesh(new THREE.BoxGeometry(1.78, 0.66, 3.85), new THREE.MeshLambertMaterial({ color: mainColor }));
+  const body = new THREE.Mesh(new THREE.BoxGeometry(1.78, 0.66, 3.85), paint(mainColor));
   body.position.set(0, 0.66, 0);
   root.add(body);
   const cabin = new THREE.Mesh(
     new THREE.BoxGeometry(1.56, 0.64, 1.95),
-    new THREE.MeshLambertMaterial({ color: isPolice ? 0x1e3a8a : mainColor }),
+    paint(isPolice ? 0x1e3a8a : mainColor),
   );
   cabin.position.set(0, 1.28, -0.1);
   root.add(cabin);

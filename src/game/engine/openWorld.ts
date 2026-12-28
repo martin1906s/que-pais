@@ -232,7 +232,16 @@ export class OpenWorld {
     return baseHeight(0);
   }
 
-  update(dt: number, elapsed: number, player: THREE.Vector3, playerYaw = 0, playerSpeed = 0, vx = 0, vz = 0): void {
+  update(
+    dt: number,
+    elapsed: number,
+    player: THREE.Vector3,
+    playerYaw = 0,
+    playerSpeed = 0,
+    vx = 0,
+    vz = 0,
+    inMotorVehicle = false,
+  ): void {
     this.frame++;
     this.deps.plaza.setOpenWorld(player);
     this.terrain.update(player.x, player.z, this.boost ? BOOST_BUDGET_MS / 2 : FRAME_BUDGET_MS / 2, vx, vz);
@@ -260,7 +269,7 @@ export class OpenWorld {
     }
     this.runJob();
     if (!this.boost) {
-      this.people.update(dt, elapsed, player, playerYaw);
+      this.people.update(dt, elapsed, player, playerYaw, inMotorVehicle);
       this.traffic.update(dt, player, playerYaw, playerSpeed);
       this.wanted.update(dt, elapsed, player, playerYaw, playerSpeed);
       this.gps.update(player.x, player.y, player.z, elapsed, terrainHeight);

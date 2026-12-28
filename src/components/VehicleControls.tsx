@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { BellRing, Footprints, Hand, Megaphone, Radio, Zap } from 'lucide-react';
+import { BellRing, Footprints, Gauge, Hand, Megaphone, Radio, Zap } from 'lucide-react';
 import type { EcuadorVehicleKind } from '../game/engine/openWorldTraffic';
 
 interface VehicleControlsProps {
@@ -12,6 +12,12 @@ interface VehicleControlsProps {
   onExit: () => void;
 }
 
+/**
+ * Realistic driving cockpit controls:
+ * - Cars/Taxi/Bus/4x4/Kart: vertical Gas pedal, Brake/Drift pedal, Turbo boost, Horn, Radio, Exit
+ * - Bike/Moto: Pedal/Throttle, Brake, Bell/Horn, Exit
+ * - Helicopter: Ascend/Throttle, Descend, Exit (Poncho-Ala)
+ */
 export function VehicleControls({ vehicle, touch, radioLabel, onInput, onHorn, onNextRadio, onExit }: VehicleControlsProps) {
   useEffect(() => {
     return () => {
@@ -34,22 +40,26 @@ export function VehicleControls({ vehicle, touch, radioLabel, onInput, onHorn, o
   });
 
   const bike = vehicle === 'bike';
-  const gasLabel = bike ? 'Pedalear' : 'Acelerar';
-  const brakeLabel = bike ? 'Frenar' : 'Derrapar';
+  const heli = vehicle === 'helicopter';
+  const gasLabel = heli ? 'Subir' : bike ? 'Pedalear' : 'Acelerar';
+  const brakeLabel = heli ? 'Bajar' : bike ? 'Freno' : 'Freno';
   const hornLabel = bike ? 'Timbre' : 'Bocina';
   const HornIcon = bike ? BellRing : Megaphone;
 
   if (!touch) {
     return (
       <div className="pointer-events-auto flex items-center gap-1.5">
-        <button type="button" {...hold('gas')} className="game-btn game-btn-gold text-xs px-3 py-1.5">
-          {gasLabel} / Turbo (Shift)
+        <button type="button" {...hold('gas')} className="game-btn game-btn-gold text-xs px-3 py-1.5 flex items-center gap-1">
+          <Gauge className="w-3.5 h-3.5" />
+          <span>{gasLabel} / Turbo (Shift)</span>
         </button>
-        <button type="button" {...hold('brake')} className="game-btn game-btn-blue text-xs px-3 py-1.5">
-          {bike ? 'Frenar' : 'Frenar / Derrapar'} (Espacio)
+        <button type="button" {...hold('brake')} className="game-btn game-btn-blue text-xs px-3 py-1.5 flex items-center gap-1">
+          <Hand className="w-3.5 h-3.5" />
+          <span>{brakeLabel} (Espacio)</span>
         </button>
-        <button type="button" onClick={onHorn} className="game-btn game-btn-emerald text-xs px-3 py-1.5">
-          {hornLabel} (H)
+        <button type="button" onClick={onHorn} className="game-btn game-btn-emerald text-xs px-3 py-1.5 flex items-center gap-1">
+          <HornIcon className="w-3.5 h-3.5" />
+          <span>{hornLabel} (H)</span>
         </button>
         {onNextRadio && (
           <button type="button" onClick={onNextRadio} className="game-btn game-btn-blue text-xs px-3 py-1.5 flex items-center gap-1">
@@ -57,24 +67,28 @@ export function VehicleControls({ vehicle, touch, radioLabel, onInput, onHorn, o
             <span>{radioLabel ?? 'Radio'} (R)</span>
           </button>
         )}
-        <button type="button" onClick={onExit} className="game-btn game-btn-crimson text-xs px-3 py-1.5">
-          Bajarse (F)
+        <button type="button" onClick={onExit} className="game-btn game-btn-crimson text-xs px-3 py-1.5 flex items-center gap-1">
+          <Footprints className="w-3.5 h-3.5" />
+          <span>Bajarse (F)</span>
         </button>
       </div>
     );
   }
 
   return (
-    <div className="pointer-events-auto relative w-56 h-36">
+    <div className="pointer-events-auto relative w-64 h-40">
+      {/* Exit vehicle */}
       <button
         type="button"
         onClick={onExit}
-        className="touch-btn absolute left-0 top-2 w-14 h-14 border-rose-200 text-white"
+        className="touch-btn absolute left-0 top-1 w-12 h-12 border-rose-300/80 text-rose-100"
         aria-label="Bajarse"
       >
-        <Footprints className="w-5 h-5" />
-        <span className="text-[8px] font-black uppercase leading-none mt-0.5">Bajarse</span>
+        <Footprints className="w-4 h-4" />
+        <span className="text-[7px] font-black uppercase leading-none mt-0.5">Salir</span>
       </button>
+
+      {/* Horn / Bell */}
       <button
         type="button"
         onPointerDown={(e) => {
@@ -82,40 +96,60 @@ export function VehicleControls({ vehicle, touch, radioLabel, onInput, onHorn, o
           e.stopPropagation();
           onHorn();
         }}
-        className="touch-btn absolute left-[72px] top-0 w-14 h-14 border-emerald-300 text-emerald-200"
+        className="touch-btn absolute left-[58px] top-1 w-12 h-12 border-emerald-300/80 text-emerald-200"
         aria-label={hornLabel}
       >
-        <HornIcon className="w-5 h-5" />
-        <span className="text-[8px] font-black uppercase leading-none mt-0.5">{hornLabel}</span>
+        <HornIcon className="w-4 h-4" />
+        <span className="text-[7px] font-black uppercase leading-none mt-0.5">{hornLabel}</span>
       </button>
+
+      {/* Turbo NOS button */}
+      <button
+        type="button"
+        {...hold('gas')}
+        className="touch-btn absolute left-[116px] top-1 w-12 h-12 bg-gradient-to-br from-orange-500 to-amber-400 border-amber-100 text-slate-950"
+        aria-label="Turbo"
+      >
+        <Zap className="w-5 h-5 fill-current" />
+        <span className="text-[7px] font-black uppercase leading-none">Turbo</span>
+      </button>
+
+      {/* Radio switch */}
       {onNextRadio && (
         <button
           type="button"
           onClick={onNextRadio}
-          className="touch-btn absolute right-0 top-0 w-14 h-14 border-sky-300 text-sky-200"
-          aria-label="Cambiar emisora"
+          className="touch-btn absolute right-0 top-1 w-12 h-12 border-sky-300/80 text-sky-200"
+          aria-label="Radio"
         >
-          <Radio className="w-5 h-5" />
-          <span className="text-[8px] font-black uppercase leading-none mt-0.5">Radio</span>
+          <Radio className="w-4 h-4" />
+          <span className="text-[7px] font-black uppercase leading-none mt-0.5">FM</span>
         </button>
       )}
+
+      {/* Realistic Brake Pedal (metallic wide horizontal pad) */}
       <button
         type="button"
         {...hold('brake')}
-        className="touch-btn absolute left-10 bottom-1 w-16 h-16 bg-sky-600/90 border-sky-200 text-white"
+        className="absolute left-4 bottom-1 w-24 h-16 rounded-xl bg-gradient-to-b from-slate-700 via-slate-800 to-slate-950 border-2 border-rose-400/80 shadow-xl flex flex-col items-center justify-center gap-0.5 active:scale-95 active:brightness-125 text-rose-200"
         aria-label={brakeLabel}
       >
-        <Hand className="w-6 h-6" />
-        <span className="text-[9px] font-black uppercase leading-none mt-0.5">{brakeLabel}</span>
+        <div className="w-16 h-1 rounded-full bg-white/25" />
+        <span className="text-[10px] font-black uppercase tracking-wider">{brakeLabel}</span>
+        <div className="w-16 h-1 rounded-full bg-white/25" />
       </button>
+
+      {/* Realistic Gas / Accelerator Pedal (tall vertical aluminum pedal) */}
       <button
         type="button"
         {...hold('gas')}
-        className="touch-btn absolute right-0 bottom-1 w-20 h-20 border-[3px] bg-amber-400/95 border-amber-100 text-slate-950"
-        aria-label={`${gasLabel} y turbo`}
+        className="absolute right-1 bottom-1 w-20 h-24 rounded-xl bg-gradient-to-b from-amber-300 via-amber-400 to-amber-600 border-2 border-amber-100 shadow-2xl flex flex-col items-center justify-center gap-1 active:scale-95 active:brightness-110 text-slate-950"
+        aria-label={gasLabel}
       >
-        <Zap className="w-8 h-8" />
-        <span className="text-[10px] font-black uppercase leading-none mt-0.5">{gasLabel}</span>
+        <div className="w-12 h-1 rounded-full bg-slate-950/35" />
+        <Gauge className="w-6 h-6" />
+        <span className="text-[10px] font-black uppercase tracking-wider leading-none">{gasLabel}</span>
+        <div className="w-12 h-1 rounded-full bg-slate-950/35" />
       </button>
     </div>
   );

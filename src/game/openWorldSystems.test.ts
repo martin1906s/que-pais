@@ -12,6 +12,7 @@ import { evaluateDayNight } from './engine/openWorldDayNight';
 import { OpenWorldGps } from './engine/openWorldGps';
 import { OpenWorldSky } from './engine/openWorldSky';
 import { OpenWorldStallsAndLights, STREET_STALLS } from './engine/openWorldStalls';
+import { roadDistance } from './engine/openWorldTerrain';
 import { buildEcuadorVehicleMesh, getVehicleDisplayName, OpenWorldTraffic, TRAFFIC_INTERSECTIONS } from './engine/openWorldTraffic';
 import { OpenWorldWanted } from './engine/openWorldWanted';
 import { ecuadorRadio, RADIO_STATIONS } from './radio';
@@ -134,7 +135,10 @@ test('OpenWorldGps, street huecas/workshops, traffic lights, and driving audio w
   assert.ok(STREET_STALLS.some((s) => s.kind === 'workshop'));
   const stalls = new OpenWorldStallsAndLights(() => 0);
   stalls.setNightFactor(0.9);
-  assert.equal(stalls.findNearbyStall(-16, 24)?.id, 'quito_hornado');
+  assert.equal(stalls.findNearbyStall(-16, 22)?.id, 'quito_hornado');
+  for (const s of STREET_STALLS) {
+    assert.ok(roadDistance(s.x, s.z) >= 8, `Stall ${s.id} is too close to road: ${roadDistance(s.x, s.z)}m`);
+  }
   stalls.dispose();
 
   assert.ok(TRAFFIC_INTERSECTIONS.length >= 5);

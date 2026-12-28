@@ -718,7 +718,7 @@ export class CarondeletEngine {
     });
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.0;
+    this.renderer.toneMappingExposure = 1.12;
     // Cap pixelRatio to 1.5 for rock-solid smooth framerate on every device
     this.renderer.setPixelRatio(
       this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 1.5),
@@ -744,7 +744,7 @@ export class CarondeletEngine {
     this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
     // The studio IBL at full strength flattened every surface; keep it as a soft fill
     // so the sun can carve real light and shadow sides.
-    this.scene.environmentIntensity = 0.42;
+    this.scene.environmentIntensity = 0.65;
     pmrem.dispose();
 
     this.camera = new THREE.PerspectiveCamera(46, width / height, 0.2, 240);
@@ -4883,7 +4883,8 @@ export class CarondeletEngine {
         dt *= 0.38;
       }
       const pSpeed = Math.hypot(this.pvx, this.pvz);
-      this.openWorld.update(dt, this.elapsed, _v1.set(this.px, this.py, this.pz), this.pFacing, pSpeed, this.pvx, this.pvz);
+      const inMotorVehicle = this.isDriving() && this.freeRoamVehicle !== 'bike';
+      this.openWorld.update(dt, this.elapsed, _v1.set(this.px, this.py, this.pz), this.pFacing, pSpeed, this.pvx, this.pvz, inMotorVehicle);
       this.openWorld.chaos.update(dt, this.elapsed, this.px, this.pz, this.openWorldHour, {
         onDamaScare: () => {
           this.walletPlatica += 40;
