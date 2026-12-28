@@ -588,12 +588,32 @@ export default function App() {
     engineRef.current?.triggerChaosAction(saveRef.current.playerName);
   }, []);
 
+  const handleUseTransit = useCallback(() => {
+    engineRef.current?.triggerTransitAction();
+  }, []);
+
+  const handleToggleCinematic = useCallback(() => {
+    engineRef.current?.toggleCinematicCam();
+  }, []);
+
   const handleSelectEvent = useCallback((ev: 'none' | 'carnaval' | 'apagon' | 'ano_viejo') => {
     engineRef.current?.setEcuadorEvent(ev);
   }, []);
 
   const handleSecretCode = useCallback((code: string) => {
     engineRef.current?.applySecretCode(code);
+  }, []);
+
+  const handleTuneVehicle = useCallback((patch: { paintHex?: number; neonHex?: number | null; spoiler?: boolean }) => {
+    engineRef.current?.tuneCurrentVehicle(patch);
+  }, []);
+
+  const handleLaunchFirework = useCallback(() => {
+    engineRef.current?.launchTricolorFirework();
+  }, []);
+
+  const handleSprayFoam = useCallback(() => {
+    engineRef.current?.sprayCarnavalFoam();
   }, []);
 
   const handlePhotoTaken = useCallback(() => {
@@ -806,8 +826,28 @@ export default function App() {
           onUseStall={handleUseStall}
           onUseAttraction={handleUseAttraction}
           onUseChaos={handleUseChaos}
+          onUseTransit={handleUseTransit}
+          onToggleCinematic={handleToggleCinematic}
+          onTogglePhotoPro={() => engineRef.current?.togglePhotoMode()}
+          onAdjustPhotoCam={(dy, dp, dd) => engineRef.current?.adjustPhotoCamera(dy, dp, dd)}
+          onCapturePhotoPro={(filterCss) => {
+            const url = engineRef.current?.capturePhotoDataUrl(filterCss);
+            if (!url) return;
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `cronicas-ecuador-${Date.now()}.png`;
+            a.click();
+          }}
+          onStartStreetRace={(id) => engineRef.current?.startStreetRace(id)}
+          onCancelStreetRace={() => engineRef.current?.cancelStreetRace()}
+          onPhoneOpenChange={(open) => engineRef.current?.setPhoneOpen(open)}
+          onRevealCoders={() => engineRef.current?.triggerCodersReveal()}
           onSelectEvent={handleSelectEvent}
           onSecretCode={handleSecretCode}
+          onTuneVehicle={handleTuneVehicle}
+          onLaunchFirework={handleLaunchFirework}
+          onSprayFoam={handleSprayFoam}
+          onToggleCamera={handleToggleCamera}
           onPhotoTaken={handlePhotoTaken}
           onVehicleInput={handleVehicleInput}
           onVehicleHorn={handleVehicleHorn}

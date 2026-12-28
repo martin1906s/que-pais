@@ -101,6 +101,11 @@ export class OpenWorldAttractions {
   // Monigotes de Año Viejo
   private monigotes: MonigoteSpot[] = [];
 
+  // Peña Quiteña / Discoteca 3D abierta
+  private discoBeams: THREE.Group;
+  private discoFloorMat: THREE.MeshBasicMaterial;
+  public readonly discoPos = { x: -26, z: -12 };
+
   private groundY: (x: number, z: number) => number;
 
   constructor(groundY: (x: number, z: number) => number) {
@@ -247,6 +252,43 @@ export class OpenWorldAttractions {
       this.group.add(mg);
       this.monigotes.push({ id, x: mx, z: mz, burned: false, mesh: mg, flame });
     }
+
+    // 9) Peña Quiteña / Discoteca 3D al aire libre con luces giratorias y pista neón
+    const dY = groundY(this.discoPos.x, this.discoPos.z);
+    const disco = new THREE.Group();
+    disco.position.set(this.discoPos.x, dY, this.discoPos.z);
+    this.discoFloorMat = new THREE.MeshBasicMaterial({ color: 0xec4899, transparent: true, opacity: 0.55 });
+    const danceFloor = new THREE.Mesh(new THREE.CircleGeometry(5.5, 20), this.discoFloorMat);
+    danceFloor.rotation.x = -Math.PI / 2;
+    danceFloor.position.y = 0.08;
+    const archMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.4, metalness: 0.7 });
+    for (const [ax, az] of [[-4.8, -4.8], [4.8, -4.8], [-4.8, 4.8], [4.8, 4.8]]) {
+      const col = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.18, 4.6, 8), archMat);
+      col.position.set(ax, 2.3, az);
+      disco.add(col);
+    }
+    const truss = new THREE.Mesh(new THREE.BoxGeometry(10.2, 0.25, 10.2), archMat);
+    truss.position.y = 4.65;
+    this.discoBeams = new THREE.Group();
+    this.discoBeams.position.y = 4.4;
+    for (const [idx, hex] of [0xec4899, 0x38bdf8, 0xfacc15, 0x22c55e].entries()) {
+      const beam = new THREE.Mesh(
+        new THREE.ConeGeometry(1.9, 5.2, 8, 1, true),
+        new THREE.MeshBasicMaterial({
+          color: hex,
+          transparent: true,
+          opacity: 0.22,
+          depthWrite: false,
+          blending: THREE.AdditiveBlending,
+          side: THREE.DoubleSide,
+        }),
+      );
+      beam.position.set(Math.cos((idx * Math.PI) / 2) * 1.4, -2.5, Math.sin((idx * Math.PI) / 2) * 1.4);
+      beam.rotation.z = idx % 2 === 0 ? 0.35 : -0.35;
+      this.discoBeams.add(beam);
+    }
+    disco.add(danceFloor, truss, this.discoBeams);
+    this.group.add(disco);
   }
 
   private buildChiva(): THREE.Group {
@@ -403,7 +445,10 @@ export class OpenWorldAttractions {
     // 3) Animate Baños swing
     this.swingPivot.rotation.x = Math.sin(elapsed * 1.9) * 0.58;
 
-    // 4) Animate burning Año Viejo flames
+    // 4) Animate burning Año Viejo flames & Peña Discoteca lights
+    this.discoBeams.rotation.y = elapsed * 1.4;
+    const discoPalette = [0xec4899, 0x38bdf8, 0xfacc15, 0xa855f7];
+    this.discoFloorMat.color.setHex(discoPalette[Math.floor(elapsed * 2.5) % discoPalette.length]);
     for (const m of this.monigotes) {
       if (m.burned) {
         const s = 0.85 + Math.sin(elapsed * 12) * 0.25;

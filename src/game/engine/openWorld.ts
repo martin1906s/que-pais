@@ -13,6 +13,9 @@ import { OpenWorldPeople } from './openWorldPeople';
 import { createSilhouette, WorldFauna } from './openWorldScenery';
 import { OpenWorldSky } from './openWorldSky';
 import { OpenWorldStallsAndLights } from './openWorldStalls';
+import { OpenWorldTransit } from './openWorldTransit';
+import { OpenWorldExtras } from './openWorldExtras';
+import { OpenWorldLoreAndCoders } from './openWorldLore';
 import { baseHeight, rectDistance, SEA_LEVEL, terrainHeight, WorldTerrain } from './openWorldTerrain';
 import { OpenWorldTraffic } from './openWorldTraffic';
 import { OpenWorldWanted } from './openWorldWanted';
@@ -47,6 +50,8 @@ export interface OpenWorldDeps {
   onEscaped?: (bonusPlatica: number) => void;
   onTrafficHorn?: (x: number, z: number) => void;
   onStreetGoal?: () => void;
+  onTollSmash?: (tollName: string) => void;
+  onRoadblockSmash?: () => void;
 }
 
 interface Mounted {
@@ -169,6 +174,9 @@ export class OpenWorld {
   readonly stalls: OpenWorldStallsAndLights;
   readonly attractions: OpenWorldAttractions;
   readonly chaos: OpenWorldChaos;
+  readonly transit: OpenWorldTransit;
+  readonly extras: OpenWorldExtras;
+  readonly lore: OpenWorldLoreAndCoders;
   readonly people: OpenWorldPeople;
   readonly traffic: OpenWorldTraffic;
   readonly wanted: OpenWorldWanted;
@@ -201,6 +209,7 @@ export class OpenWorld {
       onWantedChange: deps.onWantedChange,
       onBusted: deps.onBusted,
       onEscaped: deps.onEscaped,
+      onRoadblockSmash: deps.onRoadblockSmash,
     });
     this.people = new OpenWorldPeople({
       shadowTex: deps.shadowTex,
@@ -223,7 +232,10 @@ export class OpenWorld {
     this.stalls = new OpenWorldStallsAndLights((x, z) => terrainHeight(x, z));
     this.attractions = new OpenWorldAttractions((x, z) => terrainHeight(x, z));
     this.chaos = new OpenWorldChaos((x, z) => terrainHeight(x, z));
-    this.group.add(this.sky.group, this.gps.group, this.stalls.group, this.attractions.group, this.chaos.group, this.terrain.group, this.fauna.group, this.people.group, this.traffic.group, this.wanted.group);
+    this.transit = new OpenWorldTransit((x, z) => terrainHeight(x, z));
+    this.extras = new OpenWorldExtras((x, z) => terrainHeight(x, z));
+    this.lore = new OpenWorldLoreAndCoders((x, z) => terrainHeight(x, z));
+    this.group.add(this.sky.group, this.gps.group, this.stalls.group, this.attractions.group, this.chaos.group, this.transit.group, this.extras.group, this.lore.group, this.terrain.group, this.fauna.group, this.people.group, this.traffic.group, this.wanted.group);
     deps.scene.add(this.group);
     cancelVenueLandmark();
   }
@@ -241,10 +253,11 @@ export class OpenWorld {
     vx = 0,
     vz = 0,
     inMotorVehicle = false,
+    raining = false,
   ): void {
     this.frame++;
     this.deps.plaza.setOpenWorld(player);
-    this.terrain.update(player.x, player.z, this.boost ? BOOST_BUDGET_MS / 2 : FRAME_BUDGET_MS / 2, vx, vz);
+    this.terrain.update(player.x, player.z, this.boost ? BOOST_BUDGET_MS / 2 : FRAME_BUDGET_MS / 2, vx, vz, elapsed, raining);
     this.fauna.update(player.x, player.z, elapsed);
 
     const near: { slot: Slot; rank: number }[] = [];
@@ -274,6 +287,8 @@ export class OpenWorld {
       this.wanted.update(dt, elapsed, player, playerYaw, playerSpeed);
       this.gps.update(player.x, player.y, player.z, elapsed, terrainHeight);
       this.attractions.update(dt, elapsed, player.x, player.z, vx, vz, this.deps.onStreetGoal);
+      this.transit.update(dt, elapsed, player.x, player.z, playerSpeed, this.deps.onTollSmash);
+      this.lore.update(dt, elapsed);
     }
     if (this.boost && !this.job && !this.terrain.busy) {
       this.boost = false;
@@ -552,6 +567,9 @@ export class OpenWorld {
     this.stalls.dispose();
     this.attractions.dispose();
     this.chaos.dispose();
+    this.transit.dispose();
+    this.extras.dispose();
+    this.lore.dispose();
     this.terrain.dispose();
     this.fauna.dispose();
     this.people.dispose();

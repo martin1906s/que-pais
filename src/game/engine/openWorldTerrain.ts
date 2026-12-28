@@ -339,7 +339,8 @@ export class WorldTerrain {
   readonly group = new THREE.Group();
   private chunks = new Map<number, Chunk>();
   private material = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
-  private seaMaterial = new THREE.MeshStandardMaterial({ color: 0x14607f, roughness: 0.18, metalness: 0.55 });
+  private seaMaterial = new THREE.MeshStandardMaterial({ color: 0x0e5e7e, roughness: 0.14, metalness: 0.68 });
+  private seaMesh: THREE.Mesh;
   private owned: THREE.BufferGeometry[] = [];
   private decals: THREE.Mesh[] = [];
   private volcanoes = createVolcanoes();
@@ -355,6 +356,7 @@ export class WorldTerrain {
     const sea = new THREE.Mesh(new THREE.ShapeGeometry(shape), this.seaMaterial);
     sea.rotation.x = -Math.PI / 2;
     sea.position.y = SEA_LEVEL;
+    this.seaMesh = sea;
     this.group.add(sea, this.volcanoes);
     this.owned.push(sea.geometry);
     this.decals.push(this.volcanoes);
@@ -392,9 +394,12 @@ export class WorldTerrain {
     return this.job !== null;
   }
 
-  update(x: number, z: number, budgetMs: number, vx = 0, vz = 0): void {
+  update(x: number, z: number, budgetMs: number, vx = 0, vz = 0, elapsed = 0, raining = false): void {
     this.volcanoes.position.set(x, 0, z);
     this.volcanoes.visible = x > -1000;
+    // Gentle ocean wave bob & shimmering roughness
+    this.seaMesh.position.y = SEA_LEVEL + Math.sin(elapsed * 1.4) * 0.12;
+    this.seaMaterial.roughness = raining ? 0.28 : 0.12 + Math.sin(elapsed * 0.9) * 0.03;
     // Look-ahead streaming anchor when moving fast so chunks ahead build before arrival
     const speed = Math.hypot(vx, vz);
     const lead = speed > 5 ? Math.min(3.5, 1.5 + speed * 0.08) : 0;

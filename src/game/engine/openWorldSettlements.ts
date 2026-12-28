@@ -39,7 +39,7 @@ export const blockHit = (b: Block, x: number, z: number, radius: number): boolea
   return Math.abs(dx * b.cos - dz * b.sin) < b.hw + radius && Math.abs(dx * b.sin + dz * b.cos) < b.hd + radius;
 };
 
-const material = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, side: THREE.DoubleSide });
+const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.78, metalness: 0.08, flatShading: true, side: THREE.DoubleSide });
 
 const hash = (x: number, z: number, seed: number): number => {
   const s = Math.sin(x * 12.9898 + z * 78.233 + seed * 37.719) * 43758.5453;

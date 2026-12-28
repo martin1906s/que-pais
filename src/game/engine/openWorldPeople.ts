@@ -91,13 +91,21 @@ const LOOKS: CharacterLook[] = [
   look(0x0ea5e9, 0x78716c, { skinColor: 0xb97a50, outfitStyle: 'tunic', hairStyle: 'long', hairColor: 0x120c0a }),
   look(0xf97316, 0xd6d3d1, { skinColor: 0xf0c7a4, hatStyle: 'cap', hatColor: 0x0369a1 }),
   look(0x14b8a6, 0xa8a29e, { skinColor: 0xf0c7a4, hatStyle: 'panama', hatColor: 0xf7ecd2, hairStyle: 'long', hairColor: 0xb45309 }),
+  // 14: Repartidor urbano con chaleco reflectivo
+  look(0x84cc16, 0x1e293b, { skinColor: 0xc98b63, hatStyle: 'cap', hatColor: 0x1e293b, accentColor: 0xfef08a }),
+  // 15: Músico callejero con guitarra
+  look(0x7c2d12, 0x1c1917, { skinColor: 0xd9a17b, hatStyle: 'andino', hatColor: 0x292524, outfitStyle: 'poncho', propType: 'guitar' }),
+  // 16: Turista fotógrafo con cámara
+  look(0x0284c7, 0xd6d3d1, { skinColor: 0xf0c7a4, hatStyle: 'panama', hatColor: 0xf7ecd2, propType: 'camera' }),
+  // 17: Agente municipal / tránsito con chaleco neón
+  look(0x22c55e, 0x0f172a, { skinColor: 0xc98b63, hatStyle: 'police_cap', hatColor: 0x0f172a, accentColor: 0xfacc15 }),
 ];
 
 const REGION_LOOKS: Record<WorldRegion, number[]> = {
-  sierra: [0, 1, 2, 3, 4],
-  costa: [5, 6, 7, 8],
-  amazonia: [9, 10, 11],
-  galapagos: [12, 13, 7, 5],
+  sierra: [0, 1, 2, 3, 4, 14, 15, 17],
+  costa: [5, 6, 7, 8, 14, 16, 17],
+  amazonia: [9, 10, 11, 15, 16],
+  galapagos: [12, 13, 7, 5, 16],
 };
 
 const HELLOS: Record<WorldRegion, string[]> = {
@@ -713,13 +721,14 @@ export class OpenWorldPeople {
           this.deps.onChaos?.(1, '¡Conducción temeraria!');
         }
       } else if (distance < 6.5 && ped.greetCooldown <= 0 && (ped.state === 'walk' || ped.state === 'idle')) {
-        ped.greetCooldown = between(10, 18);
+        ped.greetCooldown = between(28, 46);
         if (this.commentTimer <= 0) {
-          this.commentTimer = 2.4;
+          this.commentTimer = 4.6;
           ped.state = 'greet';
           ped.timer = 2.6;
-          const cat: VoiceCategory = ped.role === 'seller' ? 'seller' : 'hello';
-          this.say(ped, pick(HELLOS[this.region]), 2.8, 1, cat);
+          const cat: VoiceCategory =
+            ped.role === 'seller' ? 'seller' : Math.random() < 0.38 ? 'chat' : 'hello';
+          this.say(ped, pick(cat === 'chat' ? CHATS : HELLOS[this.region]), 2.8, 1, cat);
         }
       }
     }
@@ -764,7 +773,7 @@ export class OpenWorldPeople {
     } else if (ped.state === 'wait') {
       yaw = facePlayer;
       if (ped.timer <= 0 || distance > 9) {
-        ped.greetCooldown = 15;
+        ped.greetCooldown = 32;
         this.resume(ped);
       }
     } else if (ped.state === 'talk') {
@@ -781,8 +790,8 @@ export class OpenWorldPeople {
         const gap = Math.hypot(gx, gz);
         yaw = Math.atan2(gx, gz);
         if (gap > 1.5 && this.move(ped, ped.x + (gx / gap) * dt, ped.z + (gz / gap) * dt)) speed = 1;
-        if (distance < 20 && this.commentTimer <= 0 && Math.random() < dt * 0.6) {
-          this.commentTimer = 2.8;
+        if (distance < 20 && this.commentTimer <= 0 && Math.random() < dt * 0.45) {
+          this.commentTimer = 5.2;
           this.say(Math.random() < 0.5 ? ped : other, pick(CHATS), 2.6, 0, 'chat');
         }
       }

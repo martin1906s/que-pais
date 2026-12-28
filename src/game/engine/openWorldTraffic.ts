@@ -1,6 +1,75 @@
 import * as THREE from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { WORLD_ROADS } from './openWorldLayout';
 import { streetVoiceEngine } from '../voiceEngine';
+
+const HD_VEHICLES_GLB_URL = new URL('../../assets/models/pack_ecuador_hd_extras.glb', import.meta.url).href;
+let hdVehiclesCache: Promise<THREE.Object3D | null> | null = null;
+
+function loadHdVehiclesPack(): Promise<THREE.Object3D | null> {
+  if (typeof window === 'undefined' || typeof fetch === 'undefined') return Promise.resolve(null);
+  if (!hdVehiclesCache) {
+    const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+    hdVehiclesCache = loader
+      .loadAsync(HD_VEHICLES_GLB_URL)
+      .then((g) => g.scene)
+      .catch(() => null);
+  }
+  return hdVehiclesCache;
+}
+
+function styleSplineVehicle(src: THREE.Object3D, primaryHex: number): THREE.Group {
+  const clone = src.clone(true);
+  clone.position.set(0, 0, 0);
+  clone.rotation.set(0, 0, 0);
+  clone.scale.set(1, 1, 1);
+  clone.updateMatrixWorld(true);
+
+  const bodyMat = new THREE.MeshStandardMaterial({ color: primaryHex, roughness: 0.24, metalness: 0.35 });
+  const darkMat = new THREE.MeshStandardMaterial({ color: 0x1c1f24, roughness: 0.7, metalness: 0.2 });
+  const rimMat = new THREE.MeshStandardMaterial({ color: 0xcfd6de, roughness: 0.22, metalness: 0.85 });
+  const seatMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.72 });
+  const glassMat = new THREE.MeshStandardMaterial({
+    color: 0xa9d6f5,
+    roughness: 0.06,
+    metalness: 0.25,
+    transparent: true,
+    opacity: 0.28,
+    depthWrite: false,
+  });
+  const plateMat = new THREE.MeshBasicMaterial({ color: 0xf97316 });
+  const signMat = new THREE.MeshBasicMaterial({ color: 0xfef9c3 });
+
+  clone.traverse((child) => {
+    const m = child as THREE.Mesh;
+    if (!m.isMesh) return;
+    const n = m.name || '';
+    if (/Glass/i.test(n)) m.material = glassMat;
+    else if (/Plate/i.test(n)) m.material = plateMat;
+    else if (/TaxiSign|Lamp/i.test(n)) m.material = signMat;
+    else if (/Rim/i.test(n)) m.material = rimMat;
+    else if (/Seat/i.test(n)) m.material = seatMat;
+    else if (/Wheel|Bumper|Grille|Dash|Mirror|Rollbar/i.test(n)) m.material = darkMat;
+    else m.material = bodyMat;
+  });
+
+  const box = new THREE.Box3().setFromObject(clone);
+  const size = new THREE.Vector3();
+  const center = new THREE.Vector3();
+  box.getSize(size);
+  box.getCenter(center);
+  const targetLen = primaryHex === 0xfacc15 ? 4.1 : 4.4;
+  const s = targetLen / Math.max(size.x, size.z, 1);
+  clone.position.set(-center.x * s, -box.min.y * s, -center.z * s);
+  clone.scale.setScalar(s);
+
+  const holder = new THREE.Group();
+  holder.name = 'SPLINE_VEHICLE_HD';
+  holder.rotation.y = Math.PI / 2;
+  holder.add(clone);
+  return holder;
+}
 
 export type EcuadorVehicleKind = 'taxi' | 'bus' | 'pickup' | 'moto' | 'helicopter' | 'boat';
 
@@ -71,6 +140,71 @@ const KIND_LABEL: Record<EcuadorVehicleKind, string> = {
 const pick = <T>(list: T[]): T => list[Math.floor(Math.random() * list.length)];
 const angleTo = (from: number, to: number): number => Math.atan2(Math.sin(to - from), Math.cos(to - from));
 
+export interface VehicleTuningSpec {
+  paintHex?: number;
+  neonHex?: number | null;
+  spoiler?: boolean;
+}
+
+/**
+ * Applies live 3D garage tuning to the player's vehicle:
+ * - Glossy PBR metallic paint
+ * - Glowing underbody neon pad (zero extra PointLights!)
+ * - Sport rear spoiler
+ */
+export function applyVehicleTuning(root: THREE.Group, tuning: VehicleTuningSpec): void {
+  if (typeof tuning.paintHex === 'number') {
+    root.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (
+        m.isMesh &&
+        (m.material instanceof THREE.MeshStandardMaterial || m.material instanceof THREE.MeshLambertMaterial) &&
+        m.geometry instanceof THREE.BoxGeometry &&
+        m.position.y > 0.45 &&
+        m.position.y < 1.55
+      ) {
+        m.material.color.setHex(tuning.paintHex!);
+      }
+    });
+  }
+
+  const prevNeon = root.getObjectByName('VEHICLE_NEON');
+  if (prevNeon) root.remove(prevNeon);
+  if (typeof tuning.neonHex === 'number') {
+    const neon = new THREE.Mesh(
+      new THREE.PlaneGeometry(2.4, 4.4),
+      new THREE.MeshBasicMaterial({
+        color: tuning.neonHex,
+        transparent: true,
+        opacity: 0.42,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+        side: THREE.DoubleSide,
+      }),
+    );
+    neon.name = 'VEHICLE_NEON';
+    neon.rotation.x = -Math.PI / 2;
+    neon.position.set(0, 0.08, 0);
+    root.add(neon);
+  }
+
+  const prevSpoiler = root.getObjectByName('VEHICLE_SPOILER');
+  if (prevSpoiler) root.remove(prevSpoiler);
+  if (tuning.spoiler) {
+    const spoilerGroup = new THREE.Group();
+    spoilerGroup.name = 'VEHICLE_SPOILER';
+    const mat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.25, metalness: 0.7 });
+    const wing = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.08, 0.36), mat);
+    wing.position.set(0, 1.32, -1.85);
+    const legL = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.34, 0.14), mat);
+    legL.position.set(-0.56, 1.12, -1.85);
+    const legR = legL.clone();
+    legR.position.x = 0.56;
+    spoilerGroup.add(wing, legL, legR);
+    root.add(spoilerGroup);
+  }
+}
+
 export function getVehicleDisplayName(kind: EcuadorVehicleKind): string {
   return KIND_LABEL[kind];
 }
@@ -83,11 +217,15 @@ export function buildEcuadorVehicleMesh(
   isPolice = false,
 ): { root: THREE.Group; headlights: THREE.MeshBasicMaterial; beams: THREE.Group } {
   const root = new THREE.Group();
+  root.userData.kind = kind === 'moto' ? 'bike' : 'kart';
+  const wheelMeshes: THREE.Mesh[] = [];
+  root.userData.wheels = wheelMeshes;
   const headlights = new THREE.MeshBasicMaterial({ color: 0xfef08a });
   const darkMat = new THREE.MeshStandardMaterial({ color: 0x181c24, roughness: 0.78, metalness: 0.25 });
   const rimMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.22, metalness: 0.85 });
   const glassMat = new THREE.MeshStandardMaterial({ color: 0x1e3a5f, roughness: 0.08, metalness: 0.9 });
-  const tailMat = new THREE.MeshBasicMaterial({ color: 0xef4444 });
+  const tailMat = new THREE.MeshBasicMaterial({ color: 0x991b1b });
+  root.userData.tailMat = tailMat;
   const paint = (color: number) => new THREE.MeshStandardMaterial({ color, roughness: 0.28, metalness: 0.48 });
   const beams = new THREE.Group();
   beams.visible = false;
@@ -114,6 +252,7 @@ export function buildEcuadorVehicleMesh(
     const rim = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.56, r * 0.56, w + 0.02, 10), rimMat);
     rim.rotation.z = Math.PI / 2;
     rim.position.set(x, y, z);
+    wheelMeshes.push(wheel);
     root.add(wheel, rim);
   };
 
@@ -217,40 +356,72 @@ export function buildEcuadorVehicleMesh(
 
   if (kind === 'pickup') {
     const color = isPolice ? 0xf8fafc : 0x0f766e;
-    const base = new THREE.Mesh(new THREE.BoxGeometry(1.85, 0.72, 4.15), new THREE.MeshLambertMaterial({ color }));
+    const base = new THREE.Mesh(new THREE.BoxGeometry(1.86, 0.72, 4.2), paint(color));
     base.position.set(0, 0.72, 0);
-    root.add(base);
+    const frontBumper = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.24, 0.2), darkMat);
+    frontBumper.position.set(0, 0.44, 2.12);
+    const rearBumper = frontBumper.clone();
+    rearBumper.position.z = -2.12;
+    const grille = new THREE.Mesh(new THREE.BoxGeometry(1.05, 0.26, 0.08), darkMat);
+    grille.position.set(0, 0.76, 2.11);
+    const plate = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.14, 0.06), new THREE.MeshBasicMaterial({ color: 0xf8fafc }));
+    plate.position.set(0, 0.46, 2.23);
     const cabin = new THREE.Mesh(
-      new THREE.BoxGeometry(1.72, 0.74, 1.65),
-      new THREE.MeshLambertMaterial({ color: isPolice ? 0x1e3a8a : color }),
+      new THREE.BoxGeometry(1.72, 0.74, 1.68),
+      paint(isPolice ? 0x1e3a8a : color),
     );
     cabin.position.set(0, 1.42, 0.35);
-    root.add(cabin);
-    const glass = new THREE.Mesh(new THREE.BoxGeometry(1.58, 0.52, 1.7), glassMat);
+    const glass = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.52, 1.72), glassMat);
     glass.position.set(0, 1.44, 0.35);
-    root.add(glass);
+    const mirrorL = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.12, 0.14), darkMat);
+    mirrorL.position.set(-0.98, 1.24, 0.92);
+    const mirrorR = mirrorL.clone();
+    mirrorR.position.x = 0.98;
+    root.add(base, frontBumper, rearBumper, grille, plate, cabin, glass, mirrorL, mirrorR);
     for (const sx of [-0.62, 0.62]) {
       const l = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.18, 0.08), headlights);
-      l.position.set(sx, 0.82, 2.09);
+      l.position.set(sx, 0.82, 2.12);
       root.add(l);
       const t = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.18, 0.08), tailMat);
-      t.position.set(sx, 0.82, -2.09);
+      t.position.set(sx, 0.82, -2.12);
       root.add(t);
     }
     addWheel(-0.92, 0.38, 1.25, 0.38, 0.26);
     addWheel(0.92, 0.38, 1.25, 0.38, 0.26);
     addWheel(-0.92, 0.38, -1.25, 0.38, 0.26);
     addWheel(0.92, 0.38, -1.25, 0.38, 0.26);
-    addBeam(-0.62, 0.82, 2.12, 7.8, 1.45);
-    addBeam(0.62, 0.82, 2.12, 7.8, 1.45);
+    addBeam(-0.62, 0.82, 2.15, 7.8, 1.45);
+    addBeam(0.62, 0.82, 2.15, 7.8, 1.45);
+    if (!isPolice) {
+      void loadHdVehiclesPack().then((pack) => {
+        const hd = pack?.getObjectByName('Camioneta4x4_HD');
+        if (!hd) return;
+        for (const ch of [...root.children]) {
+          if (ch.name !== 'VEHICLE_NEON' && ch.name !== 'VEHICLE_SPOILER') root.remove(ch);
+        }
+        root.add(styleSplineVehicle(hd, 0x0f766e));
+      });
+    }
     return { root, headlights, beams };
   }
 
   // Default: Yellow Ecuadorian Taxi (or Police Sedan when isPolice=true)
   const mainColor = isPolice ? 0xf8fafc : 0xfacc15;
-  const body = new THREE.Mesh(new THREE.BoxGeometry(1.78, 0.66, 3.85), paint(mainColor));
+  const body = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.66, 3.92), paint(mainColor));
   body.position.set(0, 0.66, 0);
-  root.add(body);
+  const frontBumper = new THREE.Mesh(new THREE.BoxGeometry(1.84, 0.22, 0.18), darkMat);
+  frontBumper.position.set(0, 0.42, 1.98);
+  const rearBumper = frontBumper.clone();
+  rearBumper.position.z = -1.98;
+  const grille = new THREE.Mesh(new THREE.BoxGeometry(0.96, 0.22, 0.08), darkMat);
+  grille.position.set(0, 0.72, 1.97);
+  const plate = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.13, 0.05), new THREE.MeshBasicMaterial({ color: 0xf97316 }));
+  plate.position.set(0, 0.44, 2.08);
+  const mirrorL = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.11, 0.14), darkMat);
+  mirrorL.position.set(-0.95, 1.14, 0.56);
+  const mirrorR = mirrorL.clone();
+  mirrorR.position.x = 0.95;
+  root.add(body, frontBumper, rearBumper, grille, plate, mirrorL, mirrorR);
   const cabin = new THREE.Mesh(
     new THREE.BoxGeometry(1.56, 0.64, 1.95),
     paint(isPolice ? 0x1e3a8a : mainColor),
@@ -290,6 +461,16 @@ export function buildEcuadorVehicleMesh(
   addWheel(0.88, 0.34, -1.18, 0.34, 0.24);
   addBeam(-0.58, 0.74, 1.98, 7.5, 1.4);
   addBeam(0.58, 0.74, 1.98, 7.5, 1.4);
+  if (!isPolice) {
+    void loadHdVehiclesPack().then((pack) => {
+      const hd = pack?.getObjectByName('TaxiQuito_HD');
+      if (!hd) return;
+      for (const ch of [...root.children]) {
+        if (ch.name !== 'VEHICLE_NEON' && ch.name !== 'VEHICLE_SPOILER') root.remove(ch);
+      }
+      root.add(styleSplineVehicle(hd, 0xfacc15));
+    });
+  }
   return { root, headlights, beams };
 }
 

@@ -27,12 +27,8 @@ export interface MegaRamp {
   yaw: number;
 }
 
-export const MEGA_RAMPS: readonly MegaRamp[] = [
-  { name: 'Bajada de Quito', x: -90, z: -90, yaw: 0 },
-  { name: 'Malecón de Guayaquil', x: -695, z: 920, yaw: 0 },
-  { name: 'Puente a Galápagos', x: -1020, z: 300, yaw: -Math.PI / 2 },
-  { name: 'Panamericana Sur', x: 110, z: 480, yaw: 0 },
-];
+// Mega-ramps removed per user request for grounded Ecuadorian realism
+export const MEGA_RAMPS: readonly MegaRamp[] = [];
 
 export const SECRET_CODES: Record<string, { name: string; description: string }> = {
   '5931': { name: 'Gravedad Lunar', description: 'Saltos y choques en gravedad baja' },

@@ -397,7 +397,7 @@ export interface HudSnapshot {
     venueId: VenueTheme | null;
     visited: VenueTheme[];
     gigTarget?: { x: number; z: number } | null;
-    chapaUnits?: Array<{ x: number; z: number }>;
+    chapaUnits?: Array<{ x: number; z: number; yaw?: number; searching?: boolean }>;
   } | null;
   freeRoamVehicle?: 'foot' | 'bike' | 'kart' | 'taxi' | 'bus' | 'pickup' | 'moto' | 'helicopter' | 'boat';
   vehicleSpeedKmh?: number;
@@ -411,6 +411,23 @@ export interface HudSnapshot {
   nearbyStallPrompt?: string | null;
   nearbyAttractionPrompt?: string | null;
   nearbyChaosPrompt?: string | null;
+  nearbyTransitPrompt?: string | null;
+  ridingTrole?: boolean;
+  ridingMetro?: boolean;
+  nearGarage?: boolean;
+  nearCoders?: boolean;
+  codersRevealing?: boolean;
+  nearbyLorePlaque?: { id: string; title: string; subtitle: string; fact: string } | null;
+  cinematicCam?: boolean;
+  photoMode?: boolean;
+  activeRace?: {
+    raceId: 'panecillo' | 'malecon' | 'cotopaxi';
+    raceName: string;
+    checkpointIdx: number;
+    totalCheckpoints: number;
+    elapsedSec: number;
+    bestSec: number | null;
+  } | null;
   activeEcuadorEvent?: 'none' | 'carnaval' | 'apagon' | 'ano_viejo';
   viral?: { views: number; live: boolean; comment: string; commentUser: string } | null;
   disasterActive?: boolean;
