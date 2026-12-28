@@ -2841,3 +2841,247 @@ button.stall-item:active { transform: translate(2px, 2px); box-shadow: 0 0 0 var
   8%, 82% { opacity: 1; }
   100% { opacity: 0; }
 }
+
+/* ── Barra de acciones del mundo abierto ─────────────────────────────── */
+.hud-dock {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  max-width: 100%;
+  padding: 4px;
+  background: rgba(17, 17, 17, 0.9);
+  border: 2px solid var(--ink);
+  border-radius: 14px;
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.14),
+    3px 3px 0 rgba(0, 0, 0, 0.85);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.hud-dock::-webkit-scrollbar {
+  display: none;
+}
+.hud-dock-btn {
+  --dock-accent: #ffd100;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+  height: 34px;
+  padding: 0 10px 0 4px;
+  color: #f8fafc;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  border-radius: 10px;
+  transition:
+    background-color 160ms ease-out,
+    transform 120ms ease-out;
+  -webkit-tap-highlight-color: transparent;
+}
+.hud-dock-btn > svg {
+  box-sizing: content-box;
+  width: 15px;
+  height: 15px;
+  padding: 5px;
+  flex-shrink: 0;
+  color: var(--ink);
+  background: var(--dock-accent);
+  border: 2px solid var(--ink);
+  border-radius: 8px;
+  stroke-width: 2.4;
+}
+.hud-dock-btn.is-icon {
+  padding: 0 4px;
+}
+@media (hover: hover) and (pointer: fine) {
+  .hud-dock-btn:hover {
+    background: rgba(255, 255, 255, 0.1);
+  }
+}
+.hud-dock-btn:active {
+  transform: scale(0.94);
+}
+.hud-dock-btn:focus-visible {
+  outline: 2px solid var(--dock-accent);
+  outline-offset: 1px;
+}
+.hud-dock-btn.is-on {
+  color: var(--ink);
+  background: var(--dock-accent);
+}
+.hud-dock-btn.is-on > svg {
+  background: #fff;
+}
+.hud-dock-btn.is-exit {
+  --dock-accent: var(--ec-red);
+}
+.hud-dock-btn.is-exit > svg {
+  color: #fff;
+}
+.hud-dock-sep {
+  width: 2px;
+  height: 22px;
+  margin: 0 2px;
+  flex-shrink: 0;
+  background: rgba(255, 255, 255, 0.18);
+  border-radius: 1px;
+}
+
+/* ── Sonando ahora ───────────────────────────────────────────────────── */
+.now-playing {
+  --np-accent: #ffd100;
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  max-width: min(320px, 100%);
+  padding: 4px 5px 4px 4px;
+  color: var(--ink);
+  text-align: left;
+  background: var(--paper);
+  border: 2px solid var(--ink);
+  border-radius: 999px;
+  box-shadow: 3px 3px 0 rgba(0, 0, 0, 0.85);
+  transition: transform 120ms ease-out;
+  -webkit-tap-highlight-color: transparent;
+}
+.now-playing:active {
+  transform: scale(0.97);
+}
+.now-playing:focus-visible {
+  outline: 2px solid var(--np-accent);
+  outline-offset: 2px;
+}
+.now-playing-disc {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background:
+    repeating-radial-gradient(circle, #1b1b1b 0 1.5px, #2c2c2c 1.5px 3px),
+    #111;
+  border: 2px solid var(--ink);
+  animation: npSpin 2.4s linear infinite;
+  animation-play-state: paused;
+}
+.now-playing-disc::after {
+  /* reflejo del vinilo: hace visible el giro */
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: conic-gradient(from 20deg, transparent 0 40deg, rgba(255, 255, 255, 0.22) 60deg, transparent 80deg 220deg, rgba(255, 255, 255, 0.14) 240deg, transparent 260deg);
+}
+.now-playing-disc-label {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: radial-gradient(circle, var(--ink) 0 2px, var(--np-accent) 2.5px);
+  border: 1.5px solid var(--ink);
+}
+.now-playing.is-playing .now-playing-disc {
+  animation-play-state: running;
+}
+@keyframes npSpin {
+  to { transform: rotate(360deg); }
+}
+.now-playing-body {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.1;
+}
+.now-playing-kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 9.5px;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: rgba(17, 17, 17, 0.6);
+}
+.now-playing-eq {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 1.5px;
+  height: 9px;
+}
+.now-playing-eq i {
+  width: 2.5px;
+  height: 100%;
+  background: var(--np-accent);
+  outline: 0.5px solid rgba(17, 17, 17, 0.35);
+  border-radius: 1px;
+  transform-origin: bottom;
+  transform: scaleY(0.3);
+}
+.now-playing.is-playing .now-playing-eq i {
+  animation: npEq 0.9s ease-in-out infinite alternate;
+}
+.now-playing.is-playing .now-playing-eq i:nth-child(2) { animation-duration: 0.7s; animation-delay: -0.3s; }
+.now-playing.is-playing .now-playing-eq i:nth-child(3) { animation-duration: 1.1s; animation-delay: -0.5s; }
+.now-playing.is-playing .now-playing-eq i:nth-child(4) { animation-duration: 0.8s; animation-delay: -0.15s; }
+@keyframes npEq {
+  from { transform: scaleY(0.25); }
+  to { transform: scaleY(1); }
+}
+.now-playing-title {
+  overflow: hidden;
+  font-family: var(--font-headline);
+  font-size: 15px;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  animation: npTitleIn 220ms ease-out;
+}
+@keyframes npTitleIn {
+  from { opacity: 0; transform: translateY(4px); }
+}
+.now-playing-sub {
+  overflow: hidden;
+  font-size: 10.5px;
+  font-weight: 700;
+  color: rgba(17, 17, 17, 0.62);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.now-playing-action {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  flex-shrink: 0;
+  margin-left: 2px;
+  color: var(--ink);
+  background: var(--np-accent);
+  border: 2px solid var(--ink);
+  border-radius: 50%;
+}
+.now-playing-action svg {
+  fill: currentColor;
+}
+@media (prefers-reduced-motion: reduce) {
+  .now-playing-disc,
+  .now-playing.is-playing .now-playing-eq i,
+  .now-playing-title {
+    animation: none;
+  }
+  .now-playing.is-playing .now-playing-eq i {
+    transform: scaleY(0.8);
+  }
+}
+/* En celulares la barra queda solo con íconos para que quepa entera (salir incluido). */
+@media (max-width: 900px) {
+  .hud-dock-label {
+    display: none;
+  }
+  .hud-dock-btn:has(> .hud-dock-label) {
+    padding: 0 4px;
+  }
+}

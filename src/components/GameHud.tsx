@@ -19,7 +19,6 @@ import {
   MapPin,
   Pause,
   Plane,
-  Radio,
   Shield,
   Ship,
   Smartphone,
@@ -37,7 +36,7 @@ import {
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { clipRecorder, type ClipRecorderState } from '../game/clipRecorder';
 import { isTouchDevice } from '../game/native';
 import type { RadioStationId } from '../game/radio';
@@ -46,6 +45,7 @@ import { getPlayerUpgradeModifiers } from '../game/skinsAndShop';
 import type { HudSnapshot, PostcardPose, QuickEmoteId, ShopUpgradeId, VenueTheme } from '../game/types';
 import { CalloutBanner } from './CalloutBanner';
 import { CutsceneOverlay } from './CutsceneOverlay';
+import { NowPlayingCard } from './NowPlayingCard';
 import { EmoteWheelModal } from './EmoteWheelModal';
 import { VehicleWheelModal } from './VehicleWheelModal';
 import { GtaPhoneModal, type GtaVehicleChoice, type StreetGigKind } from './GtaPhoneModal';
@@ -596,20 +596,111 @@ export function GameHud({
             </div>
           ) : null}
 
-          <div className="flex items-center gap-1.5 flex-wrap justify-center">
-            {hud.isFreeRoam && (
-              <>
+          {hud.isFreeRoam && (
+            <>
+              <NowPlayingCard radio={vehicle ? hud.radio : null} onNextRadio={onNextRadio} />
+              <div className="hud-dock pointer-events-auto" role="toolbar" aria-label="Acciones del mundo abierto">
                 {hud.timeOfDay && (
                   <button
                     type="button"
                     onClick={onCycleTime}
-                    className="pointer-events-auto floating-glass px-2.5 py-1 rounded-full text-[11px] font-mono-num font-bold text-slate-100 border-white/25 flex items-center gap-1"
+                    className="hud-dock-btn"
+                    style={{ '--dock-accent': '#38bdf8' } as CSSProperties}
                     title="Cambiar hora"
+                    aria-label={`Hora ${hud.timeOfDay.clockText}. Cambiar hora`}
                   >
-                    <Clock className="w-3 h-3 text-sky-300" />
-                    <span>{hud.timeOfDay.clockText}</span>
+                    <Clock />
+                    <span className="font-mono-num">{hud.timeOfDay.clockText}</span>
                   </button>
                 )}
+                {onTogglePhotoPro && (
+                  <button
+                    type="button"
+                    onClick={onTogglePhotoPro}
+                    className={`hud-dock-btn ${hud.photoMode ? 'is-on' : ''}`}
+                    style={{ '--dock-accent': '#a78bfa' } as CSSProperties}
+                    aria-pressed={!!hud.photoMode}
+                    aria-label="Modo Foto PRO"
+                  >
+                    <Camera />
+                    <span className="hud-dock-label">Foto</span>
+                  </button>
+                )}
+                {onSelectVehicle && (
+                  <button
+                    type="button"
+                    onClick={() => setVehicleWheelOpen(true)}
+                    className="hud-dock-btn"
+                    style={{ '--dock-accent': '#ffd100' } as CSSProperties}
+                    aria-label="Selector radial de vehículos"
+                  >
+                    <Car />
+                    <span className="hud-dock-label">Vehículos</span>
+                  </button>
+                )}
+                {onToggleCamera && (
+                  <button
+                    type="button"
+                    onClick={onToggleCamera}
+                    className="hud-dock-btn"
+                    style={{ '--dock-accent': '#22d3ee' } as CSSProperties}
+                    aria-label="Cambiar cámara 360 o primera persona"
+                  >
+                    <Eye />
+                    <span className="hud-dock-label">{hud.cameraMode === 'first' ? '1.ª Pers.' : '360°'}</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={onToggleFreeRoamVehicle}
+                  className={`hud-dock-btn is-icon ${vehicle ? 'is-on' : ''}`}
+                  style={{ '--dock-accent': '#fb923c' } as CSSProperties}
+                  title={vehicle ? 'Bajarse' : 'Subirse al vehículo'}
+                  aria-label={vehicle ? 'Bajarse del vehículo' : 'Subirse al vehículo'}
+                >
+                  {hud.freeRoamVehicle === 'pickup' ? (
+                    <Truck />
+                  ) : hud.freeRoamVehicle === 'bus' ? (
+                    <Bus />
+                  ) : hud.freeRoamVehicle === 'helicopter' ? (
+                    <Plane />
+                  ) : hud.freeRoamVehicle === 'boat' ? (
+                    <Ship />
+                  ) : hud.freeRoamVehicle === 'bike' ? (
+                    <Bike />
+                  ) : hud.freeRoamVehicle === 'moto' ? (
+                    <Gauge />
+                  ) : (
+                    <Car />
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPhoneOpen(true)}
+                  className="hud-dock-btn is-icon"
+                  style={{ '--dock-accent': '#34d399' } as CSSProperties}
+                  title="Celular"
+                  aria-label="Abrir Celular"
+                >
+                  <Smartphone />
+                </button>
+                <span className="hud-dock-sep" aria-hidden="true" />
+                <button
+                  type="button"
+                  onClick={onExitFreeRoam}
+                  className="hud-dock-btn is-icon is-exit"
+                  title="Salir"
+                  aria-label="Salir"
+                >
+                  <X />
+                </button>
+              </div>
+            </>
+          )}
+
+          <div className="flex items-center gap-1.5 flex-wrap justify-center">
+            {hud.isFreeRoam && (
+              <>
                 {hud.wanted && hud.wanted.stars > 0 && (
                   <div
                     className={`floating-glass px-2.5 py-1 rounded-full border-rose-500/80 bg-rose-950/80 flex items-center gap-0.5 ${
@@ -628,54 +719,6 @@ export function GameHud({
                       />
                     ))}
                   </div>
-                )}
-                {hud.radio && vehicle && (
-                  <button
-                    type="button"
-                    onClick={onNextRadio}
-                    className="pointer-events-auto floating-glass px-2.5 py-1 rounded-full text-[11px] font-bold flex items-center gap-1 border-white/25"
-                    style={{ color: hud.radio.color }}
-                  >
-                    <Radio className="w-3 h-3" />
-                    <span>{hud.radio.freq}</span>
-                  </button>
-                )}
-                {onTogglePhotoPro && (
-                  <button
-                    type="button"
-                    onClick={onTogglePhotoPro}
-                    className={`pointer-events-auto floating-glass px-2.5 py-1 rounded-full text-[11px] font-bold flex items-center gap-1 ${
-                      hud.photoMode
-                        ? 'text-sky-300 border-sky-400/70 bg-sky-950/60'
-                        : 'text-slate-200 border-white/25'
-                    }`}
-                    aria-label="Modo Foto PRO"
-                  >
-                    <Camera className="w-3.5 h-3.5" />
-                    <span>Foto</span>
-                  </button>
-                )}
-                {onSelectVehicle && (
-                  <button
-                    type="button"
-                    onClick={() => setVehicleWheelOpen(true)}
-                    className="pointer-events-auto floating-glass px-2.5 py-1 rounded-full text-[11px] font-bold text-amber-300 border-amber-400/50 flex items-center gap-1"
-                    aria-label="Selector radial de vehículos"
-                  >
-                    <Car className="w-3.5 h-3.5" />
-                    <span>Vehículos</span>
-                  </button>
-                )}
-                {onToggleCamera && (
-                  <button
-                    type="button"
-                    onClick={onToggleCamera}
-                    className="pointer-events-auto floating-glass px-2.5 py-1 rounded-full text-[11px] font-bold text-cyan-300 border-cyan-400/50 flex items-center gap-1"
-                    aria-label="Cambiar cámara 360 o primera persona"
-                  >
-                    <Eye className="w-3.5 h-3.5" />
-                    <span>{hud.cameraMode === 'first' ? '1.ª Pers.' : '360°'}</span>
-                  </button>
                 )}
                 {vehicle && (
                   <div className="floating-glass px-2.5 py-1 rounded-full text-[11px] font-mono-num font-black text-white border-white/25 flex items-center gap-1.5">
@@ -727,44 +770,6 @@ export function GameHud({
                     <Square className="w-2.5 h-2.5 fill-current" />
                   </button>
                 )}
-                <button
-                  type="button"
-                  onClick={onToggleFreeRoamVehicle}
-                  className="pointer-events-auto floating-glass px-2.5 py-1 rounded-full text-amber-300 border-amber-400/60 flex items-center justify-center"
-                  aria-label="Cambiar vehículo"
-                >
-                  {hud.freeRoamVehicle === 'pickup' ? (
-                    <Truck className="w-3.5 h-3.5" />
-                  ) : hud.freeRoamVehicle === 'bus' ? (
-                    <Bus className="w-3.5 h-3.5" />
-                  ) : hud.freeRoamVehicle === 'helicopter' ? (
-                    <Plane className="w-3.5 h-3.5" />
-                  ) : hud.freeRoamVehicle === 'boat' ? (
-                    <Ship className="w-3.5 h-3.5" />
-                  ) : hud.freeRoamVehicle === 'bike' ? (
-                    <Bike className="w-3.5 h-3.5" />
-                  ) : hud.freeRoamVehicle === 'moto' ? (
-                    <Gauge className="w-3.5 h-3.5" />
-                  ) : (
-                    <Car className="w-3.5 h-3.5" />
-                  )}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setPhoneOpen(true)}
-                  className="pointer-events-auto floating-glass px-2.5 py-1 rounded-full text-emerald-300 border-emerald-400/60 flex items-center justify-center"
-                  aria-label="Abrir Celular"
-                >
-                  <Smartphone className="w-3.5 h-3.5" />
-                </button>
-                <button
-                  type="button"
-                  onClick={onExitFreeRoam}
-                  className="pointer-events-auto floating-glass px-2.5 py-1 rounded-full text-sky-300 border-sky-400/60 flex items-center justify-center"
-                  aria-label="Salir"
-                >
-                  <X className="w-3.5 h-3.5" />
-                </button>
               </>
             )}
             {hud.raceProgress !== null && (
