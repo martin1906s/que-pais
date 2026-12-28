@@ -1,13 +1,13 @@
 import * as THREE from 'three';
-import cobbleDiffUrl from '../../assets/textures/cobblestone_floor_03_diff.jpg';
-import cobbleNorUrl from '../../assets/textures/cobblestone_floor_03_nor.jpg';
-import roofDiffUrl from '../../assets/textures/clay_roof_tiles_02_diff.jpg';
-import roofNorUrl from '../../assets/textures/clay_roof_tiles_02_nor.jpg';
-import feltDetailUrl from '../../assets/textures/felt_detail.jpg';
-import feltNorUrl from '../../assets/textures/felt_nor.jpg';
-import clayNorUrl from '../../assets/textures/clay_nor.jpg';
-import tweedDiffUrl from '../../assets/textures/tweed_diff.jpg';
-import tweedNorUrl from '../../assets/textures/tweed_nor.jpg';
+import cobbleDiffUrl from '../../../assets/textures/cobblestone_floor_03_diff.jpg';
+import cobbleNorUrl from '../../../assets/textures/cobblestone_floor_03_nor.jpg';
+import roofDiffUrl from '../../../assets/textures/clay_roof_tiles_02_diff.jpg';
+import roofNorUrl from '../../../assets/textures/clay_roof_tiles_02_nor.jpg';
+import feltDetailUrl from '../../../assets/textures/felt_detail.jpg';
+import feltNorUrl from '../../../assets/textures/felt_nor.jpg';
+import clayNorUrl from '../../../assets/textures/clay_nor.jpg';
+import tweedDiffUrl from '../../../assets/textures/tweed_diff.jpg';
+import tweedNorUrl from '../../../assets/textures/tweed_nor.jpg';
 
 /**
  * Photo-scanned PBR textures from Poly Haven (CC0, https://polyhaven.com):

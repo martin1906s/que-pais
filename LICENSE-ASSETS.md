@@ -1,43 +1,58 @@
-# Licencia de Assets y Propiedad Intelectual — ¡Qué País! Ecuador 3D
+# Licencia de Assets y Contenido Creativo — CC BY-NC-SA 4.0
 
-**Copyright © 2026 Martín Simbaña (TinDev). Todos los derechos reservados.**
-
-Aunque el **código fuente** de este repositorio se distribuye bajo la [Licencia MIT](./LICENSE), los **recursos creativos y de marca (assets)** del videojuego **NO son de código abierto** y permanecen protegidos por derechos de autor.
+**¡Qué País! Ecuador 3D (Crónicas de Carondelet)**  
+**Copyright © 2026 Martín Simbaña (TinDev).**
 
 ---
 
-## 1. Recursos protegidos (Todos los derechos reservados)
+## Separación de Licencias (Doble Licenciamiento)
 
-Esta restricción aplica a los siguientes archivos y elementos del repositorio:
+Este repositorio utiliza un esquema de **doble licenciamiento**:
 
-- **Marca e identidad:** Los nombres *«¡Qué País! Ecuador 3D»*, *«Crónicas de Carondelet»*, *«TinDev»*, logotipos, íconos y material promocional (`playstore/`).
-- **Modelos 3D:** Todos los archivos `.glb` / `.gltf` en `src/assets/models/`.
-- **Arte, retratos y texturas:** Ilustraciones, retratos y materiales en `src/assets/images/` y `src/assets/textures/`.
-- **Audio, música y voces:** Pistas musicales, efectos de sonido y grabaciones/clips de voz en `src/assets/music/` y `public/audio/`.
-- **Guiones y textos narrativos originales** asociados a la identidad visual y sonora del juego.
+1. **Código fuente y lógica del motor (`/src`, scripts y configuración):** licenciado bajo **GNU General Public License v3.0 (GPLv3)** — consulta [`LICENSE`](./LICENSE).
+2. **Assets artísticos, audio, historia, diálogos y contenido creativo (`/assets`, `/content`, `public/audio/`, `playstore/`):** licenciado bajo **Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International (CC BY-NC-SA 4.0)**, según los términos descritos a continuación.
 
-## 2. Qué SÍ está permitido
+---
 
-- Clonar el repositorio y ejecutar el juego localmente para aprender, jugar o desarrollar mejoras.
-- Enviar *Pull Requests* para contribuir al repositorio oficial.
-- Crear capturas de pantalla o videos de *gameplay* con fines informativos, educativos, de reseña o entretenimiento (dando crédito al proyecto).
+## Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International (CC BY-NC-SA 4.0)
 
-## 3. Qué NO está permitido sin autorización previa por escrito
+El texto legal completo y vinculante de esta licencia se encuentra disponible en:  
+https://creativecommons.org/licenses/by-nc-sa/4.0/legalcode
 
-- Redistribuir, sublicenciar o vender los assets originales por separado o dentro de otro proyecto.
-- Publicar versiones compiladas, clones o *forks* del juego en tiendas (Google Play, App Store, Steam, web comercial, etc.) utilizando los modelos 3D, arte, audio, música, íconos o el nombre oficial del proyecto.
-- Utilizar los assets para entrenar modelos de IA o generar paquetes derivados con fines comerciales.
+### Alcance de esta licencia
 
-Si deseas crear un *fork* público o comercial basado en el motor y código fuente bajo licencia MIT, debes **reemplazar todos los assets protegidos y la identidad de marca** por recursos propios o debidamente licenciados.
+Salvo donde se indique expresamente una licencia de terceros (ver sección «Recursos de terceros»), **CC BY-NC-SA 4.0** aplica a:
 
-## 4. Recursos de terceros incluidos
+- **Modelos 3D y texturas:** archivos `.glb`, `.gltf`, mapas difusos y normales en `/assets/models/` y `/assets/textures/`.
+- **Arte e ilustraciones:** retratos, gráficos e íconos en `/assets/images/` y `playstore/`.
+- **Audio, música y voces:** clips de voz y efectos en `public/audio/` y pistas originales en `/assets/music/`.
+- **Guiones, diálogos, historia y diseño de niveles:** textos narrativos, traducciones y configuraciones de capítulos en `/content/` y `src/game/eras.ts`.
 
-Algunos recursos de terceros incluidos en el repositorio conservan sus propias licencias originales:
+### Eres libre de:
 
-- **Tipografías** en `src/assets/fonts/` (ver [`src/assets/fonts/LICENSES.md`](./src/assets/fonts/LICENSES.md)):
-  - *Anton* — SIL Open Font License 1.1.
-  - *Permanent Marker* — Apache License 2.0.
+- **Compartir** — copiar y redistribuir el material en cualquier medio o formato.
+- **Adaptar** — remezclar, transformar y construir sobre el material (por ejemplo, crear **mods**, traducciones comunitarias, fan-art o packs de contenido).
 
-## 5. Permisos y contacto
+### Bajo los siguientes términos:
 
-Para solicitar permisos de uso comercial, licenciamiento de assets o consultas sobre propiedad intelectual, abre una discusión en el repositorio oficial o contacta al titular a través del perfil de GitHub [`@martin1906s`](https://github.com/martin1906s).
+- **Atribución (BY):** Debes dar el crédito adecuado a **Martín Simbaña (TinDev) — ¡Qué País! Ecuador 3D**, proporcionar un enlace a la licencia e indicar si se realizaron cambios. Puedes hacerlo de cualquier manera razonable, pero no de forma que sugiera que el titular te respalda a ti o a tu uso.
+- **No Comercial (NC):** **No puedes utilizar este material con fines comerciales** (incluyendo venta directa, publicación monetizada con anuncios o compras integradas en Google Play, App Store, Steam u otras plataformas) sin autorización previa y por escrito del titular.
+- **Compartir Igual (SA):** Si remezclas, transformas o creas a partir del material (mods, traducciones o packs derivados), debes distribuir tus contribuciones bajo la **misma licencia CC BY-NC-SA 4.0** que el original.
+- **Sin restricciones adicionales:** No puedes aplicar términos legales ni medidas tecnológicas que restrinjan legalmente a otros hacer cualquier cosa que la licencia permita.
+
+---
+
+## Marca e Identidad Comercial
+
+Los nombres **«¡Qué País! Ecuador 3D»**, **«Crónicas de Carondelet»** y **«TinDev»** identifican la versión oficial del proyecto. Los *forks* o *mods* comunitarios deben distinguirse claramente para no inducir a confusión con la publicación oficial en tiendas.
+
+## Recursos de terceros incluidos
+
+Las tipografías incluidas en `/assets/fonts/` mantienen sus licencias originales (ver [`assets/fonts/LICENSES.md`](./assets/fonts/LICENSES.md)):
+
+- **Anton** — SIL Open Font License 1.1
+- **Permanent Marker** — Apache License 2.0
+
+## Licenciamiento comercial y contacto
+
+Para solicitar permisos de uso comercial o acuerdos de distribución, contacta al titular a través de GitHub: [`@martin1906s`](https://github.com/martin1906s).

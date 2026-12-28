@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 
-const HD_EXTRAS_GLB_URL = new URL('../../assets/models/pack_ecuador_hd_extras.glb', import.meta.url).href;
+const HD_EXTRAS_GLB_URL = new URL('../../../assets/models/pack_ecuador_hd_extras.glb', import.meta.url).href;
 
 export interface HistoricalPlaque {
   id: string;

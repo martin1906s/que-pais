@@ -4,7 +4,7 @@ import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.j
 import { WORLD_ROADS } from './openWorldLayout';
 import { streetVoiceEngine } from '../voiceEngine';
 
-const HD_VEHICLES_GLB_URL = new URL('../../assets/models/pack_ecuador_hd_extras.glb', import.meta.url).href;
+const HD_VEHICLES_GLB_URL = new URL('../../../assets/models/pack_ecuador_hd_extras.glb', import.meta.url).href;
 let hdVehiclesCache: Promise<THREE.Object3D | null> | null = null;
 
 function loadHdVehiclesPack(): Promise<THREE.Object3D | null> {
