@@ -1,5 +1,7 @@
 import { memo, useState } from 'react';
 import { CAUSEWAY, ISLAND, WORLD_BOUNDS, WORLD_ROADS, WORLD_VENUES, coastX, type WorldRegion } from '../game/engine/openWorldLayout';
+import { METRO_STATIONS } from '../game/engine/openWorldTransit';
+import { TECNICAR_GARAGE_POS } from '../game/engine/openWorldExtras';
 import type { HudSnapshot, VenueTheme } from '../game/types';
 
 const COLORS: Record<WorldRegion, string> = {
@@ -31,8 +33,52 @@ const Terrain = memo(function Terrain({ roadWidth }: { roadWidth: number }) {
       <circle cx={ISLAND.x} cy={ISLAND.z} r={ISLAND.radius} fill="#7d8a52" />
       <line x1={CAUSEWAY.minX} y1={CAUSEWAY.z} x2={CAUSEWAY.maxX} y2={CAUSEWAY.z} stroke="#d8c48c" strokeWidth={CAUSEWAY.halfWidth * 2} />
       {WORLD_ROADS.map((road, i) => (
-        <polyline key={i} points={road.map((p) => p.join(',')).join(' ')} fill="none" stroke="#d8c48c" strokeWidth={roadWidth} strokeLinejoin="round" />
+        <polyline key={i} points={road.map((p) => p.join(',')).join(' ')} fill="none" stroke="#94a3b8" strokeWidth={roadWidth + 4} strokeLinejoin="round" />
       ))}
+      {WORLD_ROADS.map((road, i) => (
+        <polyline key={`r-${i}`} points={road.map((p) => p.join(',')).join(' ')} fill="none" stroke="#e2d5b3" strokeWidth={roadWidth} strokeLinejoin="round" />
+      ))}
+      {/* Urban building footprints & iconic structures on minimap */}
+      {WORLD_VENUES.map((v) => (
+        <g key={`bldg-${v.id}`}>
+          <rect
+            x={v.x - Math.max(18, v.halfX * 0.45)}
+            y={v.z - Math.max(14, Math.abs(v.zMin) * 0.35)}
+            width={Math.max(36, v.halfX * 0.9)}
+            height={Math.max(28, Math.abs(v.zMin) * 0.55)}
+            rx={6}
+            fill="#334155"
+            fillOpacity={0.72}
+            stroke="#0f172a"
+            strokeWidth={3}
+          />
+          {/* Neighboring city house blocks beside each settlement */}
+          <rect x={v.x + v.halfX * 0.55} y={v.z - 12} width={16} height={14} rx={2} fill="#475569" stroke="#0f172a" strokeWidth={2} />
+          <rect x={v.x - v.halfX * 0.55 - 16} y={v.z + 6} width={16} height={14} rx={2} fill="#475569" stroke="#0f172a" strokeWidth={2} />
+        </g>
+      ))}
+      {/* Subterranean Metro de Quito Line 1 trace & stations */}
+      <polyline
+        points={METRO_STATIONS.map((s) => `${s.x},${s.z}`).join(' ')}
+        fill="none"
+        stroke="#dc2626"
+        strokeWidth={5}
+        strokeDasharray="10 6"
+      />
+      {METRO_STATIONS.map((s) => (
+        <circle key={s.id} cx={s.x} cy={s.z} r={9} fill="#1d4ed8" stroke="#f8fafc" strokeWidth={3} />
+      ))}
+      {/* TecniCar 593 Garage marker */}
+      <rect
+        x={TECNICAR_GARAGE_POS.x - 10}
+        y={TECNICAR_GARAGE_POS.z - 10}
+        width={20}
+        height={20}
+        rx={4}
+        fill="#0ea5e9"
+        stroke="#fff"
+        strokeWidth={3}
+      />
     </>
   );
 });
@@ -85,9 +131,25 @@ export function WorldMap({ world, onFastTravel }: WorldMapProps) {
               <circle cx={world.gigTarget.x} cy={world.gigTarget.z} r={20} fill="#10b981" stroke="#fff" strokeWidth={5} />
             </>
           )}
-          {world.chapaUnits?.map((c, i) => (
-            <circle key={i} cx={c.x} cy={c.z} r={14} fill="#ef4444" stroke="#3b82f6" strokeWidth={5} />
-          ))}
+          {world.chapaUnits?.map((c, i) => {
+            const yaw = c.yaw ?? 0;
+            const spread = 0.85;
+            const len = 34;
+            const x1 = c.x + Math.sin(yaw - spread) * len;
+            const z1 = c.z + Math.cos(yaw - spread) * len;
+            const x2 = c.x + Math.sin(yaw + spread) * len;
+            const z2 = c.z + Math.cos(yaw + spread) * len;
+            return (
+              <g key={i}>
+                <polygon
+                  points={`${c.x},${c.z} ${x1},${z1} ${x2},${z2}`}
+                  fill={c.searching ? '#f59e0b' : '#ef4444'}
+                  fillOpacity={0.32}
+                />
+                <circle cx={c.x} cy={c.z} r={11} fill={c.searching ? '#f59e0b' : '#ef4444'} stroke="#3b82f6" strokeWidth={4} />
+              </g>
+            );
+          })}
           <Player world={world} size={24} />
         </svg>
       </button>

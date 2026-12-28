@@ -1,11 +1,17 @@
 import {
   Angry,
   Bike,
+  BookOpen,
   Bus,
+  Camera,
   Car,
+  ChevronLeft,
+  ChevronRight,
   Clock,
   Coins,
+  Download,
   Eye,
+  Film,
   Flag,
   Flame,
   Gauge,
@@ -28,6 +34,8 @@ import {
   Wrench,
   X,
   Zap,
+  ZoomIn,
+  ZoomOut,
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { clipRecorder, type ClipRecorderState } from '../game/clipRecorder';
@@ -39,6 +47,7 @@ import type { HudSnapshot, PostcardPose, QuickEmoteId, ShopUpgradeId, VenueTheme
 import { CalloutBanner } from './CalloutBanner';
 import { CutsceneOverlay } from './CutsceneOverlay';
 import { EmoteWheelModal } from './EmoteWheelModal';
+import { VehicleWheelModal } from './VehicleWheelModal';
 import { GtaPhoneModal, type GtaVehicleChoice, type StreetGigKind } from './GtaPhoneModal';
 import type { EcuadorEventKind } from '../game/engine/openWorldAttractions';
 import { TouchControls } from './TouchControls';
@@ -64,8 +73,21 @@ interface GameHudProps {
   onUseStall?: () => void;
   onUseAttraction?: () => void;
   onUseChaos?: () => void;
+  onUseTransit?: () => void;
+  onToggleCinematic?: () => void;
+  onTogglePhotoPro?: () => void;
+  onAdjustPhotoCam?: (dYaw: number, dPitch: number, dDist: number) => void;
+  onCapturePhotoPro?: (filterCss: string) => void;
+  onStartStreetRace?: (id: 'panecillo' | 'malecon' | 'cotopaxi') => void;
+  onCancelStreetRace?: () => void;
+  onPhoneOpenChange?: (open: boolean) => void;
+  onRevealCoders?: () => void;
   onSelectEvent?: (event: EcuadorEventKind) => void;
   onSecretCode?: (code: string) => void;
+  onTuneVehicle?: (patch: { paintHex?: number; neonHex?: number | null; spoiler?: boolean }) => void;
+  onLaunchFirework?: () => void;
+  onSprayFoam?: () => void;
+  onToggleCamera?: () => void;
   onPhotoTaken?: () => void;
   onVehicleInput: (kind: 'gas' | 'brake', held: boolean) => void;
   onVehicleHorn: () => void;
@@ -212,8 +234,21 @@ export function GameHud({
   onUseStall,
   onUseAttraction,
   onUseChaos,
+  onUseTransit,
+  onToggleCinematic,
+  onTogglePhotoPro,
+  onAdjustPhotoCam,
+  onCapturePhotoPro,
+  onStartStreetRace,
+  onCancelStreetRace,
+  onPhoneOpenChange,
+  onRevealCoders,
   onSelectEvent,
   onSecretCode,
+  onTuneVehicle,
+  onLaunchFirework,
+  onSprayFoam,
+  onToggleCamera,
   onPhotoTaken,
   onVehicleInput,
   onVehicleHorn,
@@ -243,7 +278,22 @@ export function GameHud({
   const lookPointerRef = useRef<{ id: number; x: number; y: number } | null>(null);
   const [photoMode, setPhotoMode] = useState(false);
   const [phoneOpen, setPhoneOpen] = useState(false);
+  useEffect(() => {
+    onPhoneOpenChange?.(phoneOpen);
+  }, [phoneOpen, onPhoneOpenChange]);
+
   const [emoteWheelOpen, setEmoteWheelOpen] = useState(false);
+  const [vehicleWheelOpen, setVehicleWheelOpen] = useState(false);
+  const [activeLoreCard, setActiveLoreCard] = useState<{ title: string; subtitle: string; fact: string } | null>(null);
+  const [photoFilter, setPhotoFilter] = useState<'none' | 'andino' | 'neon' | 'retro'>('none');
+  const photoFilterCss =
+    photoFilter === 'andino'
+      ? 'contrast(1.12) saturate(1.25) sepia(0.18)'
+      : photoFilter === 'neon'
+        ? 'contrast(1.2) saturate(1.45) hue-rotate(-14deg)'
+        : photoFilter === 'retro'
+          ? 'contrast(1.06) sepia(0.35) saturate(0.85)'
+          : 'none';
   const [clipState, setClipState] = useState<ClipRecorderState>(() => clipRecorder.getState());
   const [introToastEra, setIntroToastEra] = useState<number | null>(null);
 
@@ -371,6 +421,14 @@ export function GameHud({
 
   return (
     <div className="fixed inset-0 z-10 pointer-events-none flex flex-col justify-between safe-hud">
+      {/* Subtle cinematic letterbox bars when Cinematic Chase Camera is active */}
+      {hud.cinematicCam && (
+        <>
+          <div className="fixed top-0 inset-x-0 h-6 bg-black/85 pointer-events-none z-0" />
+          <div className="fixed bottom-0 inset-x-0 h-6 bg-black/85 pointer-events-none z-0" />
+        </>
+      )}
+
       {/* Low HP / Blackout / Stealth edge vignette */}
       {(hud.hp <= 2 || hud.blackoutDark || hud.stealthAlertRatio > 0.35) && (
         <div
@@ -576,6 +634,58 @@ export function GameHud({
                   >
                     <Radio className="w-3 h-3" />
                     <span>{hud.radio.freq}</span>
+                  </button>
+                )}
+                {onToggleCinematic && (
+                  <button
+                    type="button"
+                    onClick={onToggleCinematic}
+                    className={`pointer-events-auto floating-glass px-2.5 py-1 rounded-full text-[11px] font-bold flex items-center gap-1 ${
+                      hud.cinematicCam
+                        ? 'text-amber-300 border-amber-400/70 bg-amber-950/60'
+                        : 'text-slate-200 border-white/25'
+                    }`}
+                    aria-label="Cámara cinematográfica"
+                  >
+                    <Film className="w-3.5 h-3.5" />
+                    <span>Cine</span>
+                  </button>
+                )}
+                {onTogglePhotoPro && (
+                  <button
+                    type="button"
+                    onClick={onTogglePhotoPro}
+                    className={`pointer-events-auto floating-glass px-2.5 py-1 rounded-full text-[11px] font-bold flex items-center gap-1 ${
+                      hud.photoMode
+                        ? 'text-sky-300 border-sky-400/70 bg-sky-950/60'
+                        : 'text-slate-200 border-white/25'
+                    }`}
+                    aria-label="Modo Foto PRO"
+                  >
+                    <Camera className="w-3.5 h-3.5" />
+                    <span>Foto</span>
+                  </button>
+                )}
+                {onSelectVehicle && (
+                  <button
+                    type="button"
+                    onClick={() => setVehicleWheelOpen(true)}
+                    className="pointer-events-auto floating-glass px-2.5 py-1 rounded-full text-[11px] font-bold text-amber-300 border-amber-400/50 flex items-center gap-1"
+                    aria-label="Selector radial de vehículos"
+                  >
+                    <Car className="w-3.5 h-3.5" />
+                    <span>Vehículos</span>
+                  </button>
+                )}
+                {vehicle && onToggleCamera && (
+                  <button
+                    type="button"
+                    onClick={onToggleCamera}
+                    className="pointer-events-auto floating-glass px-2.5 py-1 rounded-full text-[11px] font-bold text-cyan-300 border-cyan-400/50 flex items-center gap-1"
+                    aria-label="Cambiar cámara cabina o tercera persona"
+                  >
+                    <Eye className="w-3.5 h-3.5" />
+                    <span>{hud.cameraMode === 'first' ? 'Cabina' : 'Cam'}</span>
                   </button>
                 )}
                 {vehicle && (
@@ -904,6 +1014,35 @@ export function GameHud({
               {hud.nearbyChaosPrompt}
             </button>
           )}
+          {hud.nearbyTransitPrompt && onUseTransit && (
+            <button
+              type="button"
+              onClick={onUseTransit}
+              className="pointer-events-auto game-btn game-btn-emerald text-xs sm:text-sm px-4 py-1.5 shadow-xl"
+            >
+              {hud.nearbyTransitPrompt}
+            </button>
+          )}
+          {hud.nearCoders && onRevealCoders && (
+            <button
+              type="button"
+              onClick={onRevealCoders}
+              className="pointer-events-auto floating-glass px-4 py-1.5 rounded-full text-xs sm:text-sm font-black text-fuchsia-200 border-fuchsia-400/70 bg-fuchsia-950/75 flex items-center gap-1.5 shadow-xl"
+            >
+              <Eye className="w-4 h-4 text-fuchsia-300" />
+              <span>Ver</span>
+            </button>
+          )}
+          {hud.nearbyLorePlaque && !activeLoreCard && (
+            <button
+              type="button"
+              onClick={() => setActiveLoreCard(hud.nearbyLorePlaque ?? null)}
+              className="pointer-events-auto floating-glass px-3.5 py-1.5 rounded-full text-xs font-bold text-amber-200 border-amber-400/60 bg-slate-950/80 flex items-center gap-1.5 shadow-lg"
+            >
+              <BookOpen className="w-3.5 h-3.5 text-amber-300" />
+              <span>Historia: {hud.nearbyLorePlaque.title}</span>
+            </button>
+          )}
           {hud.nearbyPrompt && !hud.timingGame?.active && (
             <button
               type="button"
@@ -1044,6 +1183,102 @@ export function GameHud({
         />
       )}
 
+      {/* Active Street Race Timer & Checkpoint Pill */}
+      {hud.activeRace && !hud.photoMode && (
+        <div className="fixed top-14 left-1/2 -translate-x-1/2 z-20 pointer-events-auto floating-glass px-4 py-1.5 rounded-full border-amber-400/60 flex items-center gap-3 text-xs font-bold text-white shadow-xl">
+          <Flag className="w-3.5 h-3.5 text-amber-300" />
+          <span className="text-amber-300">{hud.activeRace.raceName}</span>
+          <span className="font-mono-num">
+            CP {hud.activeRace.checkpointIdx + 1}/{hud.activeRace.totalCheckpoints}
+          </span>
+          <span className="font-mono-num text-cyan-300">{hud.activeRace.elapsedSec.toFixed(1)}s</span>
+          {onCancelStreetRace && (
+            <button
+              type="button"
+              onClick={onCancelStreetRace}
+              className="w-5 h-5 rounded-full bg-white/15 hover:bg-red-500/60 flex items-center justify-center"
+              aria-label="Cancelar carrera"
+            >
+              <X className="w-3 h-3" />
+            </button>
+          )}
+        </div>
+      )}
+
+      {/* MODO FOTO PRO Overlay */}
+      {hud.photoMode && (
+        <div className="fixed inset-0 z-30 pointer-events-none flex flex-col justify-end items-center pb-5 px-3">
+          {photoFilter !== 'none' && (
+            <div
+              className="fixed inset-0 pointer-events-none"
+              style={{ backdropFilter: photoFilterCss }}
+            />
+          )}
+          <div className="relative z-10 pointer-events-auto floating-glass px-3 py-2 rounded-2xl border-white/25 flex flex-wrap items-center justify-center gap-2 text-xs text-white shadow-2xl">
+            <button
+              type="button"
+              onClick={() => onAdjustPhotoCam?.(-0.35, 0, 0)}
+              className="px-2 py-1 rounded-lg bg-white/10 hover:bg-white/20 flex items-center gap-1"
+              aria-label="Girar cámara izquierda"
+            >
+              <ChevronLeft className="w-4 h-4" />
+            </button>
+            <button
+              type="button"
+              onClick={() => onAdjustPhotoCam?.(0.35, 0, 0)}
+              className="px-2 py-1 rounded-lg bg-white/10 hover:bg-white/20 flex items-center gap-1"
+              aria-label="Girar cámara derecha"
+            >
+              <ChevronRight className="w-4 h-4" />
+            </button>
+            <button
+              type="button"
+              onClick={() => onAdjustPhotoCam?.(0, 0, -1.5)}
+              className="px-2 py-1 rounded-lg bg-white/10 hover:bg-white/20"
+              aria-label="Acercar"
+            >
+              <ZoomIn className="w-4 h-4" />
+            </button>
+            <button
+              type="button"
+              onClick={() => onAdjustPhotoCam?.(0, 0, 1.5)}
+              className="px-2 py-1 rounded-lg bg-white/10 hover:bg-white/20"
+              aria-label="Alejar"
+            >
+              <ZoomOut className="w-4 h-4" />
+            </button>
+            {(['none', 'andino', 'neon', 'retro'] as const).map((f) => (
+              <button
+                key={f}
+                type="button"
+                onClick={() => setPhotoFilter(f)}
+                className={`px-2.5 py-1 rounded-lg text-[11px] font-bold uppercase ${
+                  photoFilter === f ? 'bg-sky-500 text-slate-950' : 'bg-white/10 text-white/80 hover:bg-white/20'
+                }`}
+              >
+                {f === 'none' ? 'Natural' : f === 'andino' ? 'Andino' : f === 'neon' ? 'Neón' : '90s'}
+              </button>
+            ))}
+            <button
+              type="button"
+              onClick={() => onCapturePhotoPro?.(photoFilterCss)}
+              className="px-3 py-1 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black flex items-center gap-1"
+            >
+              <Download className="w-3.5 h-3.5" />
+              <span>Guardar PNG</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => onTogglePhotoPro?.()}
+              className="px-2.5 py-1 rounded-lg bg-red-500/80 hover:bg-red-500 text-white font-bold flex items-center gap-1"
+            >
+              <X className="w-3.5 h-3.5" />
+              <span>Salir</span>
+            </button>
+          </div>
+        </div>
+      )}
+
       {hud.isFreeRoam && (
         <GtaPhoneModal
           open={phoneOpen}
@@ -1053,8 +1288,12 @@ export function GameHud({
           onSelectVehicle={(v) => onSelectVehicle?.(v)}
           onSelectRadio={(st) => onSelectRadio?.(st)}
           onStartGig={(k) => onStartGig?.(k)}
+          onStartStreetRace={(id) => onStartStreetRace?.(id)}
           onSelectEvent={(ev) => onSelectEvent?.(ev)}
           onSecretCode={(code) => onSecretCode?.(code)}
+          onTuneVehicle={(patch) => onTuneVehicle?.(patch)}
+          onLaunchFirework={() => onLaunchFirework?.()}
+          onSprayFoam={() => onSprayFoam?.()}
           onCycleTime={() => onCycleTime?.()}
           onOpenPhoto={() => {
             setPhotoMode(true);
@@ -1063,11 +1302,73 @@ export function GameHud({
         />
       )}
 
+      {/* 3 Programmers synchronized "PRÓXIMAMENTE" reveal overlay */}
+      {hud.codersRevealing && (
+        <div className="fixed top-24 left-1/2 -translate-x-1/2 z-30 pointer-events-none floating-glass px-5 py-2.5 rounded-2xl border-fuchsia-400/70 bg-slate-950/90 text-center shadow-2xl">
+          <div className="text-[10px] font-bold uppercase tracking-widest text-fuchsia-300">
+            Los 3 programadores giran sus laptops
+          </div>
+          <div className="text-lg font-black tracking-wider text-amber-300 mt-0.5">
+            PRÓXIMAMENTE...
+          </div>
+        </div>
+      )}
+
+      {/* Clean Historical & Cultural Fact Modal (uncluttered, 1 tap to read & close) */}
+      {activeLoreCard && (
+        <div
+          className="fixed inset-0 z-40 pointer-events-auto flex items-center justify-center p-4 bg-black/45 backdrop-blur-[2px]"
+          onClick={() => setActiveLoreCard(null)}
+          role="dialog"
+          aria-label={activeLoreCard.title}
+        >
+          <div
+            className="w-full max-w-sm rounded-2xl bg-slate-950/95 border border-amber-400/50 p-4 text-white shadow-2xl space-y-2.5"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <div className="text-[10px] font-bold uppercase tracking-widest text-amber-300 flex items-center gap-1">
+                  <BookOpen className="w-3.5 h-3.5" />
+                  <span>{activeLoreCard.subtitle}</span>
+                </div>
+                <h3 className="text-base font-black text-white mt-0.5">{activeLoreCard.title}</h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setActiveLoreCard(null)}
+                className="p-1 rounded-full bg-white/10 hover:bg-white/20"
+                aria-label="Cerrar dato histórico"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <p className="text-xs leading-relaxed text-slate-200">{activeLoreCard.fact}</p>
+            <button
+              type="button"
+              onClick={() => setActiveLoreCard(null)}
+              className="w-full py-1.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-black"
+            >
+              Entendido
+            </button>
+          </div>
+        </div>
+      )}
+
       <EmoteWheelModal
         open={emoteWheelOpen}
         onSelect={(em) => onQuickEmote?.(em)}
         onClose={() => setEmoteWheelOpen(false)}
       />
+
+      {hud.isFreeRoam && onSelectVehicle && (
+        <VehicleWheelModal
+          open={vehicleWheelOpen}
+          current={hud.freeRoamVehicle ?? 'foot'}
+          onSelect={(v) => onSelectVehicle(v)}
+          onClose={() => setVehicleWheelOpen(false)}
+        />
+      )}
     </div>
   );
 }

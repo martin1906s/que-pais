@@ -13,20 +13,34 @@ import { OpenWorldGps } from './engine/openWorldGps';
 import { OpenWorldSky } from './engine/openWorldSky';
 import { OpenWorldStallsAndLights, STREET_STALLS } from './engine/openWorldStalls';
 import { roadDistance } from './engine/openWorldTerrain';
-import { buildEcuadorVehicleMesh, getVehicleDisplayName, OpenWorldTraffic, TRAFFIC_INTERSECTIONS } from './engine/openWorldTraffic';
+import { applyVehicleTuning, buildEcuadorVehicleMesh, getVehicleDisplayName, OpenWorldTraffic, TRAFFIC_INTERSECTIONS } from './engine/openWorldTraffic';
+import { METRO_STATIONS, METRO_TUNNEL_DEPTH, OpenWorldTransit, TROLE_STOPS } from './engine/openWorldTransit';
+import { OpenWorldExtras, STREET_RACES, TECNICAR_GARAGE_POS } from './engine/openWorldExtras';
+import { CODERS_MONUMENT_POS, HISTORICAL_PLAQUES, OpenWorldLoreAndCoders } from './engine/openWorldLore';
 import { OpenWorldWanted } from './engine/openWorldWanted';
 import { ecuadorRadio, RADIO_STATIONS } from './radio';
 import { getVoiceLineById, pickVoiceLine, VOICE_CATALOG } from './voiceCatalog';
 import { computeSpatialMix } from './voiceEngine';
 
-test('voice catalog covers all 4 Ecuador regions, chapa, driver, and radio lines', () => {
-  assert.ok(VOICE_CATALOG.length >= 20);
+test('voice catalog covers all 4 Ecuador regions, chapa, driver, radio lines, and never repeats back-to-back', () => {
+  assert.ok(VOICE_CATALOG.length >= 75);
   assert.equal(pickVoiceLine('hello', 'sierra').region, 'sierra');
   assert.equal(pickVoiceLine('hello', 'costa').region, 'costa');
   assert.equal(pickVoiceLine('hello', 'amazonia').region, 'amazonia');
   assert.equal(pickVoiceLine('hello', 'galapagos').region, 'galapagos');
   assert.equal(getVoiceLineById('chapa_alert_1')?.category, 'chapa');
   assert.equal(getVoiceLineById('radio_news_1')?.category, 'radio');
+
+  // Verify shuffle-bag anti-repeat across 12 consecutive Sierra greetings
+  let prevId = '';
+  const seen = new Set<string>();
+  for (let i = 0; i < 12; i++) {
+    const line = pickVoiceLine('hello', 'sierra');
+    assert.notEqual(line.id, prevId);
+    seen.add(line.id);
+    prevId = line.id;
+  }
+  assert.ok(seen.size >= 8);
 });
 
 test('3D spatial voice mix attenuates with distance and pans left/right', () => {
@@ -175,8 +189,8 @@ test('Ecuadorian attractions (Chiva, Train, Equator, Swing, Gliders, Monigotes, 
   assert.equal(ecuadorRadio.getState().nowPlaying, '¡La Chiva Fiestera recorre Quito!');
 });
 
-test('OpenWorldChaos secret codes, EcuTok viral live, Mega-Ramps, Legends, Eruption, and Billboards work cleanly', () => {
-  assert.equal(MEGA_RAMPS.length, 4);
+test('OpenWorldChaos secret codes, EcuTok viral live, Legends, Eruption, and Billboards work cleanly', () => {
+  assert.equal(MEGA_RAMPS.length, 0);
   assert.ok(SECRET_CODES['5931']);
 
   const chaos = new OpenWorldChaos(() => 0);
@@ -191,7 +205,7 @@ test('OpenWorldChaos secret codes, EcuTok viral live, Mega-Ramps, Legends, Erupt
   assert.equal(chaos.hijackBillboard('billboard_quito', 'Martin'), true);
   assert.equal(chaos.findPrompt(0, -24, 12)?.kind, 'billboard');
   assert.equal(chaos.findPrompt(10, -12, 1.5)?.kind, 'cantuna');
-  assert.ok(chaos.checkMegaRamp(-90, -90, 18) !== null);
+  assert.equal(MEGA_RAMPS.length, 0);
   chaos.startDanceDuel(0, 0, 0);
   chaos.update(0.2, 2.0, 0, 0, 1.0);
 
@@ -200,11 +214,69 @@ test('OpenWorldChaos secret codes, EcuTok viral live, Mega-Ramps, Legends, Erupt
   chaos.dispose();
 });
 
-test('Helicopter, Speedboat, and ClipRecorder initialize cleanly', () => {
+test('Helicopter, Speedboat, 3D Vehicle Tuning, and ClipRecorder initialize cleanly', () => {
   const heli = buildEcuadorVehicleMesh('helicopter');
   assert.ok(heli.root.getObjectByName('HELI_ROTOR') !== undefined);
   const boat = buildEcuadorVehicleMesh('boat');
   assert.ok(boat.root.children.length > 4);
+  const taxi = buildEcuadorVehicleMesh('taxi');
+  applyVehicleTuning(taxi.root, { paintHex: 0x0ea5e9, neonHex: 0x38bdf8, spoiler: true });
+  assert.ok(taxi.root.getObjectByName('VEHICLE_NEON') !== undefined);
+  assert.ok(taxi.root.getObjectByName('VEHICLE_SPOILER') !== undefined);
   assert.equal(clipRecorder.getState().recording, false);
   assert.equal(clipRecorder.getState().remainingSec, 15);
+});
+
+test('Metro de Quito (subterranean), Articulated Trolebus corridor, Panamericana Toll Booths, and Banda de Pueblo parade work cleanly', () => {
+  assert.equal(METRO_STATIONS.length, 5);
+  assert.equal(TROLE_STOPS.length, 5);
+  const transit = new OpenWorldTransit(() => 0);
+  assert.equal(transit.findPrompt(-24, 18)?.kind, 'metro');
+  const next = transit.boardMetroAt('san_francisco');
+  assert.equal(next.id, 'la_carolina');
+  assert.equal(transit.metroY, METRO_TUNNEL_DEPTH);
+
+  assert.equal(transit.payToll('toll_sur'), true);
+  assert.equal(transit.payToll('toll_sur'), false);
+
+  let smashed = '';
+  transit.update(0.2, 2.0, -420, 740, 18, (name) => {
+    smashed = name;
+  });
+  assert.ok(smashed.includes('Guayaquil'));
+  assert.equal(transit.claimParadeBonus(), true);
+  transit.dispose();
+});
+
+test('TecniCar 593 garage, timed 3D Street Races, and night lighting work cleanly', () => {
+  assert.equal(STREET_RACES.length, 3);
+  const extras = new OpenWorldExtras(() => 0);
+  assert.equal(extras.isNearGarage(TECNICAR_GARAGE_POS.x, TECNICAR_GARAGE_POS.z), true);
+  assert.equal(extras.isNearGarage(500, 500), false);
+
+  const started = extras.startRace('panecillo');
+  assert.ok(started !== null);
+  assert.equal(extras.getActiveRaceHud()?.checkpointIdx, 0);
+
+  let finishedId = '';
+  for (const [cx, cz] of STREET_RACES[0].checkpoints) {
+    extras.update(0.5, 2.0, 21.5, cx, 0, cz, 0, true, undefined, (race) => {
+      finishedId = race.id;
+    });
+  }
+  assert.equal(finishedId, 'panecillo');
+  assert.equal(extras.getActiveRaceHud(), null);
+  extras.dispose();
+});
+
+test('Historical plaques across Ecuador and 3 Monument Coders Easter Egg work cleanly', () => {
+  assert.ok(HISTORICAL_PLAQUES.length >= 12);
+  const lore = new OpenWorldLoreAndCoders(() => 0);
+  assert.equal(lore.findNearbyPlaque(158, -10)?.id, 'lore_cuadro_taller');
+  assert.equal(lore.findNearbyPlaque(-18, 18)?.id, 'lore_metro');
+  assert.equal(lore.isNearCoders(CODERS_MONUMENT_POS.x, CODERS_MONUMENT_POS.z), true);
+  assert.equal(lore.triggerCodersReveal(), true);
+  assert.equal(lore.isCodersRevealing(), true);
+  lore.update(0.5, 1.0);
+  lore.dispose();
 });

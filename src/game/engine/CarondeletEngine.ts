@@ -6,7 +6,7 @@ import { OpenWorld } from './openWorld';
 import type { EcuadorEventKind } from './openWorldAttractions';
 import { evaluateDayNight } from './openWorldDayNight';
 import { WORLD_VENUES } from './openWorldLayout';
-import { buildEcuadorVehicleMesh, getVehicleDisplayName, type EcuadorVehicleKind } from './openWorldTraffic';
+import { applyVehicleTuning, buildEcuadorVehicleMesh, getVehicleDisplayName, type EcuadorVehicleKind, type VehicleTuningSpec } from './openWorldTraffic';
 import { WaterFx } from './waterFx';
 import { ambientDrivingAudio } from '../ambientDrivingAudio';
 import { ecuadorRadio, type RadioStationId } from '../radio';
@@ -462,7 +462,25 @@ export class CarondeletEngine {
   private glidePonchoRig: GlidePonchoRig3D | null = null;
   private freeRoamVehicle: 'foot' | 'bike' | 'kart' | EcuadorVehicleKind = 'foot';
   private playerVehicleBeams: THREE.Group | null = null;
+  private vehicleTuning: VehicleTuningSpec = { neonHex: null, spoiler: false };
+  private cockpitRig: THREE.Group | null = null;
+  private cockpitWheel: THREE.Group | null = null;
+  private vehiclePitch = 0;
+  private skidMarks: THREE.InstancedMesh | null = null;
+  private skidIndex = 0;
+  private skidDummy = new THREE.Object3D();
+  private lightningTimer = 7;
+  private lightningFlash = 0;
+  private petBarkCooldown = 0;
   private vehicleHealth = 100;
+  private ridingTrole = false;
+  private ridingMetro = false;
+  private cinematicCam = false;
+  private photoMode = false;
+  private photoYaw = 0.6;
+  private photoPitch = 0.22;
+  private photoDist = 8.5;
+  private dustCooldown = 0;
   private openWorldHour = 10.5;
   private activeEcuadorEvent: EcuadorEventKind = 'none';
   private ecuadorEventTimer = 0;
@@ -1063,6 +1081,282 @@ export class CarondeletEngine {
     this.emitHud(true);
   }
 
+  public tuneCurrentVehicle(patch: VehicleTuningSpec): void {
+    this.vehicleTuning = { ...this.vehicleTuning, ...patch };
+    if (this.playerBike) {
+      applyVehicleTuning(this.playerBike, this.vehicleTuning);
+      this.audio.playPickup();
+      this.spawnParticleBurst(this.px, this.py + 1.1, this.pz, 18, [patch.neonHex ?? 0x38bdf8, 0xfacc15], 3.8);
+      this.showCallout('TUNEO APLICADO EN EL GARAGE', '#38BDF8');
+    } else {
+      this.showCallout('SUBE A UN VEHÍCULO PARA TUNEARLO', '#FACC15');
+    }
+    this.emitHud(true);
+  }
+
+  public launchTricolorFirework(): void {
+    if (this.phase !== 'playing' || !this.openWorld) return;
+    const fx = this.px + Math.sin(this.pFacing) * 6;
+    const fz = this.pz + Math.cos(this.pFacing) * 6;
+    const fy = this.py + 16;
+    this.audio.playOnomatopoeia('boom');
+    this.spawnParticleBurst(fx, fy, fz, 34, [0xfacc15, 0x1d4ed8, 0xdc2626], 8.5);
+    this.openWorld.people.notifyEmote(this.px, this.pz);
+    this.openWorld.chaos.addViralViews(3500);
+    this.showCallout('VOLADOR TRICOLOR', '#FACC15');
+    this.emitHud(true);
+  }
+
+  public sprayCarnavalFoam(): void {
+    if (this.phase !== 'playing' || !this.openWorld) return;
+    const fx = Math.sin(this.pFacing);
+    const fz = Math.cos(this.pFacing);
+    this.spawnParticleBurst(this.px + fx * 2.2, this.py + 1.3, this.pz + fz * 2.2, 26, [0xffffff, 0xbae6fd, 0xa855f7], 6.0);
+    this.audio.playPickup();
+    this.openWorld.people.notifyEmote(this.px, this.pz);
+    const tripped = this.openWorld.wanted.tripNearby(this.px + fx * 2.5, this.pz + fz * 2.5, 7.5);
+    if (tripped > 0) {
+      this.openWorld.chaos.addViralViews(6200);
+      this.showCallout('CHAPA RESBALADO CON ESPUMA', '#A855F7');
+    } else {
+      this.showCallout('ESPUMA DE CARNAVAL', '#A855F7');
+    }
+    this.emitHud(true);
+  }
+
+  private spawnSkidMark(x: number, y: number, z: number, yaw: number): void {
+    if (!this.openWorld) return;
+    if (!this.skidMarks) {
+      const geo = new THREE.PlaneGeometry(0.32, 1.25);
+      geo.rotateX(-Math.PI / 2);
+      const mat = new THREE.MeshBasicMaterial({
+        color: 0x0b0f19,
+        transparent: true,
+        opacity: 0.48,
+        depthWrite: false,
+      });
+      this.skidMarks = new THREE.InstancedMesh(geo, mat, 48);
+      this.skidMarks.frustumCulled = false;
+      this.eraActorsGroup.add(this.skidMarks);
+    }
+    const rx = Math.cos(yaw) * 0.65;
+    const rz = -Math.sin(yaw) * 0.65;
+    for (const side of [-1, 1]) {
+      this.skidDummy.position.set(x + rx * side, y + 0.06, z + rz * side);
+      this.skidDummy.rotation.set(0, yaw, 0);
+      this.skidDummy.scale.setScalar(1);
+      this.skidDummy.updateMatrix();
+      this.skidMarks.setMatrixAt(this.skidIndex, this.skidDummy.matrix);
+      this.skidIndex = (this.skidIndex + 1) % 48;
+    }
+    this.skidMarks.instanceMatrix.needsUpdate = true;
+  }
+
+  private ensureCockpitRig(): THREE.Group {
+    if (this.cockpitRig) return this.cockpitRig;
+    const g = new THREE.Group();
+    g.name = 'COCKPIT_3D';
+    const dashMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.65, metalness: 0.35 });
+    const dash = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.38, 0.48), dashMat);
+    dash.position.set(0, -0.42, -0.78);
+    const gauge = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.42, 0.14),
+      new THREE.MeshBasicMaterial({ color: 0x38bdf8 }),
+    );
+    gauge.position.set(-0.24, -0.24, -0.53);
+    const wheel = new THREE.Group();
+    wheel.position.set(-0.24, -0.28, -0.56);
+    const rim = new THREE.Mesh(
+      new THREE.TorusGeometry(0.16, 0.022, 8, 20),
+      new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.4, metalness: 0.5 }),
+    );
+    const spoke = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.03, 0.02), dashMat);
+    const mark = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.04, 0.03), new THREE.MeshBasicMaterial({ color: 0xfacc15 }));
+    mark.position.y = 0.16;
+    wheel.add(rim, spoke, mark);
+    this.cockpitWheel = wheel;
+    g.add(dash, gauge, wheel);
+    g.visible = false;
+    this.camera.add(g);
+    if (!this.camera.parent) this.scene.add(this.camera);
+    this.cockpitRig = g;
+    return g;
+  }
+
+  public toggleCinematicCam(): void {
+    this.cinematicCam = !this.cinematicCam;
+    this.showCallout(this.cinematicCam ? 'CÁMARA CINEMATOGRÁFICA' : 'CÁMARA NORMAL', '#38BDF8');
+    this.emitHud(true);
+  }
+
+  public setPhoneOpen(open: boolean): void {
+    this.openWorld?.extras.setPhoneOpen(open);
+  }
+
+  public triggerCodersReveal(): void {
+    if (!this.openWorld || !this.isFreeRoam) return;
+    if (this.openWorld.lore.triggerCodersReveal()) {
+      this.audio.playPickup();
+      streetVoiceEngine.speakById('coders_proximamente', { x: 0, z: 8.85 }, { x: this.px, z: this.pz }, this.pFacing, 200);
+      this.spawnParticleBurst(0, this.py + 1.8, 8.85, 22, [0xc026d3, 0xfacc15, 0x38bdf8], 4.5);
+      this.showCallout('LOS 3 PROGRAMADORES: "¡PRÓXIMAMENTE!"', '#FACC15');
+      this.emitHud(true);
+    }
+  }
+
+  public togglePhotoMode(): void {
+    if (this.phase !== 'playing') return;
+    this.photoMode = !this.photoMode;
+    if (this.photoMode) {
+      this.photoYaw = this.pFacing + 0.65;
+      this.photoPitch = 0.2;
+      this.photoDist = this.isDriving() ? 9.5 : 5.5;
+      this.showCallout('MODO FOTO PRO · ORBITA Y CAPTURA', '#38BDF8');
+    } else {
+      this.showCallout('MODO FOTO CERRADO', '#94A3B8');
+    }
+    this.emitHud(true);
+  }
+
+  public adjustPhotoCamera(dYaw: number, dPitch: number, dDist: number): void {
+    if (!this.photoMode) return;
+    this.photoYaw += dYaw;
+    this.photoPitch = clamp(this.photoPitch + dPitch, -0.15, 1.15);
+    this.photoDist = clamp(this.photoDist + dDist, 2.5, 24);
+  }
+
+  public capturePhotoDataUrl(filterCss = 'none'): string | null {
+    try {
+      this.renderer.render(this.scene, this.camera);
+      const src = this.renderer.domElement;
+      const out = document.createElement('canvas');
+      out.width = src.width;
+      out.height = src.height;
+      const ctx = out.getContext('2d');
+      if (!ctx) return src.toDataURL('image/png');
+      ctx.filter = filterCss;
+      ctx.drawImage(src, 0, 0);
+      return out.toDataURL('image/png');
+    } catch {
+      return null;
+    }
+  }
+
+  public startStreetRace(id: 'panecillo' | 'malecon' | 'cotopaxi'): void {
+    if (!this.openWorld || !this.isFreeRoam) return;
+    const res = this.openWorld.extras.startRace(id);
+    if (!res) return;
+    if (this.freeRoamVehicle === 'foot' || this.freeRoamVehicle === 'bike') {
+      this.setFreeRoamVehicle('taxi');
+    }
+    this.placeInFreeWorld(res.startX, res.startY, res.startZ);
+    const nextCp = this.openWorld.extras.getNextCheckpointPos();
+    if (nextCp) this.openWorld.gps.setTarget(nextCp.x, nextCp.z, 0xfacc15);
+    this.audio.playStadiumHorn();
+    this.showCallout(`CARRERA: ${res.race.name.toUpperCase()}`, '#FACC15');
+    this.emitHud(true);
+  }
+
+  public cancelStreetRace(): void {
+    if (!this.openWorld) return;
+    this.openWorld.extras.cancelRace();
+    this.openWorld.gps.clear();
+    this.showCallout('CARRERA CANCELADA', '#94A3B8');
+    this.emitHud(true);
+  }
+
+  public useTecniCarGarage(): void {
+    if (!this.openWorld || !this.isFreeRoam) return;
+    if (this.walletPlatica < 25) {
+      this.showCallout('NECESITAS $25 PARA TECNICAR 593', '#EF4444');
+      return;
+    }
+    this.walletPlatica -= 25;
+    this.callbacks.onWalletChange(-25);
+    const palette = [0xef4444, 0x0ea5e9, 0x10b981, 0xfacc15, 0xa855f7, 0xf97316];
+    const paintHex = palette[Math.floor(Math.random() * palette.length)];
+    const neonHex = palette[Math.floor(Math.random() * palette.length)];
+    this.tuneCurrentVehicle({ paintHex, neonHex, spoiler: true });
+    this.vehicleHealth = 100;
+    const hadHeat = this.openWorld.wanted.getStars() > 0;
+    if (hadHeat) this.openWorld.wanted.clear();
+    this.audio.playPickup();
+    this.spawnParticleBurst(this.px, this.py + 1.2, this.pz, 28, [paintHex, neonHex, 0xffffff], 5.2);
+    this.showCallout(
+      hadHeat ? 'TECNICAR 593 · REPINTADO Y CHAPA DESPISTADA' : 'TECNICAR 593 · CARRO REPARADO Y TUNEADO',
+      '#10B981',
+    );
+    this.emitHud(true);
+  }
+
+  public exitMetro(): void {
+    if (!this.ridingMetro || !this.openWorld) return;
+    this.ridingMetro = false;
+    const st = this.openWorld.transit.nearestMetroStation();
+    const y = this.openWorld.groundY(st.x + 5, st.z + 5, 0);
+    this.placeInFreeWorld(st.x + 5, y, st.z + 5);
+    this.showCallout(`SALISTE EN ${st.name.toUpperCase()}`, '#38BDF8');
+    this.emitHud(true);
+  }
+
+  public exitTrole(): void {
+    if (!this.ridingTrole) return;
+    this.ridingTrole = false;
+    this.px += 3.2;
+    this.showCallout('BAJASTE DEL TROLEBÚS', '#38BDF8');
+    this.emitHud(true);
+  }
+
+  public triggerTransitAction(): void {
+    if (!this.openWorld || !this.isFreeRoam || this.phase !== 'playing') return;
+    if (this.ridingMetro) {
+      this.exitMetro();
+      return;
+    }
+    if (this.ridingTrole) {
+      this.exitTrole();
+      return;
+    }
+    if (this.openWorld.extras.isNearGarage(this.px, this.pz)) {
+      this.useTecniCarGarage();
+      return;
+    }
+    const prompt = this.openWorld.transit.findPrompt(this.px, this.pz);
+    if (!prompt) return;
+
+    if (prompt.kind === 'metro') {
+      const next = this.openWorld.transit.boardMetroAt(prompt.id);
+      if (this.freeRoamVehicle !== 'foot') this.exitFreeRoamVehicle();
+      this.ridingMetro = true;
+      if (this.openWorld.wanted.getStars() > 0) {
+        this.openWorld.wanted.clear();
+      }
+      this.audio.playPickup();
+      this.showCallout(`METRO SUBTERRÁNEO · PRÓXIMA: ${next.name.toUpperCase()}`, '#38BDF8');
+    } else if (prompt.kind === 'trole') {
+      if (this.freeRoamVehicle !== 'foot') this.exitFreeRoamVehicle();
+      this.ridingTrole = true;
+      this.audio.playPickup();
+      this.showCallout('A BORDO DEL TROLEBÚS · CORREDOR CENTRAL', '#10B981');
+    } else if (prompt.kind === 'toll') {
+      if (this.walletPlatica >= 1 && this.openWorld.transit.payToll(prompt.id)) {
+        this.walletPlatica -= 1;
+        this.callbacks.onWalletChange(-1);
+        this.audio.playPickup();
+        this.showCallout('PEAJE PAGADO ($1) · BUEN VIAJE', '#10B981');
+      }
+    } else if (prompt.kind === 'parade') {
+      if (this.openWorld.transit.claimParadeBonus()) {
+        this.walletPlatica += 30;
+        this.callbacks.onWalletChange(30);
+        this.triggerQuickEmote('diablada');
+        this.openWorld.chaos.addViralViews(7500);
+        this.showCallout('COMPARSA BANDA DE PUEBLO +$30', '#FACC15');
+      }
+    }
+    this.emitHud(true);
+  }
+
   public applySecretCode(code: string): { ok: boolean; title: string } {
     if (!this.openWorld) return { ok: false, title: 'Disponible solo en Modo Libre' };
     const res = this.openWorld.chaos.applySecretCode(code);
@@ -1293,6 +1587,7 @@ export class CarondeletEngine {
       this.eraActorsGroup.add(root);
       this.playerBike = root;
       this.playerVehicleBeams = beams;
+      applyVehicleTuning(root, this.vehicleTuning);
       if (next === 'helicopter') {
         this.py += 1.5;
         this.grounded = false;
@@ -1868,6 +2163,20 @@ export class CarondeletEngine {
         this.showCallout('¡GOOOL DE CASCARITA! +$25', '#22C55E');
         this.emitHud(true);
       },
+      onTollSmash: (tollName) => {
+        this.openWorld?.wanted.addHeat(1, `¡Volaste el ${tollName}!`, { x: this.px, z: this.pz }, this.pFacing);
+        this.openWorld?.chaos.addViralViews(6800);
+        this.spawnParticleBurst(this.px, this.py + 1.2, this.pz, 24, [0xef4444, 0xfacc15, 0xffffff], 5.5);
+        ecuadorRadio.announceLiveEvent(`¡Última hora! Se acaban de volar la barrera del ${tollName}.`);
+        this.emitHud(true);
+      },
+      onRoadblockSmash: () => {
+        this.audio.playOnomatopoeia('boom');
+        this.cameraTrauma = Math.max(this.cameraTrauma, 0.55);
+        this.spawnParticleBurst(this.px, this.py + 1.0, this.pz, 26, [0xf97316, 0xfacc15, 0xffffff], 6.0);
+        this.showCallout('¡ROMPISTE EL CONTROL POLICIAL!', '#F97316');
+        this.emitHud(true);
+      },
     });
     this.openWorld = openWorld;
     this.activeGig = null;
@@ -1880,6 +2189,10 @@ export class CarondeletEngine {
     this.openWorld.dispose();
     this.openWorld = null;
     this.activeGig = null;
+    this.ridingTrole = false;
+    this.ridingMetro = false;
+    this.cinematicCam = false;
+    this.photoMode = false;
     this.dayNightSummary = null;
     ecuadorRadio.stop();
     ambientDrivingAudio.stop();
@@ -3502,6 +3815,15 @@ export class CarondeletEngine {
     this.camLook.set(this.px, 1.8, this.pz - 2.4);
     this.camera.position.copy(this.camPos);
     this.camera.lookAt(this.camLook);
+    if (this.photoMode && this.phase === 'playing') {
+      const targetY = this.py + 1.35;
+      const cx = this.px + Math.sin(this.photoYaw) * Math.cos(this.photoPitch) * this.photoDist;
+      const cy = targetY + Math.sin(this.photoPitch) * this.photoDist;
+      const cz = this.pz + Math.cos(this.photoYaw) * Math.cos(this.photoPitch) * this.photoDist;
+      this.camera.position.set(cx, cy, cz);
+      this.camera.lookAt(this.px, targetY, this.pz);
+    }
+
     syncCharacterSkeletons();
     if (!this.sceneLoading) this.renderer.render(this.scene, this.camera);
     this.emitHud(true);
@@ -4568,7 +4890,12 @@ export class CarondeletEngine {
     const timeScale = this.slowMoTimer > 0 ? 0.28 : 1.0;
 
     const simDt =
-      this.phase === 'playing' && !this.sceneLoading && !this.activeDialogue && !this.cutscene && this.hitstopTimer <= 0
+      this.phase === 'playing' &&
+      !this.sceneLoading &&
+      !this.activeDialogue &&
+      !this.cutscene &&
+      !this.photoMode &&
+      this.hitstopTimer <= 0
         ? dt * timeScale
         : 0;
 
@@ -4827,6 +5154,15 @@ export class CarondeletEngine {
       this.emitHud(false);
     }
 
+    if (this.photoMode && this.phase === 'playing') {
+      const targetY = this.py + 1.35;
+      const cx = this.px + Math.sin(this.photoYaw) * Math.cos(this.photoPitch) * this.photoDist;
+      const cy = targetY + Math.sin(this.photoPitch) * this.photoDist;
+      const cz = this.pz + Math.cos(this.photoYaw) * Math.cos(this.photoPitch) * this.photoDist;
+      this.camera.position.set(cx, cy, cz);
+      this.camera.lookAt(this.px, targetY, this.pz);
+    }
+
     syncCharacterSkeletons();
     if (!this.sceneLoading) this.renderer.render(this.scene, this.camera);
     this.scheduleNextTick();
@@ -4884,7 +5220,18 @@ export class CarondeletEngine {
       }
       const pSpeed = Math.hypot(this.pvx, this.pvz);
       const inMotorVehicle = this.isDriving() && this.freeRoamVehicle !== 'bike';
-      this.openWorld.update(dt, this.elapsed, _v1.set(this.px, this.py, this.pz), this.pFacing, pSpeed, this.pvx, this.pvz, inMotorVehicle);
+      this.openWorld.update(dt, this.elapsed, _v1.set(this.px, this.py, this.pz), this.pFacing, pSpeed, this.pvx, this.pvz, inMotorVehicle, this.isRaining);
+
+      // 3D First-Person Cockpit Dashboard when driving in First-Person camera mode
+      const showCockpit = this.isDriving() && this.cameraMode === 'first' && this.freeRoamVehicle !== 'bike';
+      if (showCockpit || this.cockpitRig) {
+        const rig = this.ensureCockpitRig();
+        rig.visible = showCockpit;
+        if (showCockpit && this.cockpitWheel) {
+          const steer = clamp(this.joyX * -1.1, -1.1, 1.1);
+          this.cockpitWheel.rotation.z += (steer - this.cockpitWheel.rotation.z) * Math.min(1, dt * 10);
+        }
+      }
       this.openWorld.chaos.update(dt, this.elapsed, this.px, this.pz, this.openWorldHour, {
         onDamaScare: () => {
           this.walletPlatica += 40;
@@ -4903,22 +5250,7 @@ export class CarondeletEngine {
         },
       });
 
-      // Mega-Ramp slow-motion stunt launch
-      if (this.isDriving()) {
-        const ramp = this.openWorld.chaos.checkMegaRamp(this.px, this.pz, pSpeed);
-        if (ramp) {
-          const boost = this.openWorld.chaos.cheats.lunarGravity || this.openWorld.chaos.cheats.superLaunch ? 1.45 : 1;
-          this.pvy = 16.5 * boost;
-          this.grounded = false;
-          this.slowMoTimer = 2.0;
-          this.walletPlatica += 40;
-          this.callbacks.onWalletChange(40);
-          this.audio.playStadiumHorn();
-          this.spawnParticleBurst(this.px, this.py + 1.2, this.pz, 26, [0xfacc15, 0xf97316, 0x38bdf8], 5.5);
-          this.showCallout(`VUELO DEL CÓNDOR · ${ramp.name.toUpperCase()} +$40`, '#FACC15');
-          this.emitHud(true);
-        }
-      }
+      // Mega-ramps removed per user request for grounded Ecuadorian realism
 
       // Party Mode (5934): keep nearby crowd dancing
       if (this.openWorld.chaos.cheats.partyMode) {
@@ -4958,10 +5290,102 @@ export class CarondeletEngine {
       }
       const fog = this.scene.fog as THREE.FogExp2;
       fog.color.copy(dn.fogColor);
+      // Dynamic Speed LOD: slightly tighten fog density at >93 km/h so 60 FPS stays locked
+      const speedLodBoost = pSpeed > 26 ? 0.00055 : 0;
       const targetFog =
         (region === 'amazonia' ? 0.0027 : region === 'costa' || region === 'galapagos' ? 0.0017 : 0.0022) +
-        (dn.raining ? 0.00045 : 0);
+        (dn.raining ? 0.00045 : 0) +
+        speedLodBoost;
       fog.density += (targetFog - fog.density) * Math.min(1, dt * 2);
+
+      // Update TecniCar 593 Garage, Street Races & Night Streetlamps/Headlights
+      this.openWorld.extras.update(
+        dt,
+        this.elapsed,
+        this.openWorldHour,
+        this.px,
+        this.py,
+        this.pz,
+        this.pFacing,
+        inMotorVehicle,
+        (idx, total) => {
+          this.audio.playPickup();
+          const cp = this.openWorld?.extras.getNextCheckpointPos();
+          if (cp) this.openWorld?.gps.setTarget(cp.x, cp.z, 0xfacc15);
+          this.showCallout(`CHECKPOINT ${idx}/${total}`, '#38BDF8');
+          this.emitHud(true);
+        },
+        (race, timeSec, isRecord) => {
+          this.walletPlatica += race.reward;
+          this.callbacks.onWalletChange(race.reward);
+          this.openWorld?.gps.clear();
+          this.audio.playStadiumHorn();
+          this.spawnParticleBurst(this.px, this.py + 2, this.pz, 30, [0xfacc15, 0x38bdf8, 0x10b981], 6.0);
+          this.showCallout(
+            `${race.name.toUpperCase()} · ${timeSec.toFixed(1)}s ${isRecord ? '¡RÉCORD!' : ''} +$${race.reward}`,
+            '#FACC15',
+          );
+          this.emitHud(true);
+        },
+      );
+
+      // Terrain Drift Dust & Rain Splash Particles when driving fast
+      this.dustCooldown = Math.max(0, this.dustCooldown - dt);
+      if (inMotorVehicle && pSpeed > 11 && this.grounded && this.dustCooldown <= 0) {
+        this.dustCooldown = 0.14;
+        const splashColor = this.isRaining || region === 'costa' ? [0xbae6fd, 0xe0f2fe] : [0xd6b88e, 0xa88f6a];
+        this.spawnParticleBurst(
+          this.px - Math.sin(this.pFacing) * 2.1,
+          this.py + 0.28,
+          this.pz - Math.cos(this.pFacing) * 2.1,
+          3,
+          splashColor,
+          1.8,
+        );
+      }
+
+      // Ride inside the Subterranean Metro de Quito CAF train (1st-person interior view!)
+      if (this.ridingMetro) {
+        this.px = this.openWorld.transit.metroX;
+        this.py = this.openWorld.transit.metroY + 1.35;
+        this.pz = this.openWorld.transit.metroZ;
+        this.pFacing = this.openWorld.transit.metroYaw;
+        this.pvx = 0;
+        this.pvz = 0;
+        this.grounded = true;
+        this.camera.position.set(this.px, this.py + 0.65, this.pz);
+        this.camera.lookAt(
+          this.px + Math.sin(this.pFacing + 0.28) * 14,
+          this.py + 0.45,
+          this.pz + Math.cos(this.pFacing + 0.28) * 14,
+        );
+      }
+
+      // Ride inside the Articulated Trolebús cabin when boarded
+      if (this.ridingTrole) {
+        this.px = this.openWorld.transit.troleX;
+        this.py = this.openWorld.transit.troleY + 0.72;
+        this.pz = this.openWorld.transit.troleZ;
+        this.pFacing = this.openWorld.transit.troleYaw;
+        this.pvx = 0;
+        this.pvz = 0;
+        this.grounded = true;
+      }
+
+      // Cinematic Chase Camera override (sweeping low-angle film shots)
+      if (this.cinematicCam) {
+        const angle = this.pFacing + Math.PI * 0.72 + Math.sin(this.elapsed * 0.45) * 0.45;
+        const dist = this.freeRoamVehicle === 'helicopter' ? 18 : 11.5;
+        const height = this.freeRoamVehicle === 'helicopter' ? 5.5 : 3.2;
+        this.camPos.lerp(
+          _v2.set(this.px + Math.sin(angle) * dist, this.py + height, this.pz + Math.cos(angle) * dist),
+          Math.min(1, dt * 4.5),
+        );
+        this.camLook.lerp(_v3.set(this.px, this.py + 1.4, this.pz), Math.min(1, dt * 6));
+        this.camera.position.copy(this.camPos);
+        this.camera.lookAt(this.camLook);
+      }
+
       // Ride moving Andean Train or Chiva roof when standing on top
       const plat = this.openWorld.attractions.ridePlatformDelta(this.px, this.py, this.pz);
       if (plat && !this.isDriving()) {
@@ -4980,8 +5404,29 @@ export class CarondeletEngine {
         }
       }
       const isApagon = this.activeEcuadorEvent === 'apagon';
-      this.keyLight.intensity = isApagon ? 0.08 : dn.sunIntensity;
-      this.hemiLight.intensity = isApagon ? 0.14 : dn.hemiIntensity;
+      this.keyLight.intensity = isApagon ? 0.08 : dn.sunIntensity + this.lightningFlash * 2.8;
+      this.hemiLight.intensity = isApagon ? 0.14 : dn.hemiIntensity + this.lightningFlash * 0.7;
+
+      // Extreme Ecuadorian Weather: Amazonian thunderstorms (lightning + thunder) & Andean hail
+      this.lightningFlash = Math.max(0, this.lightningFlash - dt * 5.5);
+      if (dn.raining && (region === 'amazonia' || region === 'sierra')) {
+        this.lightningTimer -= dt;
+        if (this.lightningTimer <= 0) {
+          this.lightningTimer = region === 'amazonia' ? 6 + Math.random() * 8 : 11 + Math.random() * 12;
+          this.lightningFlash = 1.0;
+          ambientDrivingAudio.playThunder();
+        }
+        if (region === 'sierra' && Math.random() < 0.45) {
+          this.spawnParticleBurst(
+            this.px + (Math.random() - 0.5) * 18,
+            this.py + 9,
+            this.pz + (Math.random() - 0.5) * 18,
+            2,
+            [0xf8fafc, 0xe0f2fe],
+            2.4,
+          );
+        }
+      }
       this.openWorld.sky.update(this.px, this.pz, dn.hour, isApagon ? 1 : dn.nightFactor, dn.fogColor, dn.raining);
       this.openWorld.stalls.setNightFactor(isApagon ? 0 : dn.nightFactor);
       this.openWorld.traffic.setNightFactor(isApagon ? 1 : dn.nightFactor);
@@ -5531,17 +5976,26 @@ export class CarondeletEngine {
       const targetLean = clamp((-dYaw / Math.max(0.016, dt)) * 0.11, -0.34, 0.34) * leanScale;
       this.bikeLean += (targetLean - this.bikeLean) * (1 - Math.exp(-10 * dt));
       const hSpd = Math.hypot(this.pvx, this.pvz);
-      const { wFront, wBack, wheels, crank, pedals, steering } = this.playerBike.userData as {
+      const { wFront, wBack, wheels, crank, pedals, steering, tailMat } = this.playerBike.userData as {
         wFront?: THREE.Object3D;
         wBack?: THREE.Object3D;
         wheels?: THREE.Object3D[];
         crank?: THREE.Object3D;
         pedals?: THREE.Object3D[];
         steering?: THREE.Object3D;
+        tailMat?: THREE.MeshBasicMaterial;
       };
       const ride = this.rideState;
       const turbo = driving && (this.vehicleGas || this.keysHeld.has('ShiftLeft') || this.keysHeld.has('ShiftRight'));
       const braking = driving && (this.vehicleBrake || this.keysHeld.has('Space'));
+      if (tailMat) {
+        tailMat.color.setHex(braking ? 0xff1e1e : 0x7f1d1d);
+      }
+      const targetPitch = braking && hSpd > 2 ? -0.065 : turbo && hSpd > 3 ? 0.045 : 0;
+      this.vehiclePitch += (targetPitch - this.vehiclePitch) * (1 - Math.exp(-8 * dt));
+      if (braking && hSpd > 8 && this.grounded && this.freeRoamVehicle !== 'bike' && this.freeRoamVehicle !== 'helicopter' && this.freeRoamVehicle !== 'boat') {
+        this.spawnSkidMark(this.px, this.py, this.pz, this.pFacing);
+      }
       const pedaling = !braking && hSpd > 0.6 && (!driving || turbo || len > 0.05);
       if (pedaling) ride.crank = (ride.crank + Math.min(13, hSpd * 0.7) * dt) % (Math.PI * 2);
       else ride.crank += Math.sin(Math.PI / 2 - ride.crank) * Math.min(1, 5 * dt);
@@ -5568,9 +6022,26 @@ export class CarondeletEngine {
       }
       this.playerBike.position.set(this.px, this.py, this.pz);
       this.playerBike.rotation.y = this.pFacing;
+      this.playerBike.rotation.x = this.vehiclePitch;
       this.playerBike.rotation.z = this.bikeLean;
       this.playerRig.root.rotation.z = this.bikeLean * 0.85;
       if (rideKind) poseRiderRig(this.playerRig, rideKind, this.playerBike, ride);
+      if (
+        this.freeRoamVehicle === 'taxi' ||
+        this.freeRoamVehicle === 'pickup' ||
+        this.freeRoamVehicle === 'bus' ||
+        this.freeRoamVehicle === 'helicopter' ||
+        this.freeRoamVehicle === 'boat'
+      ) {
+        // Seat driver realistically inside the left driver seat with hands forward on steering wheel
+        const seatY = this.freeRoamVehicle === 'bus' ? 0.88 : this.freeRoamVehicle === 'pickup' ? 0.46 : 0.36;
+        const sideOffset = this.freeRoamVehicle === 'boat' || this.freeRoamVehicle === 'helicopter' ? 0 : -0.34;
+        this.playerRig.root.position.set(
+          this.px + Math.cos(this.pFacing) * sideOffset,
+          this.py + seatY,
+          this.pz - Math.sin(this.pFacing) * sideOffset,
+        );
+      }
       this.playerBike.visible = this.cameraMode !== 'first' || this.phase !== 'playing';
     } else {
       this.playerRig.root.rotation.z = 0;
@@ -5679,23 +6150,36 @@ export class CarondeletEngine {
                   : v === 'kart'
                     ? 3.6
                     : 2.4;
-    const turbo = this.vehicleGas || this.keysHeld.has('ShiftLeft') || this.keysHeld.has('ShiftRight');
-    const brake = this.vehicleBrake || this.keysHeld.has('Space');
-    const steering = len > 0.05;
-    const throttle = steering ? len : turbo ? 1 : 0;
-    const top = walkSpeed * speedMult * (turbo ? 1.2 : 1);
-    let target = brake ? 0 : top * throttle;
-    if (steering) {
-      let diff = Math.atan2(ix, iz) - this.driveHeading;
-      while (diff > Math.PI) diff -= Math.PI * 2;
-      while (diff < -Math.PI) diff += Math.PI * 2;
-      if (Math.abs(diff) > 2.2) target *= 0.3;
-      const turnRate = (isCarLike ? (brake ? 4.4 : 3.2) : 5.2) * (1 - 0.35 * Math.min(1, this.driveSpeed / 36));
-      this.driveHeading += clamp(diff * 6, -turnRate, turnRate) * dt;
+    // Realistic separate pedals & steering wheel:
+    // Turning the steering wheel NEVER auto-accelerates; only the Gas pedal (or W/Up) accelerates!
+    const gas = this.vehicleGas || this.keysHeld.has('KeyW') || this.keysHeld.has('ArrowUp');
+    const brake = this.vehicleBrake || this.keysHeld.has('KeyS') || this.keysHeld.has('ArrowDown') || this.keysHeld.has('Space');
+    const turbo = this.keysHeld.has('ShiftLeft') || this.keysHeld.has('ShiftRight');
+    const keySteer =
+      (this.keysHeld.has('KeyA') || this.keysHeld.has('ArrowLeft') ? 1 : 0) -
+      (this.keysHeld.has('KeyD') || this.keysHeld.has('ArrowRight') ? 1 : 0);
+    const steerInput = clamp(keySteer !== 0 ? keySteer : -this.joyX, -1, 1);
+
+    const top = walkSpeed * speedMult * (turbo ? 1.25 : 1);
+    let target = 0;
+    if (gas && !brake) {
+      target = top;
+    } else if (brake && !gas) {
+      // Brake smoothly to 0, then reverse slowly if already stopped/moving slowly
+      target = this.driveSpeed > 0.8 ? 0 : -Math.min(7.5, top * 0.28);
     }
-    const rate = brake ? (isCarLike ? 2.4 : 3.4) : target > this.driveSpeed ? (isCarLike ? 1.35 : 2.1) : 1.5;
+
+    // Steer ONLY when moving (realistic car physics; bikes/motos/boats/helis can pivot gently)
+    const canSteer = !isCarLike || Math.abs(this.driveSpeed) > 0.35;
+    if (Math.abs(steerInput) > 0.04 && canSteer) {
+      const revSign = this.driveSpeed < -0.2 ? -1 : 1;
+      const turnRate = (isCarLike ? (brake ? 3.2 : 2.35) : 3.4) * (1 - 0.32 * Math.min(1, Math.abs(this.driveSpeed) / 36));
+      this.driveHeading += steerInput * turnRate * revSign * dt;
+    }
+
+    const rate = brake ? (isCarLike ? 3.6 : 4.2) : gas ? (isCarLike ? 1.6 : 2.4) : 1.1;
     this.driveSpeed += (target - this.driveSpeed) * (1 - Math.exp(-rate * dt));
-    const grip = 1 - Math.exp(-(isCarLike ? (brake ? 2 : 5.5) : 12) * dt);
+    const grip = 1 - Math.exp(-(isCarLike ? (brake ? 2.2 : 6.2) : 12) * dt);
     this.pvx += (Math.sin(this.driveHeading) * this.driveSpeed - this.pvx) * grip;
     this.pvz += (Math.cos(this.driveHeading) * this.driveSpeed - this.pvz) * grip;
     if (isCarLike && brake && this.grounded && this.driveSpeed > 9 && Math.random() < 0.4) {
@@ -8130,6 +8614,34 @@ export class CarondeletEngine {
           }
         }
       }
+      if (this.gliding || this.freeRoamVehicle === 'helicopter') {
+        const sideX = Math.cos(this.pFacing) * 2.6;
+        const sideZ = -Math.sin(this.pFacing) * 2.6;
+        this.petX += (this.px + sideX - this.petX) * Math.min(1, dt * 6);
+        this.petZ += (this.pz + sideZ - this.petZ) * Math.min(1, dt * 6);
+        pet.root.position.set(this.petX, this.py + 1.6 + Math.sin(this.elapsed * 4) * 0.25, this.petZ);
+        pet.root.rotation.y = this.pFacing;
+      }
+      return;
+    }
+
+    // Interactive Open-World Pet behaviors:
+    // 1) Co-pilot in vehicles (Firulais/Cuy/Tortuga sit beside you!)
+    // 2) Firulais barks to warn you when Chapa is chasing
+    this.petBarkCooldown = Math.max(0, this.petBarkCooldown - dt);
+    if (pet.petId === 'firulais' && this.openWorld && this.openWorld.wanted.getStars() > 0 && this.petBarkCooldown <= 0) {
+      this.petBarkCooldown = 7;
+      ambientDrivingAudio.playDogBark();
+      this.showCallout('FIRULAIS AVISA: CHAPA CERCA', '#FACC15');
+    }
+    if (this.isDriving() && this.freeRoamVehicle !== 'bike' && this.freeRoamVehicle !== 'moto') {
+      const rightX = Math.cos(this.pFacing) * 0.55;
+      const rightZ = -Math.sin(this.pFacing) * 0.55;
+      this.petX = this.px + rightX;
+      this.petZ = this.pz + rightZ;
+      pet.root.position.set(this.petX, this.py + 1.05, this.petZ);
+      pet.root.rotation.y = this.pFacing;
+      if (pet.tail) pet.tail.rotation.z = Math.sin(this.elapsed * 18) * 0.55;
       return;
     }
 
@@ -8290,6 +8802,24 @@ export class CarondeletEngine {
       nearbyChaosPrompt: this.openWorld
         ? (this.openWorld.chaos.findPrompt(this.px, this.pz, this.openWorldHour)?.label ?? null)
         : null,
+      nearbyTransitPrompt: this.openWorld
+        ? (this.ridingMetro
+            ? `Salir del Metro (${this.openWorld.transit.metroCurrentStationName})`
+            : this.ridingTrole
+              ? 'Bajarse del Trolebús'
+              : this.openWorld.extras.isNearGarage(this.px, this.pz)
+                ? 'TecniCar 593 · Repintar y Bajar Chapa ($25)'
+                : (this.openWorld.transit.findPrompt(this.px, this.pz)?.label ?? null))
+        : null,
+      ridingTrole: this.ridingTrole,
+      ridingMetro: this.ridingMetro,
+      nearGarage: this.openWorld ? this.openWorld.extras.isNearGarage(this.px, this.pz) : false,
+      nearCoders: this.openWorld ? this.openWorld.lore.isNearCoders(this.px, this.pz) : false,
+      codersRevealing: this.openWorld ? this.openWorld.lore.isCodersRevealing() : false,
+      nearbyLorePlaque: this.openWorld ? this.openWorld.lore.findNearbyPlaque(this.px, this.pz) : null,
+      cinematicCam: this.cinematicCam,
+      photoMode: this.photoMode,
+      activeRace: this.openWorld ? this.openWorld.extras.getActiveRaceHud() : null,
       activeEcuadorEvent: this.activeEcuadorEvent,
       viral: this.openWorld ? this.openWorld.chaos.getViralState() : null,
       disasterActive: Boolean(this.openWorld && this.openWorld.chaos.disasterTimer > 0),

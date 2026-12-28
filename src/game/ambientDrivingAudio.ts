@@ -38,6 +38,52 @@ class AmbientDrivingAudio {
     if (muted) this.stop();
   }
 
+  /** Plays a deep rolling thunderstorm rumble using Web Audio API. */
+  public playThunder(): void {
+    if (this.muted || typeof window === 'undefined') return;
+    if (!this.ensureGraph() || !this.ctx || !this.noiseBuf) return;
+    const ctx = this.ctx;
+    const now = ctx.currentTime;
+    const src = ctx.createBufferSource();
+    src.buffer = this.noiseBuf;
+    src.loop = true;
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(160, now);
+    filter.frequency.exponentialRampToValueAtTime(55, now + 1.8);
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.linearRampToValueAtTime(0.28, now + 0.08);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 2.1);
+    src.connect(filter);
+    filter.connect(gain);
+    gain.connect(ctx.destination);
+    src.start(now);
+    src.stop(now + 2.2);
+  }
+
+  /** Plays a quick playful dog bark (Firulais warning about Chapa). */
+  public playDogBark(): void {
+    if (this.muted || typeof window === 'undefined') return;
+    if (!this.ensureGraph() || !this.ctx) return;
+    const ctx = this.ctx;
+    const now = ctx.currentTime;
+    for (const offset of [0, 0.19]) {
+      const osc = ctx.createOscillator();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(340, now + offset);
+      osc.frequency.exponentialRampToValueAtTime(190, now + offset + 0.11);
+      const gain = ctx.createGain();
+      gain.gain.setValueAtTime(0.0001, now + offset);
+      gain.gain.linearRampToValueAtTime(0.11, now + offset + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + offset + 0.12);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now + offset);
+      osc.stop(now + offset + 0.13);
+    }
+  }
+
   public stop(): void {
     this.running = false;
     const stopNode = (n: AudioScheduledSourceNode | null) => {
