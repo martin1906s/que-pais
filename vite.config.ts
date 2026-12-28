@@ -9,21 +9,20 @@ export default defineConfig(() => {
     plugins: [
       react(),
       tailwindcss(),
-      // Copies src/assets into dist/ so root-relative URLs like
-      // "/src/assets/images/..." (e.g. generate_image output) still resolve
-      // in production builds. Do not remove.
+      // Copies root /assets into dist/assets so any unbundled asset URLs still
+      // resolve in production builds.
       {
-        name: 'copy-unbundled-src-assets',
+        name: 'copy-unbundled-assets',
         apply: 'build',
         closeBundle(error?: Error): void {
           if (error) {
             return;
           }
           const distDir = path.resolve(__dirname, 'dist');
-          const srcAssets = path.resolve(__dirname, 'src/assets');
-          const distAssets = path.resolve(distDir, 'src/assets');
-          if (fs.existsSync(distDir) && fs.existsSync(srcAssets)) {
-            fs.cpSync(srcAssets, distAssets, {recursive: true, force: true});
+          const rootAssets = path.resolve(__dirname, 'assets');
+          const distAssets = path.resolve(distDir, 'assets');
+          if (fs.existsSync(distDir) && fs.existsSync(rootAssets)) {
+            fs.cpSync(rootAssets, distAssets, {recursive: true, force: true});
           }
         },
       },
@@ -49,6 +48,8 @@ export default defineConfig(() => {
       dedupe: ['react', 'react-dom'],
       alias: {
         '@': path.resolve(__dirname, '.'),
+        '@assets': path.resolve(__dirname, 'assets'),
+        '@content': path.resolve(__dirname, 'content'),
       },
     },
     server: {

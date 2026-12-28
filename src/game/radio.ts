@@ -85,7 +85,7 @@ function discoverLicensedSongs(): LicensedSong[] {
       glob?: (pattern: string, opts: { eager: true; import: 'default' }) => Record<string, string>;
     };
     if (typeof meta.glob !== 'function') return [];
-    const mods = meta.glob('../assets/music/licensed/*.mp3', { eager: true, import: 'default' });
+    const mods = meta.glob('../../assets/music/licensed/*.mp3', { eager: true, import: 'default' });
     return Object.entries(mods)
       .sort(([a], [b]) => a.localeCompare(b))
       .map(([path, url]) => {

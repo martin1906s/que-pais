@@ -14,15 +14,15 @@ import { getCobblePhotoTextures, getRoofPhotoTextures } from './photoTextures';
 
 type PackId = 'sierra' | 'costa_nat' | 'urban_mem' | 'hd' | 'hd2' | 'hd3';
 
-const SIERRA_URL = new URL('../../assets/models/pack_landmarks_sierra.glb', import.meta.url).href;
-const COSTA_NAT_URL = new URL('../../assets/models/pack_landmarks_costa_nat.glb', import.meta.url).href;
-const URBAN_MEM_URL = new URL('../../assets/models/pack_landmarks_urban_mem.glb', import.meta.url).href;
+const SIERRA_URL = new URL('../../../assets/models/pack_landmarks_sierra.glb', import.meta.url).href;
+const COSTA_NAT_URL = new URL('../../../assets/models/pack_landmarks_costa_nat.glb', import.meta.url).href;
+const URBAN_MEM_URL = new URL('../../../assets/models/pack_landmarks_urban_mem.glb', import.meta.url).href;
 /** Semi-realistic HD landmarks built in Spline (Carondelet, Panecillo, Mitad del Mundo, Las Peñas). */
-const HD_URL = new URL('../../assets/models/pack_landmarks_hd.glb', import.meta.url).href;
+const HD_URL = new URL('../../../assets/models/pack_landmarks_hd.glb', import.meta.url).href;
 /** Batch A, enterable with furnished interiors (Basílica, Catedral de Cuenca, Quilotoa, Casa del Árbol). */
-const HD2_URL = new URL('../../assets/models/pack_landmarks_hd2.glb', import.meta.url).href;
+const HD2_URL = new URL('../../../assets/models/pack_landmarks_hd2.glb', import.meta.url).href;
 /** Rebuilt with real interiors at real scale (Carondelet, Cerro Santa Ana / Las Peñas, Panecillo). */
-const HD3_URL = new URL('../../assets/models/pack_landmarks_hd3.glb', import.meta.url).href;
+const HD3_URL = new URL('../../../assets/models/pack_landmarks_hd3.glb', import.meta.url).href;
 
 interface LandmarkSpec {
   pack: PackId;

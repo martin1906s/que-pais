@@ -6,9 +6,9 @@ import type { CharacterLook } from '../types';
 import type { AnimatedCharacterRig } from './characters';
 import { getClayNormalMap, getFeltTextures, getTweedTextures } from './photoTextures';
 
-const CHULLA_GLB_URL = new URL('../../assets/models/chulla_quiteno.glb', import.meta.url).href;
-const OUTFITS_GLB_URL = new URL('../../assets/models/pack_outfits_hats.glb', import.meta.url).href;
-const EXTRA_SKINS_GLB_URL = new URL('../../assets/models/pack_skins_extra.glb', import.meta.url).href;
+const CHULLA_GLB_URL = new URL('../../../assets/models/chulla_quiteno.glb', import.meta.url).href;
+const OUTFITS_GLB_URL = new URL('../../../assets/models/pack_outfits_hats.glb', import.meta.url).href;
+const EXTRA_SKINS_GLB_URL = new URL('../../../assets/models/pack_skins_extra.glb', import.meta.url).href;
 
 export type CharacterRole = 'hero' | 'leader' | 'informant' | 'enemy' | 'ally';
 

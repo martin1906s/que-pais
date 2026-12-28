@@ -22,7 +22,7 @@ Solo la rama principal (`main`) y la versión estable más reciente reciben corr
 Si encuentras un problema de seguridad (por ejemplo: exposición accidental de secretos, ejecución de código malicioso en el WebView de Android, XSS, fallos en los flujos de GitHub Actions o vulnerabilidades críticas en dependencias), repórtalo de forma privada a través de **GitHub Private Vulnerability Reporting**:
 
 1. Ve a la pestaña **Security** del repositorio en GitHub.
-2. Haz clic en **Advisories** → **Report a vulnerability** (o accede directamente a [`/security/advisories/new`](https://github.com/martin1906s/Cronicas-de-Carondelet/security/advisories/new)).
+2. Haz clic en **Advisories** → **Report a vulnerability** (o accede directamente a [`/security/advisories/new`](https://github.com/martin1906s/que-pais/security/advisories/new)).
 3. Incluye en tu reporte:
    - Descripción clara del problema y su impacto potencial.
    - Pasos reproducibles o prueba de concepto mínima.
