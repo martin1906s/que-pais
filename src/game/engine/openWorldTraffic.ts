@@ -1,0 +1,442 @@
+import * as THREE from 'three';
+import { WORLD_ROADS } from './openWorldLayout';
+import { streetVoiceEngine } from '../voiceEngine';
+
+export type EcuadorVehicleKind = 'taxi' | 'bus' | 'pickup' | 'moto';
+
+export interface TrafficDeps {
+  groundY: (x: number, z: number) => number;
+  onHorn?: (x: number, z: number) => void;
+  onCrash?: (heat: number, reason: string) => void;
+  lowPower: boolean;
+}
+
+interface TrafficCar {
+  kind: EcuadorVehicleKind;
+  root: THREE.Group;
+  headlights: THREE.MeshBasicMaterial;
+  active: boolean;
+  road: number;
+  vertex: number;
+  dir: number;
+  x: number;
+  y: number;
+  z: number;
+  yaw: number;
+  speed: number;
+  maxSpeed: number;
+  honkCooldown: number;
+  crashCooldown: number;
+}
+
+const SEGMENTS: [number, number][] = WORLD_ROADS.flatMap((road, r) =>
+  road.slice(1).map((_, i): [number, number] => [r, i]),
+);
+
+const LANE_OFFSET = 1.65;
+const SPAWN_MIN = 28;
+const SPAWN_MAX = 115;
+const DESPAWN_DIST = 135;
+
+const KIND_WEIGHTS: EcuadorVehicleKind[] = ['taxi', 'taxi', 'taxi', 'pickup', 'pickup', 'bus', 'moto', 'moto'];
+const KIND_SPEED: Record<EcuadorVehicleKind, number> = {
+  taxi: 10.5,
+  pickup: 9.8,
+  bus: 8.2,
+  moto: 12.2,
+};
+const KIND_LABEL: Record<EcuadorVehicleKind, string> = {
+  taxi: 'Taxi Amarillo',
+  pickup: 'Camioneta 4x4',
+  bus: 'Bus Interprovincial',
+  moto: 'Moto Urbana',
+};
+
+const pick = <T>(list: T[]): T => list[Math.floor(Math.random() * list.length)];
+const angleTo = (from: number, to: number): number => Math.atan2(Math.sin(to - from), Math.cos(to - from));
+
+export function getVehicleDisplayName(kind: EcuadorVehicleKind): string {
+  return KIND_LABEL[kind];
+}
+
+/**
+ * Builds a lightweight, stylized 3D Ecuadorian vehicle mesh with night headlights.
+ */
+export function buildEcuadorVehicleMesh(
+  kind: EcuadorVehicleKind,
+  isPolice = false,
+): { root: THREE.Group; headlights: THREE.MeshBasicMaterial } {
+  const root = new THREE.Group();
+  const headlights = new THREE.MeshBasicMaterial({ color: 0xfef08a });
+  const darkMat = new THREE.MeshLambertMaterial({ color: 0x1e293b });
+  const glassMat = new THREE.MeshLambertMaterial({ color: 0x93c5fd });
+  const tailMat = new THREE.MeshBasicMaterial({ color: 0xef4444 });
+
+  const addWheel = (x: number, y: number, z: number, r = 0.34, w = 0.24) => {
+    const wheel = new THREE.Mesh(new THREE.CylinderGeometry(r, r, w, 10), darkMat);
+    wheel.rotation.z = Math.PI / 2;
+    wheel.position.set(x, y, z);
+    root.add(wheel);
+  };
+
+  if (kind === 'moto') {
+    const bodyColor = isPolice ? 0x1d4ed8 : 0xdc2626;
+    const body = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.52, 1.55), new THREE.MeshLambertMaterial({ color: bodyColor }));
+    body.position.set(0, 0.62, 0);
+    root.add(body);
+    const handlebar = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.08, 0.1), darkMat);
+    handlebar.position.set(0, 1.02, 0.56);
+    root.add(handlebar);
+    const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.16, 0.08), headlights);
+    lamp.position.set(0, 0.86, 0.78);
+    root.add(lamp);
+    addWheel(0, 0.34, 0.58, 0.32, 0.16);
+    addWheel(0, 0.34, -0.58, 0.32, 0.16);
+    return { root, headlights };
+  }
+
+  if (kind === 'bus') {
+    const body = new THREE.Mesh(
+      new THREE.BoxGeometry(2.25, 2.05, 6.4),
+      new THREE.MeshLambertMaterial({ color: 0xf8fafc }),
+    );
+    body.position.set(0, 1.48, 0);
+    root.add(body);
+    // Ecuadorian tricolor stripe along the bus
+    const stripeY = new THREE.Mesh(new THREE.BoxGeometry(2.3, 0.22, 6.2), new THREE.MeshLambertMaterial({ color: 0xfacc15 }));
+    stripeY.position.set(0, 1.25, 0);
+    const stripeB = new THREE.Mesh(new THREE.BoxGeometry(2.3, 0.18, 6.2), new THREE.MeshLambertMaterial({ color: 0x1d4ed8 }));
+    stripeB.position.set(0, 1.04, 0);
+    const stripeR = new THREE.Mesh(new THREE.BoxGeometry(2.3, 0.16, 6.2), new THREE.MeshLambertMaterial({ color: 0xdc2626 }));
+    stripeR.position.set(0, 0.86, 0);
+    root.add(stripeY, stripeB, stripeR);
+    const windshield = new THREE.Mesh(new THREE.BoxGeometry(2.05, 0.85, 0.08), glassMat);
+    windshield.position.set(0, 1.88, 3.21);
+    root.add(windshield);
+    for (const sx of [-0.72, 0.72]) {
+      const l = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.22, 0.08), headlights);
+      l.position.set(sx, 0.85, 3.21);
+      root.add(l);
+      const t = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.2, 0.08), tailMat);
+      t.position.set(sx, 0.9, -3.21);
+      root.add(t);
+    }
+    addWheel(-1.05, 0.45, 1.95, 0.45, 0.3);
+    addWheel(1.05, 0.45, 1.95, 0.45, 0.3);
+    addWheel(-1.05, 0.45, -1.95, 0.45, 0.3);
+    addWheel(1.05, 0.45, -1.95, 0.45, 0.3);
+    return { root, headlights };
+  }
+
+  if (kind === 'pickup') {
+    const color = isPolice ? 0xf8fafc : 0x0f766e;
+    const base = new THREE.Mesh(new THREE.BoxGeometry(1.85, 0.72, 4.15), new THREE.MeshLambertMaterial({ color }));
+    base.position.set(0, 0.72, 0);
+    root.add(base);
+    const cabin = new THREE.Mesh(
+      new THREE.BoxGeometry(1.72, 0.74, 1.65),
+      new THREE.MeshLambertMaterial({ color: isPolice ? 0x1e3a8a : color }),
+    );
+    cabin.position.set(0, 1.42, 0.35);
+    root.add(cabin);
+    const glass = new THREE.Mesh(new THREE.BoxGeometry(1.58, 0.52, 1.7), glassMat);
+    glass.position.set(0, 1.44, 0.35);
+    root.add(glass);
+    for (const sx of [-0.62, 0.62]) {
+      const l = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.18, 0.08), headlights);
+      l.position.set(sx, 0.82, 2.09);
+      root.add(l);
+      const t = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.18, 0.08), tailMat);
+      t.position.set(sx, 0.82, -2.09);
+      root.add(t);
+    }
+    addWheel(-0.92, 0.38, 1.25, 0.38, 0.26);
+    addWheel(0.92, 0.38, 1.25, 0.38, 0.26);
+    addWheel(-0.92, 0.38, -1.25, 0.38, 0.26);
+    addWheel(0.92, 0.38, -1.25, 0.38, 0.26);
+    return { root, headlights };
+  }
+
+  // Default: Yellow Ecuadorian Taxi (or Police Sedan when isPolice=true)
+  const mainColor = isPolice ? 0xf8fafc : 0xfacc15;
+  const body = new THREE.Mesh(new THREE.BoxGeometry(1.78, 0.66, 3.85), new THREE.MeshLambertMaterial({ color: mainColor }));
+  body.position.set(0, 0.66, 0);
+  root.add(body);
+  const cabin = new THREE.Mesh(
+    new THREE.BoxGeometry(1.56, 0.64, 1.95),
+    new THREE.MeshLambertMaterial({ color: isPolice ? 0x1e3a8a : mainColor }),
+  );
+  cabin.position.set(0, 1.28, -0.1);
+  root.add(cabin);
+  const glass = new THREE.Mesh(new THREE.BoxGeometry(1.48, 0.44, 2.0), glassMat);
+  glass.position.set(0, 1.3, -0.1);
+  root.add(glass);
+
+  if (isPolice) {
+    const barL = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.14, 0.24), new THREE.MeshBasicMaterial({ color: 0xef4444 }));
+    barL.position.set(-0.24, 1.67, -0.1);
+    const barR = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.14, 0.24), new THREE.MeshBasicMaterial({ color: 0x3b82f6 }));
+    barR.position.set(0.24, 1.67, -0.1);
+    root.add(barL, barR);
+  } else {
+    // Classic yellow taxi sign + dark checkered side trim
+    const sign = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.18, 0.26), new THREE.MeshBasicMaterial({ color: 0xfef9c3 }));
+    sign.position.set(0, 1.68, 0.05);
+    const trim = new THREE.Mesh(new THREE.BoxGeometry(1.82, 0.12, 3.4), darkMat);
+    trim.position.set(0, 0.72, 0);
+    root.add(sign, trim);
+  }
+
+  for (const sx of [-0.58, 0.58]) {
+    const l = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.16, 0.08), headlights);
+    l.position.set(sx, 0.74, 1.94);
+    root.add(l);
+    const t = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.16, 0.08), tailMat);
+    t.position.set(sx, 0.74, -1.94);
+    root.add(t);
+  }
+  addWheel(-0.88, 0.34, 1.18, 0.34, 0.24);
+  addWheel(0.88, 0.34, 1.18, 0.34, 0.24);
+  addWheel(-0.88, 0.34, -1.18, 0.34, 0.24);
+  addWheel(0.88, 0.34, -1.18, 0.34, 0.24);
+  return { root, headlights };
+}
+
+export class OpenWorldTraffic {
+  readonly group = new THREE.Group();
+  private cars: TrafficCar[] = [];
+  private activeCount = 0;
+  private readonly target: number;
+  private spawnTimer = 0;
+  private nightFactor = 0;
+
+  constructor(private deps: TrafficDeps) {
+    this.target = deps.lowPower ? 6 : 11;
+    this.group.name = 'OpenWorldTraffic';
+  }
+
+  setNightFactor(night: number): void {
+    this.nightFactor = Math.max(0, Math.min(1, night));
+    const hex = this.nightFactor > 0.35 ? 0xfef08a : 0xd6d3d1;
+    for (const car of this.cars) {
+      car.headlights.color.setHex(hex);
+    }
+  }
+
+  update(dt: number, player: THREE.Vector3, playerYaw: number, playerSpeed: number): void {
+    if (dt <= 0) return;
+    this.populate(dt, player);
+    for (const car of this.cars) {
+      if (!car.active) continue;
+      this.stepCar(car, dt, player, playerYaw, playerSpeed);
+    }
+  }
+
+  /**
+   * Returns the nearest traffic vehicle within boarding range (4.5 m), if any.
+   */
+  findBoardableVehicle(px: number, pz: number): { kind: EcuadorVehicleKind; label: string; dist: number; car: TrafficCar } | null {
+    let best: { kind: EcuadorVehicleKind; label: string; dist: number; car: TrafficCar } | null = null;
+    for (const car of this.cars) {
+      if (!car.active) continue;
+      const dist = Math.hypot(car.x - px, car.z - pz);
+      if (dist <= 4.6 && (!best || dist < best.dist)) {
+        best = { kind: car.kind, label: KIND_LABEL[car.kind], dist, car };
+      }
+    }
+    return best;
+  }
+
+  /**
+   * Claims a nearby traffic vehicle so the player can drive it away.
+   */
+  claimNearbyVehicle(px: number, pz: number): { kind: EcuadorVehicleKind; x: number; z: number; yaw: number } | null {
+    const found = this.findBoardableVehicle(px, pz);
+    if (!found) return null;
+    const { car } = found;
+    const out = { kind: car.kind, x: car.x, z: car.z, yaw: car.yaw };
+    this.despawn(car);
+    return out;
+  }
+
+  stats() {
+    return { active: this.activeCount, pooled: this.cars.length };
+  }
+
+  dispose(): void {
+    for (const car of this.cars) {
+      car.root.traverse((o) => {
+        const mesh = o as THREE.Mesh;
+        if (mesh.isMesh) {
+          mesh.geometry.dispose();
+          if (Array.isArray(mesh.material)) mesh.material.forEach((m) => m.dispose());
+          else mesh.material.dispose();
+        }
+      });
+    }
+    this.cars = [];
+    this.group.removeFromParent();
+  }
+
+  private populate(dt: number, player: THREE.Vector3): void {
+    this.spawnTimer -= dt;
+    if (this.spawnTimer > 0 || this.activeCount >= this.target) return;
+    this.spawnTimer = this.activeCount < this.target / 2 ? 0.15 : 0.65;
+
+    const offset = Math.floor(Math.random() * SEGMENTS.length);
+    for (let n = 0; n < SEGMENTS.length; n++) {
+      const [r, i] = SEGMENTS[(offset + n) % SEGMENTS.length];
+      const [ax, az] = WORLD_ROADS[r][i];
+      const [bx, bz] = WORLD_ROADS[r][i + 1];
+      const len = Math.hypot(bx - ax, bz - az);
+      if (len < 6) continue;
+      const ux = (bx - ax) / len;
+      const uz = (bz - az) / len;
+      const along = THREE.MathUtils.clamp((player.x - ax) * ux + (player.z - az) * uz, 0, len);
+      const nearDist = Math.hypot(ax + ux * along - player.x, az + uz * along - player.z);
+      if (nearDist > SPAWN_MAX - 10) continue;
+
+      const t = THREE.MathUtils.clamp(along + (Math.random() < 0.5 ? 1 : -1) * (SPAWN_MIN + Math.random() * 45), 0, len);
+      const dir = Math.random() < 0.5 ? 1 : -1;
+      const x = ax + ux * t - uz * LANE_OFFSET * dir;
+      const z = az + uz * t + ux * LANE_OFFSET * dir;
+      const dist = Math.hypot(x - player.x, z - player.z);
+      if (dist < SPAWN_MIN || dist > SPAWN_MAX) continue;
+      if (this.cars.some((c) => c.active && Math.hypot(c.x - x, c.z - z) < 12)) continue;
+
+      const kind = pick(KIND_WEIGHTS);
+      const car = this.acquire(kind);
+      car.active = true;
+      this.activeCount++;
+      car.road = r;
+      car.dir = dir;
+      car.vertex = dir > 0 ? i + 1 : i;
+      car.x = x;
+      car.z = z;
+      car.y = this.deps.groundY(x, z);
+      car.yaw = Math.atan2(ux * dir, uz * dir);
+      car.maxSpeed = KIND_SPEED[kind] * (0.85 + Math.random() * 0.3);
+      car.speed = car.maxSpeed * 0.7;
+      car.honkCooldown = 0;
+      car.crashCooldown = 0;
+      car.root.position.set(car.x, car.y, car.z);
+      car.root.rotation.y = car.yaw;
+      car.root.visible = true;
+      return;
+    }
+  }
+
+  private acquire(kind: EcuadorVehicleKind): TrafficCar {
+    const spare = this.cars.find((c) => !c.active && c.kind === kind);
+    if (spare) return spare;
+    const { root, headlights } = buildEcuadorVehicleMesh(kind);
+    headlights.color.setHex(this.nightFactor > 0.35 ? 0xfef08a : 0xd6d3d1);
+    this.group.add(root);
+    const car: TrafficCar = {
+      kind,
+      root,
+      headlights,
+      active: false,
+      road: 0,
+      vertex: 0,
+      dir: 1,
+      x: 0,
+      y: 0,
+      z: 0,
+      yaw: 0,
+      speed: 0,
+      maxSpeed: KIND_SPEED[kind],
+      honkCooldown: 0,
+      crashCooldown: 0,
+    };
+    this.cars.push(car);
+    return car;
+  }
+
+  private despawn(car: TrafficCar): void {
+    if (!car.active) return;
+    car.active = false;
+    car.root.visible = false;
+    this.activeCount = Math.max(0, this.activeCount - 1);
+  }
+
+  private stepCar(car: TrafficCar, dt: number, player: THREE.Vector3, playerYaw: number, playerSpeed: number): void {
+    car.honkCooldown = Math.max(0, car.honkCooldown - dt);
+    car.crashCooldown = Math.max(0, car.crashCooldown - dt);
+
+    const distToPlayer = Math.hypot(car.x - player.x, car.z - player.z);
+    if (distToPlayer > DESPAWN_DIST) {
+      this.despawn(car);
+      return;
+    }
+
+    const road = WORLD_ROADS[car.road];
+    const [bx, bz] = road[car.vertex];
+    const [ax, az] = road[THREE.MathUtils.clamp(car.vertex - car.dir, 0, road.length - 1)];
+    const segLen = Math.hypot(bx - ax, bz - az) || 1;
+    const tx = bx - ((bz - az) / segLen) * LANE_OFFSET * car.dir;
+    const tz = bz + ((bx - ax) / segLen) * LANE_OFFSET * car.dir;
+
+    const gx = tx - car.x;
+    const gz = tz - car.z;
+    const left = Math.hypot(gx, gz);
+    if (left < 2.2) {
+      if (car.vertex + car.dir < 0 || car.vertex + car.dir >= road.length) {
+        car.dir = -car.dir;
+      }
+      car.vertex = THREE.MathUtils.clamp(car.vertex + car.dir, 0, road.length - 1);
+    }
+
+    const desiredYaw = Math.atan2(gx, gz);
+    car.yaw += angleTo(car.yaw, desiredYaw) * Math.min(1, dt * 5.5);
+
+    // Check if player or another car is right in front -> brake & honk
+    const fx = Math.sin(car.yaw);
+    const fz = Math.cos(car.yaw);
+    const toPx = player.x - car.x;
+    const toPz = player.z - car.z;
+    const forwardDot = toPx * fx + toPz * fz;
+    const sideDist = Math.abs(toPx * fz - toPz * fx);
+    let blocked = forwardDot > 0 && forwardDot < 10.5 && sideDist < 2.4;
+
+    if (!blocked) {
+      for (const other of this.cars) {
+        if (!other.active || other === car) continue;
+        const ox = other.x - car.x;
+        const oz = other.z - car.z;
+        const ofwd = ox * fx + oz * fz;
+        const oside = Math.abs(ox * fz - oz * fx);
+        if (ofwd > 0 && ofwd < 9.5 && oside < 2.2) {
+          blocked = true;
+          break;
+        }
+      }
+    }
+
+    if (blocked) {
+      car.speed = Math.max(0, car.speed - 18 * dt);
+      if (forwardDot > 0 && forwardDot < 10.5 && sideDist < 2.4 && car.honkCooldown <= 0) {
+        car.honkCooldown = 4.5;
+        this.deps.onHorn?.(car.x, car.z);
+        streetVoiceEngine.speakCategory('driver', undefined, { x: car.x, z: car.z }, { x: player.x, z: player.z }, playerYaw, 2000);
+      }
+    } else {
+      car.speed = Math.min(car.maxSpeed, car.speed + 6.5 * dt);
+    }
+
+    // Light crash detection if player rams a traffic car fast
+    const hitRadius = car.kind === 'bus' ? 2.8 : car.kind === 'moto' ? 1.4 : 2.1;
+    if (distToPlayer < hitRadius && playerSpeed > 5.5 && car.crashCooldown <= 0) {
+      car.crashCooldown = 3.5;
+      car.speed = 0;
+      this.deps.onCrash?.(1, `¡Choque contra ${KIND_LABEL[car.kind]}!`);
+      streetVoiceEngine.speakCategory('driver', undefined, { x: car.x, z: car.z }, { x: player.x, z: player.z }, playerYaw, 800);
+    }
+
+    car.x += Math.sin(car.yaw) * car.speed * dt;
+    car.z += Math.cos(car.yaw) * car.speed * dt;
+    car.y = this.deps.groundY(car.x, car.z);
+    car.root.position.set(car.x, car.y, car.z);
+    car.root.rotation.y = car.yaw;
+  }
+}

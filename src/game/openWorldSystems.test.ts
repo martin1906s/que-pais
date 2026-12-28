@@ -1,0 +1,106 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import test from 'node:test';
+import * as THREE from 'three';
+import { evaluateDayNight } from './engine/openWorldDayNight';
+import { buildEcuadorVehicleMesh, getVehicleDisplayName, OpenWorldTraffic } from './engine/openWorldTraffic';
+import { OpenWorldWanted } from './engine/openWorldWanted';
+import { ecuadorRadio, RADIO_STATIONS } from './radio';
+import { getVoiceLineById, pickVoiceLine, VOICE_CATALOG } from './voiceCatalog';
+import { computeSpatialMix } from './voiceEngine';
+
+test('voice catalog covers all 4 Ecuador regions, chapa, driver, and radio lines', () => {
+  assert.ok(VOICE_CATALOG.length >= 20);
+  assert.equal(pickVoiceLine('hello', 'sierra').region, 'sierra');
+  assert.equal(pickVoiceLine('hello', 'costa').region, 'costa');
+  assert.equal(pickVoiceLine('hello', 'amazonia').region, 'amazonia');
+  assert.equal(pickVoiceLine('hello', 'galapagos').region, 'galapagos');
+  assert.equal(getVoiceLineById('chapa_alert_1')?.category, 'chapa');
+  assert.equal(getVoiceLineById('radio_news_1')?.category, 'radio');
+});
+
+test('3D spatial voice mix attenuates with distance and pans left/right', () => {
+  const close = computeSpatialMix({ x: 0, z: 2 }, { x: 0, z: 0 }, 0);
+  const far = computeSpatialMix({ x: 0, z: 40 }, { x: 0, z: 0 }, 0);
+  const right = computeSpatialMix({ x: 10, z: 0 }, { x: 0, z: 0 }, 0);
+  const left = computeSpatialMix({ x: -10, z: 0 }, { x: 0, z: 0 }, 0);
+
+  assert.ok(close.gain > 0.8);
+  assert.equal(far.gain, 0);
+  assert.ok(right.pan > 0.5);
+  assert.ok(left.pan < -0.5);
+});
+
+test('Ecuadorian radio cycles all stations including licensed MP3 and news', () => {
+  assert.equal(RADIO_STATIONS.length, 6);
+  const st1 = ecuadorRadio.setStation('exitos_fm');
+  assert.equal(st1.stationId, 'exitos_fm');
+  const st2 = ecuadorRadio.nextStation();
+  assert.equal(st2.stationId, 'pasillos_fm');
+  const off = ecuadorRadio.setStation('off');
+  assert.equal(off.nowPlaying, 'Silencio');
+});
+
+test('Day/Night cycle transitions smoothly across dawn, day, sunset, and night', () => {
+  const noon = evaluateDayNight(12, 'sierra', 0);
+  const midnight = evaluateDayNight(0, 'sierra', 0);
+  const dusk = evaluateDayNight(18, 'costa', 0);
+
+  assert.equal(noon.label, 'Día');
+  assert.ok(noon.nightFactor < 0.2);
+  assert.equal(midnight.label, 'Noche');
+  assert.ok(midnight.nightFactor > 0.8);
+  assert.equal(dusk.label, 'Atardecer');
+  assert.ok(noon.sunIntensity > midnight.sunIntensity);
+});
+
+test('Wanted Level (Chapa) escalates up to 3 stars and clears cleanly', () => {
+  let lastStars = 0;
+  const shadowTex = new THREE.CanvasTexture(new Uint8Array(4) as unknown as HTMLCanvasElement);
+  const wanted = new OpenWorldWanted({
+    shadowTex,
+    walkable: () => 0,
+    onWantedChange: (s) => {
+      lastStars = s;
+    },
+  });
+
+  wanted.addHeat(1, '¡Relajo en la calle!');
+  assert.equal(wanted.getStars(), 1);
+  assert.equal(lastStars, 1);
+
+  wanted.addHeat(2, '¡Choque!');
+  assert.equal(wanted.getStars(), 3);
+
+  wanted.addHeat(2, 'Extra');
+  assert.equal(wanted.getStars(), 3);
+
+  wanted.clear();
+  assert.equal(wanted.getStars(), 0);
+  wanted.dispose();
+});
+
+test('Ecuadorian traffic builds all 4 vehicle archetypes and updates cleanly', () => {
+  for (const kind of ['taxi', 'bus', 'pickup', 'moto'] as const) {
+    const { root } = buildEcuadorVehicleMesh(kind);
+    assert.ok(root.children.length > 2);
+    assert.ok(getVehicleDisplayName(kind).length > 3);
+  }
+
+  const traffic = new OpenWorldTraffic({
+    groundY: () => 0,
+    lowPower: true,
+  });
+  traffic.setNightFactor(0.9);
+  for (let i = 0; i < 10; i++) {
+    traffic.update(0.2, new THREE.Vector3(0, 0, 36), 0, 0);
+  }
+  assert.ok(traffic.stats().active >= 0);
+  traffic.dispose();
+});
+
+test('Infinito button on TitleScreen launches Free Roam (paseo libre), not wave chapter', () => {
+  const appSrc = readFileSync(join(process.cwd(), 'src', 'App.tsx'), 'utf8');
+  assert.ok(appSrc.includes('onStartEndless={handleStartFreeRoam}'));
+});

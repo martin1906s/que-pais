@@ -3,7 +3,12 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { getLandmarkWalk, getPendingLandmark, landmarkLocalToWorld, LANDMARK_STEP, type LandmarkWalk } from './glbLandmarks';
 import { LandmarkNpcs } from './landmarkNpcs';
 import { OpenWorld } from './openWorld';
+import { evaluateDayNight } from './openWorldDayNight';
+import { WORLD_VENUES } from './openWorldLayout';
+import { buildEcuadorVehicleMesh, getVehicleDisplayName, type EcuadorVehicleKind } from './openWorldTraffic';
 import { WaterFx } from './waterFx';
+import { ecuadorRadio, type RadioStationId } from '../radio';
+import { streetVoiceEngine } from '../voiceEngine';
 import { SWIM_FROM, VENUE_SURFACE, VENUE_WATER, venueWaterDepth, WADE_FROM } from '../water';
 import { ARCADE_COCHES_ERA, ARCADE_ECUAVOLEY_ERA } from '../arcadeEras';
 import { EcuadorAudioSynth } from '../audio';
@@ -453,7 +458,10 @@ export class CarondeletEngine {
   private airJumpsLeft = 1;
   private gliding = false;
   private glidePonchoRig: GlidePonchoRig3D | null = null;
-  private freeRoamVehicle: 'foot' | 'bike' | 'kart' = 'foot';
+  private freeRoamVehicle: 'foot' | 'bike' | 'kart' | EcuadorVehicleKind = 'foot';
+  private openWorldHour = 10.5;
+  private dayNightSummary: { hour: number; clockText: string; label: string; weatherText: string; raining: boolean } | null = null;
+  private activeGig: { kind: 'taxi' | 'delivery'; title: string; targetName: string; tx: number; tz: number; reward: number } | null = null;
   private driveSpeed = 0;
   private driveHeading = 0;
   private driveCamBlend = 0;
@@ -898,15 +906,88 @@ export class CarondeletEngine {
     this.glidePonchoRig = poncho;
   }
 
-  /** A4 — Cycle mount (Foot -> Road Bike -> Custom Wooden Kart) during Free Roam */
+  /** A4 — Cycle mount (Foot -> Taxi -> Moto -> Bike -> Kart) during Free Roam */
   public toggleFreeRoamVehicle(): void {
-    this.mountFreeRoamVehicle(
-      this.freeRoamVehicle === 'foot'
-        ? 'bike'
-        : this.freeRoamVehicle === 'bike'
-          ? 'kart'
-          : 'foot',
-    );
+    const order: Array<'foot' | 'bike' | 'kart' | EcuadorVehicleKind> = ['foot', 'taxi', 'moto', 'pickup', 'bus', 'bike', 'kart'];
+    const idx = order.indexOf(this.freeRoamVehicle);
+    this.mountFreeRoamVehicle(order[(idx + 1) % order.length]);
+  }
+
+  public setFreeRoamVehicle(next: 'foot' | 'bike' | 'kart' | EcuadorVehicleKind): void {
+    this.mountFreeRoamVehicle(next);
+  }
+
+  public boardNearbyVehicle(): boolean {
+    if (!this.openWorld || !this.isFreeRoam || this.phase !== 'playing') return false;
+    const claimed = this.openWorld.traffic.claimNearbyVehicle(this.px, this.pz);
+    if (!claimed) return false;
+    this.px = claimed.x;
+    this.pz = claimed.z;
+    this.pFacing = claimed.yaw;
+    this.mountFreeRoamVehicle(claimed.kind);
+    return true;
+  }
+
+  public greetNearbyPed(): void {
+    if (!this.openWorld || this.phase !== 'playing') return;
+    if (this.openWorld.people.greetNearest()) {
+      this.triggerQuickEmote('saludo');
+    }
+  }
+
+  public provokeNearbyPed(): void {
+    if (!this.openWorld || this.phase !== 'playing') return;
+    if (this.openWorld.people.provokeNearest()) {
+      this.audio.playOnomatopoeia('chuta');
+      this.showCallout('¡SE ARMÓ EL RELAJO!', '#EF4444');
+    }
+  }
+
+  public nextRadioStation(): void {
+    const st = ecuadorRadio.nextStation();
+    this.showCallout(`📻 ${st.freq} · ${st.stationName}`, st.color);
+    this.emitHud(true);
+  }
+
+  public setRadioStation(id: RadioStationId): void {
+    const st = ecuadorRadio.setStation(id);
+    this.showCallout(`📻 ${st.freq} · ${st.stationName}`, st.color);
+    this.emitHud(true);
+  }
+
+  public cycleTimeOfDay(): void {
+    this.openWorldHour = (this.openWorldHour + 4) % 24;
+    if (this.openWorld) {
+      const dn = evaluateDayNight(this.openWorldHour, this.openWorld.regionAt(this.px, this.pz), this.elapsed);
+      this.showCallout(`🕒 ${dn.clockText} · ${dn.label}`, '#38BDF8');
+    }
+    this.emitHud(true);
+  }
+
+  public startStreetGig(kind: 'taxi' | 'delivery'): void {
+    if (!this.openWorld || !this.isFreeRoam || this.phase !== 'playing') return;
+    const candidates = WORLD_VENUES.filter((v) => {
+      const d = Math.hypot(v.x - this.px, v.z - this.pz);
+      return d > 110 && d < 950;
+    });
+    const pool = candidates.length > 0 ? candidates : WORLD_VENUES.filter((v) => Math.hypot(v.x - this.px, v.z - this.pz) > 60);
+    const target = pool[Math.floor(Math.random() * pool.length)] ?? WORLD_VENUES[1];
+    const reward = kind === 'taxi' ? 45 : 35;
+    this.activeGig = {
+      kind,
+      title: kind === 'taxi' ? `Carrera a ${target.name}` : `Delivery a ${target.name}`,
+      targetName: target.name,
+      tx: target.x,
+      tz: target.z,
+      reward,
+    };
+    if (kind === 'taxi' && this.freeRoamVehicle === 'foot') {
+      this.mountFreeRoamVehicle('taxi');
+    } else if (kind === 'delivery' && this.freeRoamVehicle === 'foot') {
+      this.mountFreeRoamVehicle('moto');
+    }
+    this.showCallout(`📍 ${this.activeGig.title.toUpperCase()} (+$${reward})`, '#10B981');
+    this.emitHud(true);
   }
 
   public exitFreeRoamVehicle(): void {
@@ -922,7 +1003,9 @@ export class CarondeletEngine {
   public triggerVehicleHorn(): void {
     if (!this.isDriving() || this.phase !== 'playing') return;
     if (this.freeRoamVehicle === 'bike') this.audio.playBikeBell();
+    else if (this.freeRoamVehicle === 'bus') this.audio.playStadiumHorn();
     else this.audio.playKartHorn();
+    this.openWorld?.people.notifyHorn(this.px, this.pz);
     void hapticTap('light');
   }
 
@@ -930,7 +1013,7 @@ export class CarondeletEngine {
     return this.isFreeRoam && this.freeRoamVehicle !== 'foot';
   }
 
-  private mountFreeRoamVehicle(next: 'foot' | 'bike' | 'kart'): void {
+  private mountFreeRoamVehicle(next: 'foot' | 'bike' | 'kart' | EcuadorVehicleKind): void {
     if (!this.isFreeRoam || this.phase !== 'playing') return;
     if (this.playerBike) {
       this.eraActorsGroup.remove(this.playerBike);
@@ -956,6 +1039,13 @@ export class CarondeletEngine {
       this.eraActorsGroup.add(kart);
       this.playerBike = kart;
       this.showCallout(`¡COCHE DE MADERA #${this.kartDorsalNumber}!`, '#FACC15');
+    } else if (next === 'taxi' || next === 'bus' || next === 'pickup' || next === 'moto') {
+      const { root } = buildEcuadorVehicleMesh(next);
+      root.position.set(this.px, 0, this.pz);
+      root.rotation.y = this.pFacing;
+      this.eraActorsGroup.add(root);
+      this.playerBike = root;
+      this.showCallout(`¡AL VOLANTE: ${getVehicleDisplayName(next).toUpperCase()}!`, '#FACC15');
     } else {
       this.showCallout('A PIE · PASEO LIBRE', '#38BDF8');
     }
@@ -1417,7 +1507,7 @@ export class CarondeletEngine {
   }
 
   public fastTravel(venue: VenueTheme): void {
-    const spot = this.openWorld?.fastTravel(venue);
+    const spot = this.openWorld?.fastTravel(venue, true);
     if (!spot) return;
     this.placeInFreeWorld(spot.x, spot.y, spot.z);
     this.emitHud(true);
@@ -1463,8 +1553,32 @@ export class CarondeletEngine {
         this.showCallout(delta ? `${title} ${delta > 0 ? '+' : '-'}$${Math.abs(Math.round(delta))}` : title, '#FACC15');
         this.emitHud(true);
       },
+      onWantedChange: (stars, reason) => {
+        this.audio.playOnomatopoeia('sirena');
+        this.showCallout(`★`.repeat(stars) + ` ${reason ?? '¡TE BUSCA EL CHAPA!'}`, '#EF4444');
+        this.emitHud(true);
+      },
+      onBusted: (finePlatica) => {
+        const delta = -Math.min(this.walletPlatica, finePlatica);
+        this.walletPlatica += delta;
+        this.callbacks.onWalletChange(delta);
+        this.audio.playOnomatopoeia('sirena');
+        this.showCallout(`¡MULTADO POR EL CHAPA! -$${Math.abs(delta)}`, '#EF4444');
+        this.emitHud(true);
+      },
+      onEscaped: (bonusPlatica) => {
+        this.walletPlatica += bonusPlatica;
+        this.callbacks.onWalletChange(bonusPlatica);
+        this.audio.playPickup();
+        this.showCallout(`¡ESCAPASTE DEL CHAPA! +$${bonusPlatica}`, '#10B981');
+        this.emitHud(true);
+      },
+      onTrafficHorn: () => {
+        this.audio.playKartHorn();
+      },
     });
     this.openWorld = openWorld;
+    this.activeGig = null;
     this.placeInFreeWorld(PLAYER_SPAWN.x, openWorld.spawnY, PLAYER_SPAWN.z);
     this.holdSceneUntilReady(openWorld.spawnReady);
   }
@@ -1473,6 +1587,10 @@ export class CarondeletEngine {
     if (!this.openWorld) return;
     this.openWorld.dispose();
     this.openWorld = null;
+    this.activeGig = null;
+    this.dayNightSummary = null;
+    ecuadorRadio.stop();
+    streetVoiceEngine.stopAll();
     this.camera.far = 240;
     this.camera.updateProjectionMatrix();
   }
@@ -1682,6 +1800,7 @@ export class CarondeletEngine {
     if (this.phase !== 'playing' || this.activeDialogue || this.cutscene) return;
     this.quickEmote = emote;
     this.quickEmoteTimer = 2.6;
+    this.openWorld?.people.notifyEmote(this.px, this.pz);
     if (this.handFlagMesh) {
       this.handFlagMesh.parent?.remove(this.handFlagMesh);
       this.handFlagMesh = null;
@@ -3099,6 +3218,8 @@ export class CarondeletEngine {
   public toggleMute(): boolean {
     const next = this.audio.toggleMute();
     historicalAudio.setMuted(next);
+    streetVoiceEngine.setMuted(next);
+    ecuadorRadio.setMuted(next);
     return next;
   }
 
@@ -3989,7 +4110,8 @@ export class CarondeletEngine {
     }
 
     if (code === 'KeyR' && !e.repeat && this.phase === 'playing') {
-      this.toggleHistoricalAudio();
+      if (this.isFreeRoam) this.nextRadioStation();
+      else this.toggleHistoricalAudio();
       return;
     }
 
@@ -3998,6 +4120,10 @@ export class CarondeletEngine {
       if (code === 'KeyH') this.triggerVehicleHorn();
       else this.exitFreeRoamVehicle();
       return;
+    }
+
+    if (code === 'KeyF' && !e.repeat && this.phase === 'playing' && this.isFreeRoam && !this.isDriving()) {
+      if (this.boardNearbyVehicle()) return;
     }
 
     if (code === 'KeyH' && !e.repeat && this.phase === 'playing') {
@@ -4426,7 +4552,43 @@ export class CarondeletEngine {
     this.followSun();
     this.placeLandmarkTargets(era.venue);
     if (this.openWorld) {
-      this.openWorld.update(dt, this.elapsed, _v1.set(this.px, this.py, this.pz));
+      const pSpeed = Math.hypot(this.pvx, this.pvz);
+      this.openWorld.update(dt, this.elapsed, _v1.set(this.px, this.py, this.pz), this.pFacing, pSpeed);
+
+      // Progressive Day/Night cycle & regional weather in Open World
+      this.openWorldHour = (this.openWorldHour + dt / 25) % 24;
+      const region = this.openWorld.regionAt(this.px, this.pz);
+      const dn = evaluateDayNight(this.openWorldHour, region, this.elapsed);
+      this.dayNightSummary = {
+        hour: dn.hour,
+        clockText: dn.clockText,
+        label: dn.label,
+        weatherText: dn.weatherText,
+        raining: dn.raining,
+      };
+      this.isRaining = dn.raining;
+      this.scene.background = dn.skyColor;
+      (this.scene.fog as THREE.FogExp2).color.copy(dn.fogColor);
+      this.keyLight.intensity = dn.sunIntensity;
+      this.hemiLight.intensity = dn.hemiIntensity;
+      this.openWorld.traffic.setNightFactor(dn.nightFactor);
+
+      // Street Gig (Encargo) arrival check
+      if (this.activeGig) {
+        const distGig = Math.hypot(this.activeGig.tx - this.px, this.activeGig.tz - this.pz);
+        if (distGig < 26) {
+          const reward = this.activeGig.reward;
+          const targetName = this.activeGig.targetName;
+          this.activeGig = null;
+          this.walletPlatica += reward;
+          this.stats.platica += reward;
+          this.callbacks.onWalletChange(reward);
+          this.audio.playPickup();
+          this.spawnParticleBurst(this.px, this.py + 1.5, this.pz, 22, [0x10b981, 0xfacc15], 4.5);
+          this.showCallout(`¡ENCARGO COMPLETADO EN ${targetName.toUpperCase()}! +$${reward}`, '#10B981');
+          this.emitHud(true);
+        }
+      }
     } else {
       this.landmarkNpcs.update(era.venue, dt, this.elapsed, _v1.set(this.px, this.py, this.pz), this.eraActorsGroup, this.shadowTex, () => [
         ...this.objectives.map((o) => o.spec),
@@ -4979,27 +5141,30 @@ export class CarondeletEngine {
   }
 
   private updateDrive(dt: number, ix: number, iz: number, len: number, walkSpeed: number): void {
-    const kart = this.freeRoamVehicle === 'kart';
+    const v = this.freeRoamVehicle;
+    const isCarLike = v === 'kart' || v === 'taxi' || v === 'pickup' || v === 'bus';
+    const speedMult =
+      v === 'moto' ? 4.5 : v === 'taxi' ? 4.3 : v === 'pickup' ? 3.9 : v === 'bus' ? 3.2 : v === 'kart' ? 3.6 : 2.4;
     const turbo = this.vehicleGas || this.keysHeld.has('ShiftLeft') || this.keysHeld.has('ShiftRight');
     const brake = this.vehicleBrake || this.keysHeld.has('Space');
     const steering = len > 0.05;
     const throttle = steering ? len : turbo ? 1 : 0;
-    const top = walkSpeed * (kart ? (turbo ? 4.2 : 3.5) : turbo ? 2.8 : 2.3);
+    const top = walkSpeed * speedMult * (turbo ? 1.2 : 1);
     let target = brake ? 0 : top * throttle;
     if (steering) {
       let diff = Math.atan2(ix, iz) - this.driveHeading;
       while (diff > Math.PI) diff -= Math.PI * 2;
       while (diff < -Math.PI) diff += Math.PI * 2;
       if (Math.abs(diff) > 2.2) target *= 0.3;
-      const turnRate = (kart ? (brake ? 4.4 : 3.2) : 5.2) * (1 - 0.35 * Math.min(1, this.driveSpeed / 36));
+      const turnRate = (isCarLike ? (brake ? 4.4 : 3.2) : 5.2) * (1 - 0.35 * Math.min(1, this.driveSpeed / 36));
       this.driveHeading += clamp(diff * 6, -turnRate, turnRate) * dt;
     }
-    const rate = brake ? (kart ? 2.2 : 3.4) : target > this.driveSpeed ? (kart ? 1.15 : 2.1) : 1.5;
+    const rate = brake ? (isCarLike ? 2.4 : 3.4) : target > this.driveSpeed ? (isCarLike ? 1.35 : 2.1) : 1.5;
     this.driveSpeed += (target - this.driveSpeed) * (1 - Math.exp(-rate * dt));
-    const grip = 1 - Math.exp(-(kart ? (brake ? 2 : 5.5) : 12) * dt);
+    const grip = 1 - Math.exp(-(isCarLike ? (brake ? 2 : 5.5) : 12) * dt);
     this.pvx += (Math.sin(this.driveHeading) * this.driveSpeed - this.pvx) * grip;
     this.pvz += (Math.cos(this.driveHeading) * this.driveSpeed - this.pvz) * grip;
-    if (kart && brake && this.grounded && this.driveSpeed > 9 && Math.random() < 0.4) {
+    if (isCarLike && brake && this.grounded && this.driveSpeed > 9 && Math.random() < 0.4) {
       this.spawnParticleBurst(this.px, this.py + 0.2, this.pz, 1, [0xe4dac6, 0xffffff], 2.2);
     }
   }
@@ -7556,6 +7721,25 @@ export class CarondeletEngine {
       isEndless: this.isEndless,
       isFreeRoam: this.isFreeRoam,
       freeRoamVehicle: this.freeRoamVehicle,
+      wanted: this.openWorld ? this.openWorld.wanted.snapshot() : null,
+      radio: this.isFreeRoam ? ecuadorRadio.getState() : null,
+      timeOfDay: this.dayNightSummary,
+      nearbyPed: this.openWorld ? this.openWorld.people.hasNearbyPed() : false,
+      nearbyVehiclePrompt:
+        this.openWorld && !this.isDriving()
+          ? (() => {
+              const found = this.openWorld.traffic.findBoardableVehicle(this.px, this.pz);
+              return found ? `Subirse a ${found.label} (F)` : null;
+            })()
+          : null,
+      activeGig: this.activeGig
+        ? {
+            title: this.activeGig.title,
+            targetName: this.activeGig.targetName,
+            distanceM: Math.round(Math.hypot(this.activeGig.tx - this.px, this.activeGig.tz - this.pz)),
+            reward: this.activeGig.reward,
+          }
+        : null,
       nearBall: this.nearBall,
       soccerScoreText:
         era.missionMode === 'partido_gol_2001'

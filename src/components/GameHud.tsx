@@ -1,12 +1,13 @@
-import { Clock, Coins, Eye, Flag, Flame, Pause, Shield, Smile, Star, Swords, Target, Users, Zap } from 'lucide-react';
+import { Clock, Coins, Eye, Flag, Flame, Pause, Radio, Shield, Smartphone, Smile, Star, Swords, Target, Users, Zap } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { historicalAudio, type AudioPlaybackState } from '../game/historicalAudio';
 import { isTouchDevice } from '../game/native';
+import type { RadioStationId } from '../game/radio';
 import { computeAdjustedActionCost } from '../game/rules';
 import { getPlayerUpgradeModifiers } from '../game/skinsAndShop';
 import type { HudSnapshot, PostcardPose, QuickEmoteId, ShopUpgradeId, VenueTheme } from '../game/types';
 import { CalloutBanner } from './CalloutBanner';
 import { CutsceneOverlay } from './CutsceneOverlay';
+import { GtaPhoneModal, type GtaVehicleChoice } from './GtaPhoneModal';
 import { TouchControls } from './TouchControls';
 import { VehicleControls } from './VehicleControls';
 import { WorldMap } from './WorldMap';
@@ -19,6 +20,14 @@ interface GameHudProps {
   onExitFreeRoam: () => void;
   onFastTravel: (venue: VenueTheme) => void;
   onToggleFreeRoamVehicle?: () => void;
+  onSelectVehicle?: (vehicle: GtaVehicleChoice) => void;
+  onBoardVehicle?: () => void;
+  onGreetPed?: () => void;
+  onProvokePed?: () => void;
+  onNextRadio?: () => void;
+  onSelectRadio?: (station: RadioStationId) => void;
+  onCycleTime?: () => void;
+  onStartGig?: (kind: 'taxi' | 'delivery') => void;
   onVehicleInput: (kind: 'gas' | 'brake', held: boolean) => void;
   onVehicleHorn: () => void;
   onExitVehicle: () => void;
@@ -153,6 +162,14 @@ export function GameHud({
   onExitFreeRoam,
   onFastTravel,
   onToggleFreeRoamVehicle,
+  onSelectVehicle,
+  onBoardVehicle,
+  onGreetPed,
+  onProvokePed,
+  onNextRadio,
+  onSelectRadio,
+  onCycleTime,
+  onStartGig,
   onVehicleInput,
   onVehicleHorn,
   onExitVehicle,
@@ -180,6 +197,7 @@ export function GameHud({
   const showTouch = useMemo(() => isTouchDevice(), []);
   const lookPointerRef = useRef<{ id: number; x: number; y: number } | null>(null);
   const [photoMode, setPhotoMode] = useState(false);
+  const [phoneOpen, setPhoneOpen] = useState(false);
   const [introToastEra, setIntroToastEra] = useState<number | null>(null);
   const [briefingLeaving, setBriefingLeaving] = useState(false);
   const leaveTimer = useRef<number | null>(null);
@@ -474,23 +492,76 @@ export function GameHud({
           <div className="flex items-center gap-1.5 flex-wrap justify-center">
             {hud.isFreeRoam && (
               <>
+                {hud.timeOfDay && (
+                  <button
+                    type="button"
+                    onClick={onCycleTime}
+                    className="pointer-events-auto floating-glass px-2.5 py-1 rounded-full text-[11px] font-mono-num font-bold text-slate-100 border-white/25"
+                    title="Toca para cambiar la hora"
+                  >
+                    🕒 {hud.timeOfDay.clockText} · {hud.timeOfDay.weatherText}
+                  </button>
+                )}
+                {hud.wanted && hud.wanted.stars > 0 && (
+                  <div
+                    className={`floating-glass px-3 py-1 rounded-full text-[12px] font-black tracking-wider border-rose-500/80 bg-rose-950/80 text-amber-300 ${
+                      hud.wanted.escaping ? 'animate-pulse' : ''
+                    }`}
+                    aria-label={`Nivel de relajo: ${hud.wanted.stars} estrellas`}
+                  >
+                    {'★'.repeat(hud.wanted.stars)}
+                    {'☆'.repeat(Math.max(0, 3 - hud.wanted.stars))} CHAPA
+                  </div>
+                )}
+                {hud.radio && vehicle && (
+                  <button
+                    type="button"
+                    onClick={onNextRadio}
+                    className="pointer-events-auto floating-glass px-2.5 py-1 rounded-full text-[11px] font-bold flex items-center gap-1 border-white/25"
+                    style={{ color: hud.radio.color }}
+                  >
+                    <Radio className="w-3 h-3" />
+                    <span>{hud.radio.freq} · {hud.radio.nowPlaying}</span>
+                  </button>
+                )}
+                {hud.activeGig && (
+                  <div className="floating-glass px-3 py-1 rounded-full text-[11px] font-black text-emerald-300 border-emerald-400/60">
+                    📍 {hud.activeGig.title} · {hud.activeGig.distanceM} m (+${hud.activeGig.reward})
+                  </div>
+                )}
                 <button
                   type="button"
                   onClick={onToggleFreeRoamVehicle}
                   className="pointer-events-auto floating-glass px-3 py-1 rounded-full text-[12px] font-black text-amber-300 border-amber-400/60"
                 >
-                  {hud.freeRoamVehicle === 'bike'
-                    ? '🚲 Bici (Cambiar)'
-                    : hud.freeRoamVehicle === 'kart'
-                      ? '🏎️ Coche (Cambiar)'
-                      : '🚶 A pie · Subir a Bici/Coche'}
+                  {hud.freeRoamVehicle === 'taxi'
+                    ? '🚕 Taxi (Cambiar)'
+                    : hud.freeRoamVehicle === 'pickup'
+                      ? '🛻 4x4 (Cambiar)'
+                      : hud.freeRoamVehicle === 'bus'
+                        ? '🚌 Bus (Cambiar)'
+                        : hud.freeRoamVehicle === 'moto'
+                          ? '🏍️ Moto (Cambiar)'
+                          : hud.freeRoamVehicle === 'bike'
+                            ? '🚲 Bici (Cambiar)'
+                            : hud.freeRoamVehicle === 'kart'
+                              ? '🏎️ Coche (Cambiar)'
+                              : '🚶 A pie · Vehículo'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPhoneOpen(true)}
+                  className="pointer-events-auto floating-glass px-3 py-1 rounded-full text-[12px] font-black text-emerald-300 border-emerald-400/60 flex items-center gap-1"
+                >
+                  <Smartphone className="w-3.5 h-3.5" />
+                  <span>Celular</span>
                 </button>
                 <button
                   type="button"
                   onClick={onExitFreeRoam}
                   className="pointer-events-auto floating-glass px-3 py-1 rounded-full text-[12px] font-black text-sky-300 border-sky-400/60"
                 >
-                  Turismo Libre · Salir
+                  Salir
                 </button>
               </>
             )}
@@ -690,23 +761,54 @@ export function GameHud({
 
       {/* BOTTOM CONTEXTUAL PROMPT (minimal pill) */}
       <div className="relative z-10 flex flex-col items-center gap-2 mt-auto mb-2">
-        {hud.nearbyPrompt && !hud.timingGame?.active && (
-          <button
-            type="button"
-            onClick={onInteract}
-            className="pointer-events-auto game-btn game-btn-gold text-xs sm:text-sm px-4 py-1.5 shadow-xl"
-          >
-            {hud.nearbyPrompt}
-          </button>
-        )}
+        <div className="flex items-center gap-2 flex-wrap justify-center">
+          {hud.nearbyVehiclePrompt && onBoardVehicle && (
+            <button
+              type="button"
+              onClick={onBoardVehicle}
+              className="pointer-events-auto game-btn game-btn-emerald text-xs sm:text-sm px-4 py-1.5 shadow-xl"
+            >
+              🚗 {hud.nearbyVehiclePrompt}
+            </button>
+          )}
+          {hud.nearbyPrompt && !hud.timingGame?.active && (
+            <button
+              type="button"
+              onClick={onInteract}
+              className="pointer-events-auto game-btn game-btn-gold text-xs sm:text-sm px-4 py-1.5 shadow-xl"
+            >
+              {hud.nearbyPrompt}
+            </button>
+          )}
+          {hud.isFreeRoam && hud.nearbyPed && !vehicle && (
+            <>
+              <button
+                type="button"
+                onClick={onGreetPed}
+                className="pointer-events-auto game-btn game-btn-emerald text-xs px-3 py-1.5 shadow-xl"
+              >
+                👋 Saludar
+              </button>
+              <button
+                type="button"
+                onClick={onProvokePed}
+                className="pointer-events-auto game-btn game-btn-crimson text-xs px-3 py-1.5 shadow-xl"
+              >
+                😤 Cachondear
+              </button>
+            </>
+          )}
+        </div>
 
         {/* Minimal Desktop Action Strip (hidden on touch/Android where TouchControls appear) */}
         {!showTouch && vehicle && (
           <VehicleControls
             vehicle={vehicle}
             touch={false}
+            radioLabel={hud.radio?.freq}
             onInput={onVehicleInput}
             onHorn={onVehicleHorn}
+            onNextRadio={onNextRadio}
             onExit={onExitVehicle}
           />
         )}
@@ -804,6 +906,20 @@ export function GameHud({
           onVehicleInput={onVehicleInput}
           onVehicleHorn={onVehicleHorn}
           onExitVehicle={onExitVehicle}
+        />
+      )}
+
+      {hud.isFreeRoam && (
+        <GtaPhoneModal
+          open={phoneOpen}
+          hud={hud}
+          onClose={() => setPhoneOpen(false)}
+          onFastTravel={onFastTravel}
+          onSelectVehicle={(v) => onSelectVehicle?.(v)}
+          onSelectRadio={(st) => onSelectRadio?.(st)}
+          onStartGig={(k) => onStartGig?.(k)}
+          onCycleTime={() => onCycleTime?.()}
+          onOpenPhoto={() => setPhotoMode(true)}
         />
       )}
     </div>
