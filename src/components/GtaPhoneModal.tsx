@@ -1,4 +1,25 @@
-import { Camera, Car, Clock, MapPin, Navigation, Radio, Smartphone, X } from 'lucide-react';
+import {
+  Bike,
+  Bus,
+  Camera,
+  Car,
+  Clock,
+  Flag,
+  Flame,
+  Footprints,
+  Gauge,
+  MapPin,
+  Navigation,
+  Package,
+  PartyPopper,
+  Radio,
+  Smartphone,
+  Sparkles,
+  Truck,
+  X,
+  Zap,
+  type LucideIcon,
+} from 'lucide-react';
 import { useState } from 'react';
 import type { EcuadorEventKind } from '../game/engine/openWorldAttractions';
 import { WORLD_VENUES } from '../game/engine/openWorldLayout';
@@ -145,7 +166,8 @@ export function GtaPhoneModal({
                   onClick={() => setTab('events')}
                   className="col-span-3 flex items-center justify-center gap-2 py-2 rounded-2xl bg-gradient-to-r from-amber-500/20 via-rose-500/20 to-purple-500/20 border border-amber-400/40 hover:brightness-125 text-xs font-black text-amber-200"
                 >
-                  🎉 Eventos Ecuador (Carnaval · Año Viejo · Apagón)
+                  <PartyPopper className="w-4 h-4 text-amber-300" />
+                  <span>Eventos Ecuador</span>
                 </button>
               </div>
             </>
@@ -162,7 +184,9 @@ export function GtaPhoneModal({
                 }}
                 className="w-full text-left px-3 py-2 rounded-xl bg-purple-500/20 border border-purple-400/40 hover:bg-purple-500/30"
               >
-                <div className="text-xs font-bold text-purple-300">🫧 Carnaval (Sin Chapa)</div>
+                <div className="text-xs font-bold text-purple-300 flex items-center gap-1.5">
+                  <Sparkles className="w-3.5 h-3.5" /> Carnaval (Sin Chapa)
+                </div>
                 <div className="text-[10px] text-white/75">Espuma y fiesta en las plazas</div>
               </button>
               <button
@@ -173,7 +197,9 @@ export function GtaPhoneModal({
                 }}
                 className="w-full text-left px-3 py-2 rounded-xl bg-orange-500/20 border border-orange-400/40 hover:bg-orange-500/30"
               >
-                <div className="text-xs font-bold text-orange-300">🔥 Noche de Año Viejo</div>
+                <div className="text-xs font-bold text-orange-300 flex items-center gap-1.5">
+                  <Flame className="w-3.5 h-3.5" /> Noche de Año Viejo
+                </div>
                 <div className="text-[10px] text-white/75">Quema monigotes en Quito, Guayaquil y Cuenca</div>
               </button>
               <button
@@ -184,7 +210,9 @@ export function GtaPhoneModal({
                 }}
                 className="w-full text-left px-3 py-2 rounded-xl bg-slate-700/40 border border-amber-400/40 hover:bg-slate-700/60"
               >
-                <div className="text-xs font-bold text-amber-300">⚡ Apagón Nacional (45s)</div>
+                <div className="text-xs font-bold text-amber-300 flex items-center gap-1.5">
+                  <Zap className="w-3.5 h-3.5" /> Apagón Nacional (45s)
+                </div>
                 <div className="text-[10px] text-white/75">Se va la luz en todo el país</div>
               </button>
               <button
@@ -232,15 +260,15 @@ export function GtaPhoneModal({
               <div className="text-xs font-bold text-amber-300 uppercase">Pedir Vehículo / Taxi</div>
               {(
                 [
-                  ['taxi', '🚕 Taxi Amarillo', 'Rápido en ciudad y carretera'],
-                  ['pickup', '🛻 Camioneta 4x4', 'Ideal para Sierra y Amazonía'],
-                  ['bus', '🚌 Bus Interprovincial', 'Clásico de cooperativa'],
-                  ['moto', '🏍️ Moto Urbana', 'Ágil para escapar del tráfico'],
-                  ['bike', '🚲 Bicicleta de Ruta', 'Al estilo Richard Carapaz'],
-                  ['kart', '🏎️ Coche de Madera', 'Leyenda de las bajadas de Quito'],
-                  ['foot', '🚶 Bajarse a pie', 'Caminar y conversar'],
-                ] as Array<[GtaVehicleChoice, string, string]>
-              ).map(([id, title, sub]) => (
+                  ['taxi', Car, 'Taxi Amarillo', 'Rápido en ciudad y carretera'],
+                  ['pickup', Truck, 'Camioneta 4x4', 'Ideal para Sierra y Amazonía'],
+                  ['bus', Bus, 'Bus Interprovincial', 'Clásico de cooperativa'],
+                  ['moto', Gauge, 'Moto Urbana', 'Ágil para escapar del tráfico'],
+                  ['bike', Bike, 'Bicicleta de Ruta', 'Al estilo Richard Carapaz'],
+                  ['kart', Flag, 'Coche de Madera', 'Leyenda de las bajadas de Quito'],
+                  ['foot', Footprints, 'Bajarse a pie', 'Caminar y conversar'],
+                ] as Array<[GtaVehicleChoice, LucideIcon, string, string]>
+              ).map(([id, Icon, title, sub]) => (
                 <button
                   key={id}
                   type="button"
@@ -248,14 +276,17 @@ export function GtaPhoneModal({
                     onSelectVehicle(id);
                     onClose();
                   }}
-                  className={`w-full text-left px-3 py-2 rounded-xl border transition ${
+                  className={`w-full text-left px-3 py-2 rounded-xl border transition flex items-center gap-2.5 ${
                     hud.freeRoamVehicle === id
                       ? 'bg-amber-400/25 border-amber-300'
                       : 'bg-white/5 border-white/10 hover:bg-white/15'
                   }`}
                 >
-                  <div className="text-xs font-bold">{title}</div>
-                  <div className="text-[10px] text-white/65">{sub}</div>
+                  <Icon className="w-4 h-4 text-amber-300 shrink-0" />
+                  <div className="min-w-0">
+                    <div className="text-xs font-bold">{title}</div>
+                    <div className="text-[10px] text-white/65">{sub}</div>
+                  </div>
                 </button>
               ))}
             </div>
@@ -298,9 +329,11 @@ export function GtaPhoneModal({
                 }}
                 className="w-full text-left px-3 py-2.5 rounded-xl bg-amber-500/15 border border-amber-400/40 hover:bg-amber-500/25"
               >
-                <div className="text-xs font-bold text-amber-300">🚕 Carrera de Taxi (+$45)</div>
+                <div className="text-xs font-bold text-amber-300 flex items-center gap-1.5">
+                  <Car className="w-3.5 h-3.5" /> Carrera de Taxi (+$45)
+                </div>
                 <div className="text-[11px] text-white/80">
-                  Lleva a un pasajero hasta el destino marcado antes de que se acabe el tiempo.
+                  Lleva a un pasajero hasta el destino marcado.
                 </div>
               </button>
               <button
@@ -311,9 +344,11 @@ export function GtaPhoneModal({
                 }}
                 className="w-full text-left px-3 py-2.5 rounded-xl bg-emerald-500/15 border border-emerald-400/40 hover:bg-emerald-500/25"
               >
-                <div className="text-xs font-bold text-emerald-300">📦 Delivery de Encebollado (+$35)</div>
+                <div className="text-xs font-bold text-emerald-300 flex items-center gap-1.5">
+                  <Package className="w-3.5 h-3.5" /> Delivery de Encebollado (+$35)
+                </div>
                 <div className="text-[11px] text-white/80">
-                  Entrega el pedido calientito en el punto indicado en bici, moto o a pie.
+                  Entrega el pedido en el punto indicado.
                 </div>
               </button>
               <button
@@ -324,9 +359,11 @@ export function GtaPhoneModal({
                 }}
                 className="w-full text-left px-3 py-2.5 rounded-xl bg-orange-500/15 border border-orange-400/40 hover:bg-orange-500/25"
               >
-                <div className="text-xs font-bold text-orange-300">🏁 Pique Callejero (+$65)</div>
+                <div className="text-xs font-bold text-orange-300 flex items-center gap-1.5">
+                  <Flag className="w-3.5 h-3.5" /> Pique Callejero (+$65)
+                </div>
                 <div className="text-[11px] text-white/80">
-                  Sigue la baliza GPS a toda velocidad hasta la meta.
+                  Sigue la baliza GPS hasta la meta.
                 </div>
               </button>
               <button
@@ -337,9 +374,11 @@ export function GtaPhoneModal({
                 }}
                 className="w-full text-left px-3 py-2.5 rounded-xl bg-sky-500/15 border border-sky-400/40 hover:bg-sky-500/25"
               >
-                <div className="text-xs font-bold text-sky-300">🚌 Ruta de Bus Interprovincial (+$75)</div>
+                <div className="text-xs font-bold text-sky-300 flex items-center gap-1.5">
+                  <Bus className="w-3.5 h-3.5" /> Ruta de Bus (+$75)
+                </div>
                 <div className="text-[11px] text-white/80">
-                  Recoge pasajeros en 2 paradas consecutivas por el Ecuador.
+                  Recoge pasajeros en 2 paradas consecutivas.
                 </div>
               </button>
               <button
@@ -350,9 +389,11 @@ export function GtaPhoneModal({
                 }}
                 className="w-full text-left px-3 py-2.5 rounded-xl bg-fuchsia-500/15 border border-fuchsia-400/40 hover:bg-fuchsia-500/25"
               >
-                <div className="text-xs font-bold text-fuchsia-300">📸 Reto Fotográfico (+$50)</div>
+                <div className="text-xs font-bold text-fuchsia-300 flex items-center gap-1.5">
+                  <Camera className="w-3.5 h-3.5" /> Reto Fotográfico (+$50)
+                </div>
                 <div className="text-[11px] text-white/80">
-                  Llega al lugar marcado en el GPS y abre Modo Selfie/Postal.
+                  Llega al punto GPS y toma una postal.
                 </div>
               </button>
             </div>

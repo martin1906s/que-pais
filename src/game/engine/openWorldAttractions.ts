@@ -310,25 +310,25 @@ export class OpenWorldAttractions {
 
   findPrompt(px: number, pz: number): AttractionPrompt | null {
     if (Math.hypot(px - this.chivaX, pz - this.chivaZ) < 5.5) {
-      return { id: 'chiva', label: '🚌 Subir a la Chiva Fiestera', kind: 'chiva' };
+      return { id: 'chiva', label: 'Subir a la Chiva Fiestera', kind: 'chiva' };
     }
     if (Math.hypot(px - this.equatorPos.x, pz - this.equatorPos.z) < 4.5) {
-      return { id: 'equator', label: '🥚 Reto Huevo en el Clavo (0°0\'0")', kind: 'equator_egg' };
+      return { id: 'equator', label: 'Reto Huevo en el Clavo (0°0\'0")', kind: 'equator_egg' };
     }
     if (Math.hypot(px - this.swingPos.x, pz - this.swingPos.z) < 4.5) {
-      return { id: 'swing', label: '🎢 Columpio del Fin del Mundo', kind: 'swing' };
+      return { id: 'swing', label: 'Columpio del Fin del Mundo', kind: 'swing' };
     }
     for (const ramp of GLIDER_RAMPS) {
       if (Math.hypot(px - ramp.x, pz - ramp.z) < 5.0) {
-        return { id: ramp.name, label: `🦅 Volar en Poncho-Ala (${ramp.name})`, kind: 'glider' };
+        return { id: ramp.name, label: `Volar en Poncho-Ala (${ramp.name})`, kind: 'glider' };
       }
     }
     if (Math.hypot(px - this.marketPos.x, pz - this.marketPos.z) < 4.8) {
-      return { id: 'market', label: '🧶 Regatear «¿Y la Yapa?»', kind: 'market' };
+      return { id: 'market', label: 'Regatear «¿Y la Yapa?»', kind: 'market' };
     }
     for (const m of this.monigotes) {
       if (!m.burned && Math.hypot(px - m.x, pz - m.z) < 4.5) {
-        return { id: m.id, label: '🔥 Quemar Año Viejo (+$100)', kind: 'monigote' };
+        return { id: m.id, label: 'Quemar Año Viejo (+$100)', kind: 'monigote' };
       }
     }
     return null;

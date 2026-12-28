@@ -963,13 +963,13 @@ export class CarondeletEngine {
 
   public nextRadioStation(): void {
     const st = ecuadorRadio.nextStation();
-    this.showCallout(`📻 ${st.freq} · ${st.stationName}`, st.color);
+    this.showCallout(`${st.freq} · ${st.stationName}`, st.color);
     this.emitHud(true);
   }
 
   public setRadioStation(id: RadioStationId): void {
     const st = ecuadorRadio.setStation(id);
-    this.showCallout(`📻 ${st.freq} · ${st.stationName}`, st.color);
+    this.showCallout(`${st.freq} · ${st.stationName}`, st.color);
     this.emitHud(true);
   }
 
@@ -977,7 +977,7 @@ export class CarondeletEngine {
     this.openWorldHour = (this.openWorldHour + 4) % 24;
     if (this.openWorld) {
       const dn = evaluateDayNight(this.openWorldHour, this.openWorld.regionAt(this.px, this.pz), this.elapsed);
-      this.showCallout(`🕒 ${dn.clockText} · ${dn.label}`, '#38BDF8');
+      this.showCallout(`${dn.clockText} · ${dn.label}`, '#38BDF8');
     }
     this.emitHud(true);
   }
@@ -1014,7 +1014,7 @@ export class CarondeletEngine {
     else if (kind === 'delivery' && this.freeRoamVehicle === 'foot') this.mountFreeRoamVehicle('moto');
     else if (kind === 'race' && this.freeRoamVehicle === 'foot') this.mountFreeRoamVehicle('kart');
     else if (kind === 'bus_route' && this.freeRoamVehicle !== 'bus') this.mountFreeRoamVehicle('bus');
-    this.showCallout(`📍 ${this.activeGig.title.toUpperCase()} (+$${reward})`, '#10B981');
+    this.showCallout(`${this.activeGig.title.toUpperCase()} (+$${reward})`, '#10B981');
     this.emitHud(true);
   }
 
@@ -1033,7 +1033,7 @@ export class CarondeletEngine {
       this.speedBoostTimer = Math.max(this.speedBoostTimer, 14);
       this.audio.playPickup();
       this.spawnParticleBurst(this.px, this.py + 1.4, this.pz, 18, [0x10b981, 0xfacc15], 3.8);
-      this.showCallout(`🍲 ¡QUÉ RICO ${stall.dishOrService.toUpperCase()}! VIDA + TURBO`, '#10B981');
+      this.showCallout(`¡QUÉ RICO ${stall.dishOrService.toUpperCase()}! VIDA + TURBO`, '#10B981');
     } else {
       this.vehicleHealth = 100;
       if (this.playerBike) {
@@ -1047,7 +1047,7 @@ export class CarondeletEngine {
       }
       this.audio.playKartHorn();
       this.spawnParticleBurst(this.px, this.py + 1.2, this.pz, 20, [0x38bdf8, 0xfacc15], 4.2);
-      this.showCallout('🔧 ¡VEHÍCULO REPARADO Y PINTADO EN EL TALLER!', '#38BDF8');
+      this.showCallout('¡VEHÍCULO REPARADO Y PINTADO!', '#38BDF8');
     }
     this.emitHud(true);
   }
@@ -1059,20 +1059,20 @@ export class CarondeletEngine {
       this.blackoutDark = true;
       this.audio.playOnomatopoeia('apagon');
       ecuadorRadio.announceLiveEvent('¡Última hora! Apagón nacional de 45 segundos en todo el Ecuador.');
-      this.showCallout('⚡ ¡APAGÓN NACIONAL!', '#FACC15');
+      this.showCallout('¡APAGÓN NACIONAL!', '#FACC15');
     } else if (kind === 'carnaval') {
       this.blackoutDark = false;
       this.openWorld?.wanted.clear();
       this.audio.playOnomatopoeia('aplauso');
       ecuadorRadio.announceLiveEvent('¡Arranca el Carnaval! Espuma y alegría en las plazas del país.');
-      this.showCallout('🫧 ¡CARNAVAL EN ECUADOR!', '#A855F7');
+      this.showCallout('¡CARNAVAL EN ECUADOR!', '#A855F7');
     } else if (kind === 'ano_viejo') {
       this.blackoutDark = false;
       this.openWorldHour = 23.2;
       this.openWorld?.attractions.resetMonigotes();
       this.audio.playStadiumHorn();
       ecuadorRadio.announceLiveEvent('¡Noche de Año Viejo! Quema los monigotes en Quito, Guayaquil y Cuenca.');
-      this.showCallout('🔥 ¡QUEMA DE AÑOS VIEJOS!', '#F97316');
+      this.showCallout('¡QUEMA DE AÑOS VIEJOS!', '#F97316');
     } else {
       this.blackoutDark = false;
       this.showCallout('Día normal en Ecuador', '#38BDF8');
@@ -1092,7 +1092,7 @@ export class CarondeletEngine {
       this.py = this.openWorld.attractions.chivaY + 2.8;
       this.triggerQuickEmote('baile');
       ecuadorRadio.announceLiveEvent('¡La Chiva Fiestera recorre Quito a todo volumen!');
-      this.showCallout('🚌 ¡ARRIBA EN LA CHIVA!', '#FACC15');
+      this.showCallout('¡ARRIBA EN LA CHIVA!', '#FACC15');
     } else if (prompt.kind === 'equator_egg') {
       const won = Math.random() < 0.7;
       if (won) {
@@ -1100,10 +1100,10 @@ export class CarondeletEngine {
         this.callbacks.onWalletChange(30);
         this.audio.playPickup();
         this.spawnParticleBurst(this.px, this.py + 1.5, this.pz, 20, [0xfacc15, 0x38bdf8], 3.8);
-        this.showCallout('🥚 ¡HUEVO EQUILIBRADO EN 0°0\'0"! +$30', '#FACC15');
+        this.showCallout('¡HUEVO EQUILIBRADO EN 0°0\'0"! +$30', '#FACC15');
       } else {
         this.audio.playOnomatopoeia('chuta');
-        this.showCallout('🥚 ¡Casi! Intenta otra vez', '#F97316');
+        this.showCallout('¡Casi! Intenta otra vez', '#F97316');
       }
     } else if (prompt.kind === 'swing') {
       this.pvy = 13.5;
@@ -1111,7 +1111,7 @@ export class CarondeletEngine {
       this.gliding = true;
       this.audio.playOnomatopoeia('aplauso');
       this.spawnParticleBurst(this.px, this.py + 2, this.pz, 18, [0x38bdf8, 0x10b981], 4.2);
-      this.showCallout('🎢 ¡COLUMPIO DEL FIN DEL MUNDO!', '#38BDF8');
+      this.showCallout('¡COLUMPIO DEL FIN DEL MUNDO!', '#38BDF8');
     } else if (prompt.kind === 'glider') {
       if (this.freeRoamVehicle !== 'foot') this.exitFreeRoamVehicle();
       this.pvy = 15.5;
@@ -1121,7 +1121,7 @@ export class CarondeletEngine {
       this.gliding = true;
       this.audio.playPickup();
       this.spawnParticleBurst(this.px, this.py + 1.8, this.pz, 22, [0xf97316, 0xfacc15], 4.5);
-      this.showCallout('🦅 ¡VUELO EN PONCHO-ALA!', '#F97316');
+      this.showCallout('¡VUELO EN PONCHO-ALA!', '#F97316');
     } else if (prompt.kind === 'monigote') {
       if (this.openWorld.attractions.burnMonigote(prompt.id)) {
         this.walletPlatica += 100;
@@ -1131,7 +1131,7 @@ export class CarondeletEngine {
         this.audio.playOnomatopoeia('boom');
         this.spawnParticleBurst(this.px, this.py + 2.2, this.pz, 36, [0xf97316, 0xfacc15, 0xef4444], 6.0);
         ecuadorRadio.announceLiveEvent('¡Fuegos artificiales! Acaban de quemar un Año Viejo gigante.');
-        this.showCallout('🔥 ¡FELIZ AÑO NUEVO! +$100', '#F97316');
+        this.showCallout('¡FELIZ AÑO NUEVO! +$100', '#F97316');
       }
     } else if (prompt.kind === 'market') {
       this.bargainTries++;
@@ -1139,10 +1139,10 @@ export class CarondeletEngine {
         this.walletPlatica += 20;
         this.callbacks.onWalletChange(20);
         this.audio.playPickup();
-        this.showCallout('🧶 ¡TE DIERON LA YAPA! +$20', '#10B981');
+        this.showCallout('¡TE DIERON LA YAPA! +$20', '#10B981');
       } else {
         this.audio.playOnomatopoeia('chuta');
-        this.showCallout('🧶 «¡No pues caserito, así no sale ni el costo!»', '#EF4444');
+        this.showCallout('«¡No pues caserito, así no sale ni el costo!»', '#EF4444');
       }
     }
     this.emitHud(true);
@@ -1160,7 +1160,7 @@ export class CarondeletEngine {
       this.stats.platica += reward;
       this.callbacks.onWalletChange(reward);
       this.audio.playPickup();
-      this.showCallout(`📸 ¡POSTAL PERFECTA EN ${targetName.toUpperCase()}! +$${reward}`, '#E879F9');
+      this.showCallout(`¡POSTAL PERFECTA EN ${targetName.toUpperCase()}! +$${reward}`, '#E879F9');
       this.emitHud(true);
     }
   }
@@ -1764,7 +1764,7 @@ export class CarondeletEngine {
         this.callbacks.onWalletChange(25);
         this.audio.playStadiumHorn();
         this.spawnParticleBurst(this.px, this.py + 2, this.pz, 24, [0xfacc15, 0x1d4ed8, 0xdc2626], 5.0);
-        this.showCallout('⚽ ¡GOOOL DE CASCARITA! +$25', '#22C55E');
+        this.showCallout('¡GOOOL DE CASCARITA! +$25', '#22C55E');
         this.emitHud(true);
       },
     });
@@ -2005,35 +2005,35 @@ export class CarondeletEngine {
       this.handFlagMesh = flag;
       this.spawnParticleBurst(this.px, this.py + 2.0, this.pz, 18, [0xfacc15, 0x1d4ed8, 0xdc2626], 4.5);
       this.audio.playStadiumHorn();
-      this.showCallout('🇪🇨 ¡VIVA EL ECUADOR!', '#FACC15');
+      this.showCallout('¡VIVA EL ECUADOR!', '#FACC15');
     } else if (emote === 'baile') {
       this.spawnParticleBurst(this.px, this.py + 1.5, this.pz, 14, [0xfacc15, 0xec4899, 0x22c55e], 3.6);
       this.audio.playOnomatopoeia('aplauso');
-      this.showCallout('💃 ¡SANJUANITO!', '#F472B6');
+      this.showCallout('¡SANJUANITO!', '#F472B6');
     } else if (emote === 'marimba') {
       this.spawnParticleBurst(this.px, this.py + 1.5, this.pz, 16, [0x10b981, 0xfacc15], 3.8);
       this.audio.playOnomatopoeia('aplauso');
-      this.showCallout('🥁 ¡MARIMBA!', '#10B981');
+      this.showCallout('¡MARIMBA!', '#10B981');
     } else if (emote === 'salsa') {
       this.spawnParticleBurst(this.px, this.py + 1.5, this.pz, 16, [0xf97316, 0xfacc15], 4.0);
       this.audio.playPickup();
-      this.showCallout('🕺 ¡SALSA CHOKE!', '#F97316');
+      this.showCallout('¡SALSA CHOKE!', '#F97316');
     } else if (emote === 'diablada') {
       this.spawnParticleBurst(this.px, this.py + 1.8, this.pz, 18, [0xef4444, 0xfacc15], 4.4);
       this.audio.playOnomatopoeia('boom');
-      this.showCallout('👹 ¡DIABLADA!', '#EF4444');
+      this.showCallout('¡DIABLADA!', '#EF4444');
     } else if (emote === 'gol') {
       this.spawnParticleBurst(this.px, this.py + 2.0, this.pz, 20, [0x22c55e, 0xfacc15], 4.6);
       this.audio.playStadiumHorn();
-      this.showCallout('⚽ ¡GOOOOL!', '#22C55E');
+      this.showCallout('¡GOOOOL!', '#22C55E');
     } else if (emote === 'carioca') {
       this.spawnParticleBurst(this.px, this.py + 1.6, this.pz, 24, [0xffffff, 0xbae6fd, 0xa855f7], 5.2);
       this.audio.playPickup();
-      this.showCallout('🫧 ¡CARNAVAL!', '#A855F7');
+      this.showCallout('¡CARNAVAL!', '#A855F7');
     } else {
       this.spawnParticleBurst(this.px, this.py + 1.8, this.pz, 10, [0x38bdf8, 0xfacc15], 3.0);
       this.audio.playPickup();
-      this.showCallout('👋 ¡QUÉ MÁS VECI!', '#38BDF8');
+      this.showCallout('¡QUÉ MÁS VECI!', '#38BDF8');
     }
     void hapticTap('light');
     // 1.2 Street Photographer snaps a photo when you perform an emote!
@@ -4894,7 +4894,7 @@ export class CarondeletEngine {
             this.activeGig.title = `Parada 2/2: ${nextStop.name}`;
             this.openWorld.gps.setTarget(nextStop.x, nextStop.z, 0x38bdf8);
             this.audio.playPickup();
-            this.showCallout(`🚌 PASAJEROS ARRIBA · SIGUIENTE: ${nextStop.name.toUpperCase()}`, '#38BDF8');
+            this.showCallout(`PASAJEROS ARRIBA · SIGUIENTE: ${nextStop.name.toUpperCase()}`, '#38BDF8');
             this.emitHud(true);
           } else {
             const reward = this.activeGig.reward;
@@ -8063,7 +8063,7 @@ export class CarondeletEngine {
       nearbyStallPrompt: this.openWorld
         ? (() => {
             const stall = this.openWorld.stalls.findNearbyStall(this.px, this.pz);
-            return stall ? `${stall.kind === 'food' ? '🍲' : '🔧'} ${stall.dishOrService} ($${stall.cost})` : null;
+            return stall ? `${stall.dishOrService} ($${stall.cost})` : null;
           })()
         : null,
       nearbyAttractionPrompt: this.openWorld

@@ -1,4 +1,30 @@
-import { Clock, Coins, Eye, Flag, Flame, Pause, Radio, Shield, Smartphone, Smile, Star, Swords, Target, Users, Zap } from 'lucide-react';
+import {
+  Angry,
+  Bike,
+  Bus,
+  Car,
+  Clock,
+  Coins,
+  Eye,
+  Flag,
+  Flame,
+  Gauge,
+  Hand,
+  MapPin,
+  Pause,
+  Radio,
+  Shield,
+  Smartphone,
+  Smile,
+  Star,
+  Swords,
+  Target,
+  Truck,
+  Users,
+  Wrench,
+  X,
+  Zap,
+} from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { isTouchDevice } from '../game/native';
 import type { RadioStationId } from '../game/radio';
@@ -503,21 +529,30 @@ export function GameHud({
                   <button
                     type="button"
                     onClick={onCycleTime}
-                    className="pointer-events-auto floating-glass px-2.5 py-1 rounded-full text-[11px] font-mono-num font-bold text-slate-100 border-white/25"
+                    className="pointer-events-auto floating-glass px-2.5 py-1 rounded-full text-[11px] font-mono-num font-bold text-slate-100 border-white/25 flex items-center gap-1"
                     title="Cambiar hora"
                   >
-                    🕒 {hud.timeOfDay.clockText}
+                    <Clock className="w-3 h-3 text-sky-300" />
+                    <span>{hud.timeOfDay.clockText}</span>
                   </button>
                 )}
                 {hud.wanted && hud.wanted.stars > 0 && (
                   <div
-                    className={`floating-glass px-2.5 py-1 rounded-full text-[12px] font-black tracking-wider border-rose-500/80 bg-rose-950/80 text-amber-300 ${
+                    className={`floating-glass px-2.5 py-1 rounded-full border-rose-500/80 bg-rose-950/80 flex items-center gap-0.5 ${
                       hud.wanted.escaping ? 'animate-pulse' : ''
                     }`}
                     aria-label={`Nivel de relajo: ${hud.wanted.stars} estrellas`}
                   >
-                    {'★'.repeat(hud.wanted.stars)}
-                    {'☆'.repeat(Math.max(0, 3 - hud.wanted.stars))}
+                    {[0, 1, 2].map((i) => (
+                      <Star
+                        key={i}
+                        className={`w-3.5 h-3.5 ${
+                          i < (hud.wanted?.stars ?? 0)
+                            ? 'text-amber-300 fill-amber-300'
+                            : 'text-white/25'
+                        }`}
+                      />
+                    ))}
                   </div>
                 )}
                 {hud.radio && vehicle && (
@@ -533,44 +568,49 @@ export function GameHud({
                 )}
                 {vehicle && (
                   <div className="floating-glass px-2.5 py-1 rounded-full text-[11px] font-mono-num font-black text-white border-white/25 flex items-center gap-1.5">
+                    <Gauge className="w-3 h-3 text-amber-300" />
                     <span className="text-amber-300">{hud.vehicleSpeedKmh ?? 0}</span>
                     <span className="text-sky-300">M{hud.vehicleGear ?? 1}</span>
                     {(hud.vehicleHealth ?? 100) < 95 && (
-                      <span className={(hud.vehicleHealth ?? 100) < 55 ? 'text-rose-400' : 'text-emerald-300'}>
-                        🔧{hud.vehicleHealth}%
+                      <span
+                        className={`flex items-center gap-0.5 ${
+                          (hud.vehicleHealth ?? 100) < 55 ? 'text-rose-400' : 'text-emerald-300'
+                        }`}
+                      >
+                        <Wrench className="w-3 h-3" />
+                        {hud.vehicleHealth}%
                       </span>
                     )}
                   </div>
                 )}
                 {hud.activeGig && (
-                  <div className="floating-glass px-2.5 py-1 rounded-full text-[11px] font-black text-emerald-300 border-emerald-400/60">
-                    📍 {hud.activeGig.distanceM} m
+                  <div className="floating-glass px-2.5 py-1 rounded-full text-[11px] font-black text-emerald-300 border-emerald-400/60 flex items-center gap-1">
+                    <MapPin className="w-3 h-3" />
+                    <span>{hud.activeGig.distanceM} m</span>
                   </div>
                 )}
                 <button
                   type="button"
                   onClick={onToggleFreeRoamVehicle}
-                  className="pointer-events-auto floating-glass px-2.5 py-1 rounded-full text-[12px] font-black text-amber-300 border-amber-400/60"
+                  className="pointer-events-auto floating-glass px-2.5 py-1 rounded-full text-amber-300 border-amber-400/60 flex items-center justify-center"
                   aria-label="Cambiar vehículo"
                 >
-                  {hud.freeRoamVehicle === 'taxi'
-                    ? '🚕'
-                    : hud.freeRoamVehicle === 'pickup'
-                      ? '🛻'
-                      : hud.freeRoamVehicle === 'bus'
-                        ? '🚌'
-                        : hud.freeRoamVehicle === 'moto'
-                          ? '🏍️'
-                          : hud.freeRoamVehicle === 'bike'
-                            ? '🚲'
-                            : hud.freeRoamVehicle === 'kart'
-                              ? '🏎️'
-                              : '🚗'}
+                  {hud.freeRoamVehicle === 'pickup' ? (
+                    <Truck className="w-3.5 h-3.5" />
+                  ) : hud.freeRoamVehicle === 'bus' ? (
+                    <Bus className="w-3.5 h-3.5" />
+                  ) : hud.freeRoamVehicle === 'bike' ? (
+                    <Bike className="w-3.5 h-3.5" />
+                  ) : hud.freeRoamVehicle === 'moto' ? (
+                    <Gauge className="w-3.5 h-3.5" />
+                  ) : (
+                    <Car className="w-3.5 h-3.5" />
+                  )}
                 </button>
                 <button
                   type="button"
                   onClick={() => setPhoneOpen(true)}
-                  className="pointer-events-auto floating-glass px-2.5 py-1 rounded-full text-[12px] font-black text-emerald-300 border-emerald-400/60 flex items-center gap-1"
+                  className="pointer-events-auto floating-glass px-2.5 py-1 rounded-full text-emerald-300 border-emerald-400/60 flex items-center justify-center"
                   aria-label="Abrir Celular"
                 >
                   <Smartphone className="w-3.5 h-3.5" />
@@ -578,10 +618,10 @@ export function GameHud({
                 <button
                   type="button"
                   onClick={onExitFreeRoam}
-                  className="pointer-events-auto floating-glass px-2.5 py-1 rounded-full text-[12px] font-black text-sky-300 border-sky-400/60"
+                  className="pointer-events-auto floating-glass px-2.5 py-1 rounded-full text-sky-300 border-sky-400/60 flex items-center justify-center"
                   aria-label="Salir"
                 >
-                  ✕
+                  <X className="w-3.5 h-3.5" />
                 </button>
               </>
             )}
@@ -786,9 +826,10 @@ export function GameHud({
             <button
               type="button"
               onClick={onBoardVehicle}
-              className="pointer-events-auto game-btn game-btn-emerald text-xs sm:text-sm px-4 py-1.5 shadow-xl"
+              className="pointer-events-auto game-btn game-btn-emerald text-xs sm:text-sm px-4 py-1.5 shadow-xl flex items-center gap-1.5"
             >
-              🚗 {hud.nearbyVehiclePrompt}
+              <Car className="w-4 h-4" />
+              <span>{hud.nearbyVehiclePrompt}</span>
             </button>
           )}
           {hud.nearbyStallPrompt && onUseStall && (
@@ -823,16 +864,18 @@ export function GameHud({
               <button
                 type="button"
                 onClick={onGreetPed}
-                className="pointer-events-auto game-btn game-btn-emerald text-xs px-3 py-1.5 shadow-xl"
+                className="pointer-events-auto game-btn game-btn-emerald text-xs px-3 py-1.5 shadow-xl flex items-center gap-1"
               >
-                👋 Saludar
+                <Hand className="w-3.5 h-3.5" />
+                <span>Saludar</span>
               </button>
               <button
                 type="button"
                 onClick={onProvokePed}
-                className="pointer-events-auto game-btn game-btn-crimson text-xs px-3 py-1.5 shadow-xl"
+                className="pointer-events-auto game-btn game-btn-crimson text-xs px-3 py-1.5 shadow-xl flex items-center gap-1"
               >
-                😤 Cachondear
+                <Angry className="w-3.5 h-3.5" />
+                <span>Cachondear</span>
               </button>
             </>
           )}
