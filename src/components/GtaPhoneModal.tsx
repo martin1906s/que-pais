@@ -6,6 +6,7 @@ import { RADIO_STATIONS, type RadioStationId } from '../game/radio';
 import type { HudSnapshot, VenueTheme } from '../game/types';
 
 export type GtaVehicleChoice = 'foot' | 'bike' | 'kart' | EcuadorVehicleKind;
+export type StreetGigKind = 'taxi' | 'delivery' | 'race' | 'bus_route' | 'photo_quest';
 
 interface GtaPhoneModalProps {
   open: boolean;
@@ -14,7 +15,7 @@ interface GtaPhoneModalProps {
   onFastTravel: (venue: VenueTheme) => void;
   onSelectVehicle: (vehicle: GtaVehicleChoice) => void;
   onSelectRadio: (station: RadioStationId) => void;
-  onStartGig: (kind: 'taxi' | 'delivery') => void;
+  onStartGig: (kind: StreetGigKind) => void;
   onCycleTime: () => void;
   onOpenPhoto: () => void;
 }
@@ -254,6 +255,45 @@ export function GtaPhoneModal({
                 <div className="text-xs font-bold text-emerald-300">📦 Delivery de Encebollado (+$35)</div>
                 <div className="text-[11px] text-white/80">
                   Entrega el pedido calientito en el punto indicado en bici, moto o a pie.
+                </div>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  onStartGig('race');
+                  onClose();
+                }}
+                className="w-full text-left px-3 py-2.5 rounded-xl bg-orange-500/15 border border-orange-400/40 hover:bg-orange-500/25"
+              >
+                <div className="text-xs font-bold text-orange-300">🏁 Pique Callejero (+$65)</div>
+                <div className="text-[11px] text-white/80">
+                  Sigue la baliza GPS a toda velocidad hasta la meta.
+                </div>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  onStartGig('bus_route');
+                  onClose();
+                }}
+                className="w-full text-left px-3 py-2.5 rounded-xl bg-sky-500/15 border border-sky-400/40 hover:bg-sky-500/25"
+              >
+                <div className="text-xs font-bold text-sky-300">🚌 Ruta de Bus Interprovincial (+$75)</div>
+                <div className="text-[11px] text-white/80">
+                  Recoge pasajeros en 2 paradas consecutivas por el Ecuador.
+                </div>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  onStartGig('photo_quest');
+                  onClose();
+                }}
+                className="w-full text-left px-3 py-2.5 rounded-xl bg-fuchsia-500/15 border border-fuchsia-400/40 hover:bg-fuchsia-500/25"
+              >
+                <div className="text-xs font-bold text-fuchsia-300">📸 Reto Fotográfico (+$50)</div>
+                <div className="text-[11px] text-white/80">
+                  Llega al lugar marcado en el GPS y abre Modo Selfie/Postal.
                 </div>
               </button>
             </div>

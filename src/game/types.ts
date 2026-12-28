@@ -390,14 +390,26 @@ export interface HudSnapshot {
   relicFound: boolean;
   isEndless: boolean;
   isFreeRoam: boolean;
-  openWorld?: { x: number; z: number; facing: number; venueId: VenueTheme | null; visited: VenueTheme[] } | null;
+  openWorld?: {
+    x: number;
+    z: number;
+    facing: number;
+    venueId: VenueTheme | null;
+    visited: VenueTheme[];
+    gigTarget?: { x: number; z: number } | null;
+    chapaUnits?: Array<{ x: number; z: number }>;
+  } | null;
   freeRoamVehicle?: 'foot' | 'bike' | 'kart' | 'taxi' | 'bus' | 'pickup' | 'moto';
+  vehicleSpeedKmh?: number;
+  vehicleGear?: number;
+  vehicleHealth?: number;
   wanted?: { stars: number; escaping: boolean; reason: string | null } | null;
   radio?: { stationId: string; stationName: string; freq: string; nowPlaying: string; color: string } | null;
   timeOfDay?: { hour: number; clockText: string; label: string; weatherText: string; raining: boolean } | null;
   nearbyPed?: boolean;
   nearbyVehiclePrompt?: string | null;
-  activeGig?: { title: string; targetName: string; distanceM: number; reward: number } | null;
+  nearbyStallPrompt?: string | null;
+  activeGig?: { title: string; targetName: string; distanceM: number; reward: number; kind?: string } | null;
   nearBall: boolean;
   soccerScoreText: string | null;
   raceProgress: number | null; // 0..1 for marcha_olimpica / ciclismo_cumbre / coches_madera

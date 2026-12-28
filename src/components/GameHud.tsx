@@ -7,7 +7,7 @@ import { getPlayerUpgradeModifiers } from '../game/skinsAndShop';
 import type { HudSnapshot, PostcardPose, QuickEmoteId, ShopUpgradeId, VenueTheme } from '../game/types';
 import { CalloutBanner } from './CalloutBanner';
 import { CutsceneOverlay } from './CutsceneOverlay';
-import { GtaPhoneModal, type GtaVehicleChoice } from './GtaPhoneModal';
+import { GtaPhoneModal, type GtaVehicleChoice, type StreetGigKind } from './GtaPhoneModal';
 import { TouchControls } from './TouchControls';
 import { VehicleControls } from './VehicleControls';
 import { WorldMap } from './WorldMap';
@@ -27,7 +27,9 @@ interface GameHudProps {
   onNextRadio?: () => void;
   onSelectRadio?: (station: RadioStationId) => void;
   onCycleTime?: () => void;
-  onStartGig?: (kind: 'taxi' | 'delivery') => void;
+  onStartGig?: (kind: StreetGigKind) => void;
+  onUseStall?: () => void;
+  onPhotoTaken?: () => void;
   onVehicleInput: (kind: 'gas' | 'brake', held: boolean) => void;
   onVehicleHorn: () => void;
   onExitVehicle: () => void;
@@ -170,6 +172,8 @@ export function GameHud({
   onSelectRadio,
   onCycleTime,
   onStartGig,
+  onUseStall,
+  onPhotoTaken,
   onVehicleInput,
   onVehicleHorn,
   onExitVehicle,
@@ -524,6 +528,17 @@ export function GameHud({
                     <span>{hud.radio.freq} · {hud.radio.nowPlaying}</span>
                   </button>
                 )}
+                {vehicle && (
+                  <div className="floating-glass px-3 py-1 rounded-full text-[11px] font-mono-num font-black text-white border-white/25 flex items-center gap-2">
+                    <span className="text-amber-300">{hud.vehicleSpeedKmh ?? 0} km/h</span>
+                    <span className="text-sky-300">M{hud.vehicleGear ?? 1}</span>
+                    {(hud.vehicleHealth ?? 100) < 95 && (
+                      <span className={(hud.vehicleHealth ?? 100) < 55 ? 'text-rose-400' : 'text-emerald-300'}>
+                        🔧{hud.vehicleHealth}%
+                      </span>
+                    )}
+                  </div>
+                )}
                 {hud.activeGig && (
                   <div className="floating-glass px-3 py-1 rounded-full text-[11px] font-black text-emerald-300 border-emerald-400/60">
                     📍 {hud.activeGig.title} · {hud.activeGig.distanceM} m (+${hud.activeGig.reward})
@@ -771,6 +786,15 @@ export function GameHud({
               🚗 {hud.nearbyVehiclePrompt}
             </button>
           )}
+          {hud.nearbyStallPrompt && onUseStall && (
+            <button
+              type="button"
+              onClick={onUseStall}
+              className="pointer-events-auto game-btn game-btn-blue text-xs sm:text-sm px-4 py-1.5 shadow-xl"
+            >
+              {hud.nearbyStallPrompt}
+            </button>
+          )}
           {hud.nearbyPrompt && !hud.timingGame?.active && (
             <button
               type="button"
@@ -919,7 +943,10 @@ export function GameHud({
           onSelectRadio={(st) => onSelectRadio?.(st)}
           onStartGig={(k) => onStartGig?.(k)}
           onCycleTime={() => onCycleTime?.()}
-          onOpenPhoto={() => setPhotoMode(true)}
+          onOpenPhoto={() => {
+            setPhotoMode(true);
+            onPhotoTaken?.();
+          }}
         />
       )}
     </div>

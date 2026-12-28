@@ -39,6 +39,17 @@ const SPAWN_MIN = 28;
 const SPAWN_MAX = 115;
 const DESPAWN_DIST = 135;
 
+/** Major Ecuadorian intersections with functional red/yellow/green traffic lights. */
+export const TRAFFIC_INTERSECTIONS: readonly [number, number][] = [
+  [-90, 36],   // Quito Centro
+  [80, 36],    // Quito Basílica
+  [-90, -204], // Estadio Atahualpa
+  [100, 296],  // Panecillo / Sur
+  [-480, 936], // Guayaquil Bulevar
+  [-592, 965], // Av. 9 de Octubre
+  [40, 1296],  // Cuenca
+];
+
 const KIND_WEIGHTS: EcuadorVehicleKind[] = ['taxi', 'taxi', 'taxi', 'pickup', 'pickup', 'bus', 'moto', 'moto'];
 const KIND_SPEED: Record<EcuadorVehicleKind, number> = {
   taxi: 10.5,
@@ -234,10 +245,41 @@ export class OpenWorldTraffic {
   private readonly target: number;
   private spawnTimer = 0;
   private nightFactor = 0;
+  private lightPhase = 0; // 0..10s cycle (0..5 green, 5..6.5 yellow, 6.5..10 red)
+  private lightLamps: THREE.MeshBasicMaterial[] = [];
 
   constructor(private deps: TrafficDeps) {
     this.target = deps.lowPower ? 6 : 11;
     this.group.name = 'OpenWorldTraffic';
+    this.buildTrafficLights();
+  }
+
+  private buildTrafficLights(): void {
+    const poleMat = new THREE.MeshLambertMaterial({ color: 0x1e293b });
+    const poleGeo = new THREE.CylinderGeometry(0.1, 0.12, 4.4, 6);
+    const boxGeo = new THREE.BoxGeometry(0.42, 1.1, 0.34);
+    const lampGeo = new THREE.SphereGeometry(0.18, 6, 6);
+    for (const [ix, iz] of TRAFFIC_INTERSECTIONS) {
+      const x = ix + 4.4;
+      const z = iz + 4.4;
+      const y = this.deps.groundY(x, z);
+      const g = new THREE.Group();
+      g.position.set(x, y, z);
+      const pole = new THREE.Mesh(poleGeo, poleMat);
+      pole.position.y = 2.2;
+      const box = new THREE.Mesh(boxGeo, poleMat);
+      box.position.y = 4.2;
+      const lampMat = new THREE.MeshBasicMaterial({ color: 0x22c55e });
+      const lamp = new THREE.Mesh(lampGeo, lampMat);
+      lamp.position.set(0, 4.2, 0.18);
+      this.lightLamps.push(lampMat);
+      g.add(pole, box, lamp);
+      this.group.add(g);
+    }
+  }
+
+  isRedLight(): boolean {
+    return this.lightPhase >= 6.5;
   }
 
   setNightFactor(night: number): void {
@@ -252,6 +294,9 @@ export class OpenWorldTraffic {
 
   update(dt: number, player: THREE.Vector3, playerYaw: number, playerSpeed: number): void {
     if (dt <= 0) return;
+    this.lightPhase = (this.lightPhase + dt) % 10;
+    const lampHex = this.lightPhase < 5 ? 0x22c55e : this.lightPhase < 6.5 ? 0xfacc15 : 0xef4444;
+    for (let i = 0; i < this.lightLamps.length; i++) this.lightLamps[i].color.setHex(lampHex);
     this.populate(dt, player);
     for (const car of this.cars) {
       if (!car.active) continue;
@@ -437,6 +482,20 @@ export class OpenWorldTraffic {
         const ofwd = ox * fx + oz * fz;
         const oside = Math.abs(ox * fz - oz * fx);
         if (ofwd > 0 && ofwd < 9.5 && oside < 2.2) {
+          blocked = true;
+          break;
+        }
+      }
+    }
+
+    // Stop at red traffic lights near major Ecuadorian intersections
+    if (!blocked && this.isRedLight()) {
+      for (let i = 0; i < TRAFFIC_INTERSECTIONS.length; i++) {
+        const [ix, iz] = TRAFFIC_INTERSECTIONS[i];
+        const rx = ix - car.x;
+        const rz = iz - car.z;
+        const rfwd = rx * fx + rz * fz;
+        if (rfwd > 3 && rfwd < 11 && Math.abs(rx * fz - rz * fx) < 6) {
           blocked = true;
           break;
         }

@@ -562,8 +562,16 @@ export default function App() {
     engineRef.current?.cycleTimeOfDay();
   }, []);
 
-  const handleStartGig = useCallback((kind: 'taxi' | 'delivery') => {
+  const handleStartGig = useCallback((kind: 'taxi' | 'delivery' | 'race' | 'bus_route' | 'photo_quest') => {
     engineRef.current?.startStreetGig(kind);
+  }, []);
+
+  const handleUseStall = useCallback(() => {
+    engineRef.current?.useNearbyStall();
+  }, []);
+
+  const handlePhotoTaken = useCallback(() => {
+    engineRef.current?.notifyPhotoTaken();
   }, []);
 
   const handleVehicleInput = useCallback((kind: 'gas' | 'brake', held: boolean) => {
@@ -767,6 +775,8 @@ export default function App() {
           onSelectRadio={handleSelectRadio}
           onCycleTime={handleCycleTime}
           onStartGig={handleStartGig}
+          onUseStall={handleUseStall}
+          onPhotoTaken={handlePhotoTaken}
           onVehicleInput={handleVehicleInput}
           onVehicleHorn={handleVehicleHorn}
           onExitVehicle={handleExitVehicle}

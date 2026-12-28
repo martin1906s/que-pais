@@ -3,9 +3,12 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
 import * as THREE from 'three';
+import { ambientDrivingAudio } from './ambientDrivingAudio';
 import { evaluateDayNight } from './engine/openWorldDayNight';
+import { OpenWorldGps } from './engine/openWorldGps';
 import { OpenWorldSky } from './engine/openWorldSky';
-import { buildEcuadorVehicleMesh, getVehicleDisplayName, OpenWorldTraffic } from './engine/openWorldTraffic';
+import { OpenWorldStallsAndLights, STREET_STALLS } from './engine/openWorldStalls';
+import { buildEcuadorVehicleMesh, getVehicleDisplayName, OpenWorldTraffic, TRAFFIC_INTERSECTIONS } from './engine/openWorldTraffic';
 import { OpenWorldWanted } from './engine/openWorldWanted';
 import { ecuadorRadio, RADIO_STATIONS } from './radio';
 import { getVoiceLineById, pickVoiceLine, VOICE_CATALOG } from './voiceCatalog';
@@ -114,4 +117,31 @@ test('OpenWorldSky renders dome + stars at night and disposes cleanly', () => {
   assert.equal(sky.group.position.z, 20);
   sky.update(10, 20, 12, 0.0, horizon, false);
   sky.dispose();
+});
+
+test('OpenWorldGps, street huecas/workshops, traffic lights, and driving audio work cleanly', () => {
+  const gps = new OpenWorldGps();
+  gps.setTarget(120, -40);
+  gps.update(0, 0, 0, 1.5, () => 0);
+  gps.clear();
+  gps.dispose();
+
+  assert.ok(STREET_STALLS.some((s) => s.kind === 'food'));
+  assert.ok(STREET_STALLS.some((s) => s.kind === 'workshop'));
+  const stalls = new OpenWorldStallsAndLights(() => 0);
+  stalls.setNightFactor(0.9);
+  assert.equal(stalls.findNearbyStall(-16, 24)?.id, 'quito_hornado');
+  stalls.dispose();
+
+  assert.ok(TRAFFIC_INTERSECTIONS.length >= 5);
+  ambientDrivingAudio.update({
+    vehicle: 'taxi',
+    speedMps: 18,
+    drifting: true,
+    wantedStars: 2,
+    region: 'sierra',
+    raining: false,
+    elapsed: 3.2,
+  });
+  ambientDrivingAudio.stop();
 });

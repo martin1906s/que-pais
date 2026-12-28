@@ -49,6 +49,11 @@ export class OpenWorldSky {
   private starsMat: THREE.PointsMaterial;
   private starsGeo: THREE.BufferGeometry;
   private stars: THREE.Points;
+  private clouds: THREE.InstancedMesh;
+  private cloudMat: THREE.MeshBasicMaterial;
+  private cloudGeo: THREE.SphereGeometry;
+  private cloudBase: Array<{ angle: number; radius: number; y: number; sx: number; sy: number; sz: number }> = [];
+  private cloudDummy = new THREE.Object3D();
 
   private zenithScratch = new THREE.Color();
   private sunScratch = new THREE.Color();
@@ -100,7 +105,33 @@ export class OpenWorldSky {
     this.stars.frustumCulled = false;
     this.stars.visible = false;
 
-    this.group.add(dome, this.stars);
+    // 18 soft Andean cloud puffs floating around the horizon (single InstancedMesh)
+    this.cloudGeo = new THREE.SphereGeometry(28, 8, 6);
+    this.cloudMat = new THREE.MeshBasicMaterial({
+      color: 0xffffff,
+      transparent: true,
+      opacity: 0.42,
+      depthWrite: false,
+      fog: false,
+    });
+    const cloudCount = 18;
+    this.clouds = new THREE.InstancedMesh(this.cloudGeo, this.cloudMat, cloudCount);
+    this.clouds.frustumCulled = false;
+    for (let i = 0; i < cloudCount; i++) {
+      const angle = (i / cloudCount) * Math.PI * 2 + (i % 3) * 0.2;
+      const radius = 560 + (i % 4) * 110;
+      const y = 165 + (i % 5) * 28;
+      this.cloudBase.push({
+        angle,
+        radius,
+        y,
+        sx: 2.2 + (i % 3) * 0.8,
+        sy: 0.45 + (i % 2) * 0.18,
+        sz: 1.4 + (i % 4) * 0.35,
+      });
+    }
+
+    this.group.add(dome, this.stars, this.clouds);
   }
 
   update(playerX: number, playerZ: number, hour: number, nightFactor: number, horizonColor: THREE.Color, raining: boolean): void {
@@ -132,6 +163,20 @@ export class OpenWorldSky {
     const starAlpha = raining ? 0 : Math.max(0, (nightFactor - 0.35) / 0.65) * 0.85;
     this.stars.visible = starAlpha > 0.02;
     this.starsMat.opacity = starAlpha;
+
+    // Slowly drift Andean clouds and tint them with sunset/night atmosphere
+    this.cloudMat.color.copy(horizonColor).lerp(SUN_DAY, (1 - nightFactor) * 0.45);
+    this.cloudMat.opacity = raining ? 0.58 : 0.38 * (1 - nightFactor * 0.65);
+    const drift = hour * 0.25;
+    for (let i = 0; i < this.cloudBase.length; i++) {
+      const c = this.cloudBase[i];
+      const a = c.angle + drift * (0.6 + (i % 3) * 0.15);
+      this.cloudDummy.position.set(Math.cos(a) * c.radius, c.y, Math.sin(a) * c.radius);
+      this.cloudDummy.scale.set(c.sx, c.sy, c.sz);
+      this.cloudDummy.updateMatrix();
+      this.clouds.setMatrixAt(i, this.cloudDummy.matrix);
+    }
+    this.clouds.instanceMatrix.needsUpdate = true;
   }
 
   dispose(): void {
@@ -139,6 +184,8 @@ export class OpenWorldSky {
     this.domeMat.dispose();
     this.starsGeo.dispose();
     this.starsMat.dispose();
+    this.cloudGeo.dispose();
+    this.cloudMat.dispose();
     this.group.removeFromParent();
   }
 }

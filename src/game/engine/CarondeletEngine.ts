@@ -7,6 +7,7 @@ import { evaluateDayNight } from './openWorldDayNight';
 import { WORLD_VENUES } from './openWorldLayout';
 import { buildEcuadorVehicleMesh, getVehicleDisplayName, type EcuadorVehicleKind } from './openWorldTraffic';
 import { WaterFx } from './waterFx';
+import { ambientDrivingAudio } from '../ambientDrivingAudio';
 import { ecuadorRadio, type RadioStationId } from '../radio';
 import { streetVoiceEngine } from '../voiceEngine';
 import { SWIM_FROM, VENUE_SURFACE, VENUE_WATER, venueWaterDepth, WADE_FROM } from '../water';
@@ -460,9 +461,18 @@ export class CarondeletEngine {
   private glidePonchoRig: GlidePonchoRig3D | null = null;
   private freeRoamVehicle: 'foot' | 'bike' | 'kart' | EcuadorVehicleKind = 'foot';
   private playerVehicleBeams: THREE.Group | null = null;
+  private vehicleHealth = 100;
   private openWorldHour = 10.5;
   private dayNightSummary: { hour: number; clockText: string; label: string; weatherText: string; raining: boolean } | null = null;
-  private activeGig: { kind: 'taxi' | 'delivery'; title: string; targetName: string; tx: number; tz: number; reward: number } | null = null;
+  private activeGig: {
+    kind: 'taxi' | 'delivery' | 'race' | 'bus_route' | 'photo_quest';
+    title: string;
+    targetName: string;
+    tx: number;
+    tz: number;
+    reward: number;
+    stopsLeft: number;
+  } | null = null;
   private smoothedFrameMs = 16.6;
   private currentDpr = 1.25;
   private drsCooldown = 0;
@@ -968,7 +978,7 @@ export class CarondeletEngine {
     this.emitHud(true);
   }
 
-  public startStreetGig(kind: 'taxi' | 'delivery'): void {
+  public startStreetGig(kind: 'taxi' | 'delivery' | 'race' | 'bus_route' | 'photo_quest'): void {
     if (!this.openWorld || !this.isFreeRoam || this.phase !== 'playing') return;
     const candidates = WORLD_VENUES.filter((v) => {
       const d = Math.hypot(v.x - this.px, v.z - this.pz);
@@ -976,22 +986,83 @@ export class CarondeletEngine {
     });
     const pool = candidates.length > 0 ? candidates : WORLD_VENUES.filter((v) => Math.hypot(v.x - this.px, v.z - this.pz) > 60);
     const target = pool[Math.floor(Math.random() * pool.length)] ?? WORLD_VENUES[1];
-    const reward = kind === 'taxi' ? 45 : 35;
+    const rewardMap = { taxi: 45, delivery: 35, race: 65, bus_route: 75, photo_quest: 50 };
+    const prefixMap = {
+      taxi: 'Carrera a',
+      delivery: 'Delivery a',
+      race: 'Pique hasta',
+      bus_route: 'Parada 1/2:',
+      photo_quest: 'Foto en',
+    };
+    const reward = rewardMap[kind];
     this.activeGig = {
       kind,
-      title: kind === 'taxi' ? `Carrera a ${target.name}` : `Delivery a ${target.name}`,
+      title: `${prefixMap[kind]} ${target.name}`,
       targetName: target.name,
       tx: target.x,
       tz: target.z,
       reward,
+      stopsLeft: kind === 'bus_route' ? 2 : 1,
     };
-    if (kind === 'taxi' && this.freeRoamVehicle === 'foot') {
-      this.mountFreeRoamVehicle('taxi');
-    } else if (kind === 'delivery' && this.freeRoamVehicle === 'foot') {
-      this.mountFreeRoamVehicle('moto');
-    }
+    const colorMap = { taxi: 0xfacc15, delivery: 0x10b981, race: 0xf97316, bus_route: 0x38bdf8, photo_quest: 0xe879f9 };
+    this.openWorld.gps.setTarget(target.x, target.z, colorMap[kind]);
+    if (kind === 'taxi' && this.freeRoamVehicle === 'foot') this.mountFreeRoamVehicle('taxi');
+    else if (kind === 'delivery' && this.freeRoamVehicle === 'foot') this.mountFreeRoamVehicle('moto');
+    else if (kind === 'race' && this.freeRoamVehicle === 'foot') this.mountFreeRoamVehicle('kart');
+    else if (kind === 'bus_route' && this.freeRoamVehicle !== 'bus') this.mountFreeRoamVehicle('bus');
     this.showCallout(`📍 ${this.activeGig.title.toUpperCase()} (+$${reward})`, '#10B981');
     this.emitHud(true);
+  }
+
+  public useNearbyStall(): void {
+    if (!this.openWorld || !this.isFreeRoam || this.phase !== 'playing') return;
+    const stall = this.openWorld.stalls.findNearbyStall(this.px, this.pz);
+    if (!stall) return;
+    if (this.walletPlatica < stall.cost) {
+      this.showCallout(`NECESITAS $${stall.cost} PARA ${stall.name.toUpperCase()}`, '#EF4444');
+      return;
+    }
+    this.walletPlatica -= stall.cost;
+    this.callbacks.onWalletChange(-stall.cost);
+    if (stall.kind === 'food') {
+      this.stats.hp = this.stats.maxHp;
+      this.speedBoostTimer = Math.max(this.speedBoostTimer, 14);
+      this.audio.playPickup();
+      this.spawnParticleBurst(this.px, this.py + 1.4, this.pz, 18, [0x10b981, 0xfacc15], 3.8);
+      this.showCallout(`🍲 ¡QUÉ RICO ${stall.dishOrService.toUpperCase()}! VIDA + TURBO`, '#10B981');
+    } else {
+      this.vehicleHealth = 100;
+      if (this.playerBike) {
+        const paint = [0xfacc15, 0x0ea5e9, 0x10b981, 0xf97316, 0xec4899][Math.floor(Math.random() * 5)];
+        this.playerBike.traverse((o) => {
+          const m = o as THREE.Mesh;
+          if (m.isMesh && m.material instanceof THREE.MeshLambertMaterial && m.geometry instanceof THREE.BoxGeometry) {
+            if (m.position.y < 1.1 && m.position.y > 0.4) m.material.color.setHex(paint);
+          }
+        });
+      }
+      this.audio.playKartHorn();
+      this.spawnParticleBurst(this.px, this.py + 1.2, this.pz, 20, [0x38bdf8, 0xfacc15], 4.2);
+      this.showCallout('🔧 ¡VEHÍCULO REPARADO Y PINTADO EN EL TALLER!', '#38BDF8');
+    }
+    this.emitHud(true);
+  }
+
+  public notifyPhotoTaken(): void {
+    if (!this.openWorld || !this.activeGig || this.activeGig.kind !== 'photo_quest') return;
+    const dist = Math.hypot(this.activeGig.tx - this.px, this.activeGig.tz - this.pz);
+    if (dist < 42) {
+      const reward = this.activeGig.reward;
+      const targetName = this.activeGig.targetName;
+      this.activeGig = null;
+      this.openWorld.gps.clear();
+      this.walletPlatica += reward;
+      this.stats.platica += reward;
+      this.callbacks.onWalletChange(reward);
+      this.audio.playPickup();
+      this.showCallout(`📸 ¡POSTAL PERFECTA EN ${targetName.toUpperCase()}! +$${reward}`, '#E879F9');
+      this.emitHud(true);
+    }
   }
 
   public exitFreeRoamVehicle(): void {
@@ -1029,6 +1100,7 @@ export class CarondeletEngine {
     this.vehicleGas = false;
     this.vehicleBrake = false;
     this.dashTimer = 0;
+    this.vehicleHealth = 100;
     this.freeRoamVehicle = next;
     if (next === 'bike') {
       const bike = createRoadBikeMesh(0xec4899);
@@ -1560,6 +1632,10 @@ export class CarondeletEngine {
         this.emitHud(true);
       },
       onWantedChange: (stars, reason) => {
+        if (reason?.includes('Choque')) {
+          this.vehicleHealth = Math.max(20, this.vehicleHealth - 18);
+          this.spawnParticleBurst(this.px, this.py + 0.9, this.pz, 14, [0xf97316, 0x94a3b8], 3.8);
+        }
         this.audio.playOnomatopoeia('sirena');
         this.showCallout(`★`.repeat(stars) + ` ${reason ?? '¡TE BUSCA EL CHAPA!'}`, '#EF4444');
         this.emitHud(true);
@@ -1596,6 +1672,7 @@ export class CarondeletEngine {
     this.activeGig = null;
     this.dayNightSummary = null;
     ecuadorRadio.stop();
+    ambientDrivingAudio.stop();
     streetVoiceEngine.stopAll();
     this.camera.far = 240;
     this.camera.fov = 46;
@@ -3227,6 +3304,7 @@ export class CarondeletEngine {
     historicalAudio.setMuted(next);
     streetVoiceEngine.setMuted(next);
     ecuadorRadio.setMuted(next);
+    ambientDrivingAudio.setMuted(next);
     return next;
   }
 
@@ -4588,9 +4666,45 @@ export class CarondeletEngine {
       this.keyLight.intensity = dn.sunIntensity;
       this.hemiLight.intensity = dn.hemiIntensity;
       this.openWorld.sky.update(this.px, this.pz, dn.hour, dn.nightFactor, dn.fogColor, dn.raining);
+      this.openWorld.stalls.setNightFactor(dn.nightFactor);
       this.openWorld.traffic.setNightFactor(dn.nightFactor);
       if (this.playerVehicleBeams) {
         this.playerVehicleBeams.visible = dn.nightFactor > 0.35;
+      }
+
+      // Procedural engine RPM, drift screech, Chapa siren & regional ambient audio
+      ambientDrivingAudio.update({
+        vehicle: this.freeRoamVehicle,
+        speedMps: pSpeed,
+        drifting: this.isDriving() && (this.vehicleBrake || this.keysHeld.has('Space')),
+        wantedStars: this.openWorld.wanted.getStars(),
+        region,
+        raining: dn.raining,
+        elapsed: this.elapsed,
+      });
+
+      // Road dust / rain splash / damaged hood smoke while driving
+      if (this.isDriving() && this.grounded) {
+        if (pSpeed > 11 && Math.random() < (dn.raining ? 0.45 : 0.25)) {
+          this.spawnParticleBurst(
+            this.px - Math.sin(this.driveHeading) * 1.4,
+            this.py + 0.18,
+            this.pz - Math.cos(this.driveHeading) * 1.4,
+            1,
+            dn.raining ? [0xbae6fd, 0xe0f2fe] : [0xd6c7a9, 0xa89f8d],
+            1.6,
+          );
+        }
+        if (this.vehicleHealth < 55 && Math.random() < 0.28) {
+          this.spawnParticleBurst(
+            this.px + Math.sin(this.driveHeading) * 1.2,
+            this.py + 1.05,
+            this.pz + Math.cos(this.driveHeading) * 1.2,
+            1,
+            [0x475569, 0x94a3b8],
+            1.2,
+          );
+        }
       }
 
       // Dynamic FOV for crisp speed sensation while driving (zero GPU cost)
@@ -4617,19 +4731,37 @@ export class CarondeletEngine {
       }
 
       // Street Gig (Encargo) arrival check
-      if (this.activeGig) {
+      if (this.activeGig && this.activeGig.kind !== 'photo_quest') {
         const distGig = Math.hypot(this.activeGig.tx - this.px, this.activeGig.tz - this.pz);
         if (distGig < 26) {
-          const reward = this.activeGig.reward;
-          const targetName = this.activeGig.targetName;
-          this.activeGig = null;
-          this.walletPlatica += reward;
-          this.stats.platica += reward;
-          this.callbacks.onWalletChange(reward);
-          this.audio.playPickup();
-          this.spawnParticleBurst(this.px, this.py + 1.5, this.pz, 22, [0x10b981, 0xfacc15], 4.5);
-          this.showCallout(`¡ENCARGO COMPLETADO EN ${targetName.toUpperCase()}! +$${reward}`, '#10B981');
-          this.emitHud(true);
+          if (this.activeGig.kind === 'bus_route' && this.activeGig.stopsLeft > 1) {
+            const nextStop =
+              WORLD_VENUES.find((v) => {
+                const d = Math.hypot(v.x - this.px, v.z - this.pz);
+                return d > 160 && d < 900;
+              }) ?? WORLD_VENUES[0];
+            this.activeGig.stopsLeft = 1;
+            this.activeGig.tx = nextStop.x;
+            this.activeGig.tz = nextStop.z;
+            this.activeGig.targetName = nextStop.name;
+            this.activeGig.title = `Parada 2/2: ${nextStop.name}`;
+            this.openWorld.gps.setTarget(nextStop.x, nextStop.z, 0x38bdf8);
+            this.audio.playPickup();
+            this.showCallout(`🚌 PASAJEROS ARRIBA · SIGUIENTE: ${nextStop.name.toUpperCase()}`, '#38BDF8');
+            this.emitHud(true);
+          } else {
+            const reward = this.activeGig.reward;
+            const targetName = this.activeGig.targetName;
+            this.activeGig = null;
+            this.openWorld.gps.clear();
+            this.walletPlatica += reward;
+            this.stats.platica += reward;
+            this.callbacks.onWalletChange(reward);
+            this.audio.playPickup();
+            this.spawnParticleBurst(this.px, this.py + 1.5, this.pz, 22, [0x10b981, 0xfacc15], 4.5);
+            this.showCallout(`¡ENCARGO COMPLETADO EN ${targetName.toUpperCase()}! +$${reward}`, '#10B981');
+            this.emitHud(true);
+          }
         }
       }
     } else {
@@ -7765,6 +7897,11 @@ export class CarondeletEngine {
       isEndless: this.isEndless,
       isFreeRoam: this.isFreeRoam,
       freeRoamVehicle: this.freeRoamVehicle,
+      vehicleSpeedKmh: this.isDriving() ? Math.round(Math.hypot(this.pvx, this.pvz) * 3.6) : 0,
+      vehicleGear: this.isDriving()
+        ? Math.min(5, Math.max(1, Math.floor((Math.hypot(this.pvx, this.pvz) * 3.6) / 22) + 1))
+        : 0,
+      vehicleHealth: Math.round(this.vehicleHealth),
       wanted: this.openWorld ? this.openWorld.wanted.snapshot() : null,
       radio: this.isFreeRoam ? ecuadorRadio.getState() : null,
       timeOfDay: this.dayNightSummary,
@@ -7776,12 +7913,19 @@ export class CarondeletEngine {
               return found ? `Subirse a ${found.label} (F)` : null;
             })()
           : null,
+      nearbyStallPrompt: this.openWorld
+        ? (() => {
+            const stall = this.openWorld.stalls.findNearbyStall(this.px, this.pz);
+            return stall ? `${stall.kind === 'food' ? '🍲' : '🔧'} ${stall.dishOrService} ($${stall.cost})` : null;
+          })()
+        : null,
       activeGig: this.activeGig
         ? {
             title: this.activeGig.title,
             targetName: this.activeGig.targetName,
             distanceM: Math.round(Math.hypot(this.activeGig.tx - this.px, this.activeGig.tz - this.pz)),
             reward: this.activeGig.reward,
+            kind: this.activeGig.kind,
           }
         : null,
       nearBall: this.nearBall,
@@ -7825,7 +7969,16 @@ export class CarondeletEngine {
         return this.isRaining ? 'Sierra · Llovizna Andina' : 'Sierra · Aire Andino';
       })(),
       postcardPose: this.postcardPose,
-      openWorld: this.openWorld ? { ...this.openWorld.snapshot(this.px, this.pz), x: this.px, z: this.pz, facing: this.pFacing } : null,
+      openWorld: this.openWorld
+        ? {
+            ...this.openWorld.snapshot(this.px, this.pz),
+            x: this.px,
+            z: this.pz,
+            facing: this.pFacing,
+            gigTarget: this.activeGig ? { x: this.activeGig.tx, z: this.activeGig.tz } : null,
+            chapaUnits: this.openWorld.wanted.getUnitPositions(),
+          }
+        : null,
       minimap:
         !this.openWorld && this.phase === 'playing' && !this.activeDialogue && !this.cutscene
           ? {

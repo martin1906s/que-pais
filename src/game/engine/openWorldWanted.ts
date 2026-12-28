@@ -75,6 +75,15 @@ export class OpenWorldWanted {
     return this.stars;
   }
 
+  getUnitPositions(): Array<{ x: number; z: number }> {
+    const out: Array<{ x: number; z: number }> = [];
+    for (const cop of this.cops) {
+      if (cop.active) out.push({ x: cop.x, z: cop.z });
+    }
+    if (this.patrolActive) out.push({ x: this.patrolX, z: this.patrolZ });
+    return out;
+  }
+
   snapshot(): WantedSnapshot {
     return {
       stars: this.stars,
