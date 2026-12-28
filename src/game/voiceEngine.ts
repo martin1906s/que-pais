@@ -221,10 +221,14 @@ class StreetVoiceEngine {
     src.start();
   }
 
-  private speakFallbackSpeech(text: string, pitch: number, rate: number, gain: number): void {
+  private speakFallbackSpeech(text: string, pitch: number, rate: number, gain: number, interrupt = false): void {
     if (typeof window === 'undefined' || !window.speechSynthesis) return;
     try {
-      if (window.speechSynthesis.speaking) return;
+      if (interrupt) {
+        window.speechSynthesis.cancel();
+      } else if (window.speechSynthesis.speaking) {
+        return;
+      }
       const utter = new SpeechSynthesisUtterance(text);
       const voices = window.speechSynthesis.getVoices();
       const match =
@@ -241,7 +245,7 @@ class StreetVoiceEngine {
       }
       utter.pitch = pitch;
       utter.rate = rate;
-      utter.volume = Math.max(0.18, Math.min(1, gain));
+      utter.volume = Math.max(0.35, Math.min(1, gain));
       window.speechSynthesis.speak(utter);
     } catch {
       // Ignore speech synthesis errors on unsupported platforms
@@ -269,7 +273,7 @@ class StreetVoiceEngine {
 
     const spec = pickVoiceLine(category, region);
     this.lastSpokeAt = now;
-    void this.dispatchSpec(spec, customText ?? spec.text, pan, gain);
+    void this.dispatchSpec(spec, customText ?? spec.text, pan, gain, minGapMs <= 900);
     return spec;
   }
 
@@ -288,11 +292,17 @@ class StreetVoiceEngine {
     const { pan, gain } = computeSpatialMix(sourcePos, listenerPos, listenerYaw);
     if (gain <= 0.04) return false;
     this.lastSpokeAt = now;
-    void this.dispatchSpec(spec, spec.text, pan, gain);
+    void this.dispatchSpec(spec, spec.text, pan, gain, true);
     return true;
   }
 
-  private async dispatchSpec(spec: VoiceLineSpec, fallbackText: string, pan: number, gain: number): Promise<void> {
+  private async dispatchSpec(
+    spec: VoiceLineSpec,
+    fallbackText: string,
+    pan: number,
+    gain: number,
+    interrupt = false,
+  ): Promise<void> {
     const ctx = this.ensureContext();
     if (ctx) {
       const buf = await this.loadBuffer(spec, ctx);
@@ -302,7 +312,7 @@ class StreetVoiceEngine {
       }
     }
     if (!this.muted) {
-      this.speakFallbackSpeech(fallbackText, spec.pitch, spec.rate, gain);
+      this.speakFallbackSpeech(fallbackText, spec.pitch, spec.rate, gain, interrupt);
     }
   }
 }

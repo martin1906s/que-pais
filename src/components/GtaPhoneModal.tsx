@@ -1,8 +1,10 @@
 import {
+  BatteryFull,
   Bike,
   Bus,
   Camera,
   Car,
+  ChevronLeft,
   Clock,
   Flag,
   Flame,
@@ -16,11 +18,12 @@ import {
   Plane,
   Radio,
   Ship,
-  Smartphone,
+  Signal,
   Sparkles,
   Square,
   Truck,
   Video,
+  Wifi,
   X,
   Zap,
   type LucideIcon,
@@ -82,29 +85,35 @@ export function GtaPhoneModal({
       onClick={onClose}
     >
       <div
-        className="w-[290px] sm:w-[320px] max-h-[82vh] rounded-[28px] border-[4px] border-slate-900 bg-slate-950/95 text-white shadow-2xl flex flex-col overflow-hidden"
+        className="relative w-[292px] sm:w-[316px] max-h-[84vh] rounded-[42px] p-[9px] bg-gradient-to-b from-slate-600 via-slate-800 to-slate-900 shadow-[0_24px_60px_rgba(0,0,0,0.85)] border border-white/25 flex flex-col"
         onClick={(e) => e.stopPropagation()}
         role="dialog"
         aria-label="Celular ECU"
       >
-        {/* Status bar */}
-        <div className="flex items-center justify-between px-4 py-2 bg-slate-900 border-b border-white/10 text-[11px] font-mono-num">
-          <span className="font-bold text-amber-300 flex items-center gap-1">
-            <Smartphone className="w-3.5 h-3.5" />
-            ECU-5G · {hud.timeOfDay?.clockText ?? '10:00'}
-          </span>
-          <div className="flex items-center gap-2">
-            <span className="text-emerald-300 font-bold">${hud.walletPlatica}</span>
-            <button
-              type="button"
-              onClick={onClose}
-              className="p-0.5 rounded-full hover:bg-white/10"
-              aria-label="Cerrar celular"
-            >
-              <X className="w-4 h-4" />
-            </button>
+        {/* Inner glass screen */}
+        <div className="rounded-[34px] bg-gradient-to-b from-[#0b1936] via-[#0f172a] to-[#080d1a] text-white flex flex-col overflow-hidden flex-1 min-h-[430px] border border-black/80">
+          {/* Realistic Top Status Bar + Dynamic Island */}
+          <div className="relative flex items-center justify-between px-5 pt-2.5 pb-2 text-[11px] font-mono-num">
+            <span className="font-bold text-white tracking-tight">
+              {hud.timeOfDay?.clockText ?? '10:30'}
+            </span>
+            <div className="absolute left-1/2 -translate-x-1/2 top-2 w-20 h-5 rounded-full bg-black border border-white/10 flex items-center justify-end pr-2">
+              <span className="w-2 h-2 rounded-full bg-sky-900 border border-sky-400/40" />
+            </div>
+            <div className="flex items-center gap-1.5 text-white/90">
+              <Signal className="w-3 h-3" />
+              <Wifi className="w-3 h-3" />
+              <BatteryFull className="w-4 h-4 text-emerald-400" />
+              <button
+                type="button"
+                onClick={onClose}
+                className="ml-0.5 p-0.5 rounded-full bg-white/10 hover:bg-white/20"
+                aria-label="Cerrar celular"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
           </div>
-        </div>
 
         {/* Screen content */}
         <div className="p-3 overflow-y-auto flex-1 space-y-2.5">
@@ -509,15 +518,25 @@ export function GtaPhoneModal({
           )}
         </div>
 
-        {/* Bottom nav */}
-        <div className="px-3 py-2 bg-slate-900 border-t border-white/10 flex justify-center">
+        {/* Realistic bottom home bar */}
+        <div className="px-4 py-2.5 bg-black/50 backdrop-blur border-t border-white/10 flex flex-col items-center gap-1.5">
+          {tab !== 'home' && (
+            <button
+              type="button"
+              onClick={() => setTab('home')}
+              className="flex items-center gap-1 px-3 py-1 rounded-full bg-white/10 hover:bg-white/20 text-[11px] font-bold text-white"
+            >
+              <ChevronLeft className="w-3.5 h-3.5" />
+              <span>Inicio</span>
+            </button>
+          )}
           <button
             type="button"
             onClick={() => (tab === 'home' ? onClose() : setTab('home'))}
-            className="px-4 py-1 rounded-full bg-white/10 hover:bg-white/20 text-[11px] font-bold"
-          >
-            {tab === 'home' ? 'Guardar Celular' : '← Inicio'}
-          </button>
+            className="w-24 h-1.5 rounded-full bg-white/40 hover:bg-white/70 transition-colors"
+            aria-label="Barra de inicio"
+          />
+        </div>
         </div>
       </div>
     </div>

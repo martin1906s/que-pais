@@ -13,16 +13,20 @@ export interface StreetStall {
   z: number;
 }
 
+/**
+ * All street stalls & workshops are placed safely on plazas/sidewalks,
+ * NEVER in the middle of any road (roadDistance >= 9m verified by tests).
+ */
 export const STREET_STALLS: readonly StreetStall[] = [
-  { id: 'quito_hornado', kind: 'food', name: 'Hueca Don Segundo', dishOrService: 'Hornado con Llapingacho', cost: 8, x: -16, z: 24 },
-  { id: 'quito_taller', kind: 'workshop', name: 'Taller Mecánico El Chulla', dishOrService: 'Reparar y Pintar Vehículo', cost: 15, x: -72, z: 36 },
-  { id: 'basilica_espumilla', kind: 'food', name: 'Espumillas La Basílica', dishOrService: 'Espumilla de Guayaba', cost: 5, x: 145, z: -12 },
-  { id: 'gye_encebollado', kind: 'food', name: 'Picantería El Guayas', dishOrService: 'Encebollado Mixto + Chifle', cost: 8, x: -620, z: 970 },
-  { id: 'gye_taller', kind: 'workshop', name: 'Mecánica Puerto Principal', dishOrService: 'Reparar y Pintar Vehículo', cost: 15, x: -510, z: 936 },
-  { id: 'cuenca_mote', kind: 'food', name: 'Agachaditos del Parque', dishOrService: 'Mote Pillo y Hornado', cost: 8, x: -24, z: 1286 },
-  { id: 'banos_melcocha', kind: 'food', name: 'Dulces de Baños', dishOrService: 'Melcocha y Jugo de Caña', cost: 6, x: 205, z: 966 },
-  { id: 'lago_maito', kind: 'food', name: 'Comedor Amazónico', dishOrService: 'Maito de Tilapia y Guayusa', cost: 8, x: 622, z: -96 },
-  { id: 'galapagos_jugos', kind: 'food', name: 'Quiosco Puerto Ayora', dishOrService: 'Batido Insular Energético', cost: 8, x: -1415, z: 315 },
+  { id: 'quito_hornado', kind: 'food', name: 'Hueca Don Segundo', dishOrService: 'Hornado con Llapingacho', cost: 8, x: -16, z: 22 },
+  { id: 'quito_taller', kind: 'workshop', name: 'Taller Mecánico El Chulla', dishOrService: 'Reparar y Pintar Vehículo', cost: 15, x: -66, z: 22 },
+  { id: 'basilica_espumilla', kind: 'food', name: 'Espumillas La Basílica', dishOrService: 'Espumilla de Guayaba', cost: 5, x: 145, z: -18 },
+  { id: 'gye_encebollado', kind: 'food', name: 'Picantería El Guayas', dishOrService: 'Encebollado Mixto + Chifle', cost: 8, x: -620, z: 985 },
+  { id: 'gye_taller', kind: 'workshop', name: 'Mecánica Puerto Principal', dishOrService: 'Reparar y Pintar Vehículo', cost: 15, x: -512, z: 916 },
+  { id: 'cuenca_mote', kind: 'food', name: 'Agachaditos del Parque', dishOrService: 'Mote Pillo y Hornado', cost: 8, x: -24, z: 1278 },
+  { id: 'banos_melcocha', kind: 'food', name: 'Dulces de Baños', dishOrService: 'Melcocha y Jugo de Caña', cost: 6, x: 205, z: 956 },
+  { id: 'lago_maito', kind: 'food', name: 'Comedor Amazónico', dishOrService: 'Maito de Tilapia y Guayusa', cost: 8, x: 622, z: -104 },
+  { id: 'galapagos_jugos', kind: 'food', name: 'Quiosco Puerto Ayora', dishOrService: 'Batido Insular Energético', cost: 8, x: -1425, z: 325 },
 ];
 
 /**
@@ -38,11 +42,11 @@ export class OpenWorldStallsAndLights {
   constructor(groundY: (x: number, z: number) => number) {
     this.group.name = 'OpenWorldStallsAndLights';
 
-    const woodMat = new THREE.MeshLambertMaterial({ color: 0x78350f });
-    const foodAwning = new THREE.MeshLambertMaterial({ color: 0xdc2626 });
-    const shopAwning = new THREE.MeshLambertMaterial({ color: 0x1d4ed8 });
-    const counterMat = new THREE.MeshLambertMaterial({ color: 0xfef3c7 });
-    const poleMat = new THREE.MeshLambertMaterial({ color: 0x1e293b });
+    const woodMat = new THREE.MeshStandardMaterial({ color: 0x6b3516, roughness: 0.85, metalness: 0.05 });
+    const foodAwning = new THREE.MeshStandardMaterial({ color: 0xc81e1e, roughness: 0.65, metalness: 0.08 });
+    const shopAwning = new THREE.MeshStandardMaterial({ color: 0x1d4ed8, roughness: 0.45, metalness: 0.35 });
+    const counterMat = new THREE.MeshStandardMaterial({ color: 0xf5ebd6, roughness: 0.55, metalness: 0.1 });
+    const poleMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.4, metalness: 0.65 });
 
     const glowPositions: THREE.Vector3[] = [];
 

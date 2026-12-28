@@ -192,6 +192,7 @@ export class OpenWorldPeople {
   private region: WorldRegion = 'sierra';
   private player = new THREE.Vector3();
   private playerYaw = 0;
+  private inMotorVehicle = false;
   private last = new THREE.Vector3(Infinity, 0, Infinity);
   private velX = 0;
   private velZ = 0;
@@ -214,10 +215,11 @@ export class OpenWorldPeople {
     for (let i = 0; i < BUBBLES; i++) this.bubbles.push(this.createBubble());
   }
 
-  update(dt: number, elapsed: number, player: THREE.Vector3, playerYaw = 0): void {
+  update(dt: number, elapsed: number, player: THREE.Vector3, playerYaw = 0, inMotorVehicle = false): void {
     const start = performance.now();
     if (dt <= 0) return;
     this.playerYaw = playerYaw;
+    this.inMotorVehicle = inMotorVehicle;
     const dx = player.x - this.last.x;
     const dz = player.z - this.last.z;
     const jumped = !(Math.hypot(dx, dz) < 8);
@@ -693,8 +695,8 @@ export class OpenWorldPeople {
 
     if (level && ped.state !== 'dodge') {
       const closing = this.velX * -toX + this.velZ * -toZ > 0;
-      const scared = this.speed > FAST_SPEED && distance < 4.5 && closing;
-      if (scared || (distance < 0.8 && this.speed > 0.6)) {
+      const scared = this.inMotorVehicle && this.speed > 13.5 && distance < 4.5 && closing;
+      if (scared || (distance < 0.85 && this.speed > 0.8)) {
         this.release(ped);
         if (this.talking === ped) this.talking = null;
         const len = this.speed || 1;
@@ -705,18 +707,19 @@ export class OpenWorldPeople {
         ped.state = 'dodge';
         ped.timer = 0.5;
         ped.greetCooldown = 8;
-        this.say(ped, pick(scared ? SCARES : BUMPS[this.region]), 2.2, 2, scared ? 'scare' : 'bump');
-        if (scared) {
-          this.deps.onChaos?.(1, '¡Exceso de velocidad!');
+        this.say(ped, pick(scared ? SCARES : BUMPS[this.region]), 2.4, 2, scared ? 'scare' : 'bump');
+        // Only raise Chapa wanted stars if driving a motor vehicle recklessly fast, NEVER on foot or bicycle!
+        if (scared && this.speed > 17) {
+          this.deps.onChaos?.(1, '¡Conducción temeraria!');
         }
-      } else if (distance < 4.5 && ped.greetCooldown <= 0 && (ped.state === 'walk' || ped.state === 'idle')) {
-        ped.greetCooldown = between(14, 24);
-        if (this.commentTimer <= 0 && Math.random() < 0.75) {
-          this.commentTimer = 3;
+      } else if (distance < 6.5 && ped.greetCooldown <= 0 && (ped.state === 'walk' || ped.state === 'idle')) {
+        ped.greetCooldown = between(10, 18);
+        if (this.commentTimer <= 0) {
+          this.commentTimer = 2.4;
           ped.state = 'greet';
-          ped.timer = 2.4;
+          ped.timer = 2.6;
           const cat: VoiceCategory = ped.role === 'seller' ? 'seller' : 'hello';
-          this.say(ped, pick(HELLOS[this.region]), 2.6, 1, cat);
+          this.say(ped, pick(HELLOS[this.region]), 2.8, 1, cat);
         }
       }
     }

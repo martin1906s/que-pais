@@ -151,16 +151,42 @@ export function TouchControls({
             Muévete aquí
           </span>
         )}
-        <div
-          className={`w-12 h-12 sm:w-14 sm:h-14 rounded-full shadow-lg border-2 ${
-            active
-              ? 'bg-amber-400 border-amber-100'
-              : 'bg-white/80 border-white transition-transform duration-150 ease-out'
-          }`}
-          style={{
-            transform: `translate3d(${knob.x}px, ${knob.y}px, 0)`,
-          }}
-        />
+        {/* Dynamic Steering Wheel (Cars/Heli/Boat), Handlebar (Bike/Moto), or Walk Joystick */}
+        {hud.isFreeRoam && hud.freeRoamVehicle && hud.freeRoamVehicle !== 'foot' ? (
+          <div
+            className="w-24 h-24 sm:w-28 sm:h-28 rounded-full flex items-center justify-center pointer-events-none transition-transform duration-75"
+            style={{ transform: `rotate(${knob.x * 1.45}deg)` }}
+          >
+            {hud.freeRoamVehicle === 'bike' || hud.freeRoamVehicle === 'moto' ? (
+              <svg viewBox="0 0 100 100" className="w-full h-full drop-shadow-lg" aria-hidden="true">
+                <path d="M10 48 Q30 34 50 42 Q70 34 90 48" fill="none" stroke="#e2e8f0" strokeWidth="9" strokeLinecap="round" />
+                <line x1="10" y1="48" x2="24" y2="41" stroke="#facc15" strokeWidth="11" strokeLinecap="round" />
+                <line x1="90" y1="48" x2="76" y2="41" stroke="#facc15" strokeWidth="11" strokeLinecap="round" />
+                <circle cx="50" cy="44" r="9" fill="#0f172a" stroke="#facc15" strokeWidth="3" />
+              </svg>
+            ) : (
+              <svg viewBox="0 0 100 100" className="w-full h-full drop-shadow-lg" aria-hidden="true">
+                <circle cx="50" cy="50" r="42" fill="none" stroke="#1e293b" strokeWidth="11" />
+                <circle cx="50" cy="50" r="42" fill="none" stroke="#f8fafc" strokeWidth="2" strokeDasharray="10 6" opacity="0.4" />
+                <rect x="46" y="6" width="8" height="10" rx="2" fill="#facc15" />
+                <line x1="14" y1="52" x2="86" y2="52" stroke="#334155" strokeWidth="8" strokeLinecap="round" />
+                <line x1="50" y1="52" x2="50" y2="88" stroke="#334155" strokeWidth="8" strokeLinecap="round" />
+                <circle cx="50" cy="52" r="13" fill="#0f172a" stroke="#facc15" strokeWidth="3" />
+              </svg>
+            )}
+          </div>
+        ) : (
+          <div
+            className={`w-12 h-12 sm:w-14 sm:h-14 rounded-full shadow-lg border-2 ${
+              active
+                ? 'bg-amber-400 border-amber-100'
+                : 'bg-white/80 border-white transition-transform duration-150 ease-out'
+            }`}
+            style={{
+              transform: `translate3d(${knob.x}px, ${knob.y}px, 0)`,
+            }}
+          />
+        )}
       </div>
 
       {/* RIGHT: Minigame-Specific Custom Controls OR Standard Action Arc */}
