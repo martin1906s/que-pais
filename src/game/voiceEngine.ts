@@ -1,4 +1,3 @@
-import { GoogleGenAI } from '@google/genai';
 import { getVoiceLineById, pickVoiceLine, type VoiceCategory, type VoiceLineSpec } from './voiceCatalog';
 import type { WorldRegion } from './engine/openWorldLayout';
 
@@ -8,22 +7,6 @@ export interface SpatialPos {
 }
 
 const MAX_HEAR_DISTANCE = 28;
-const PCM_SAMPLE_RATE = 24000;
-
-/**
- * Decode 16-bit signed little-endian PCM (24 kHz mono, Gemini TTS default)
- * into a Web Audio AudioBuffer.
- */
-export function pcm16ToAudioBuffer(ctx: AudioContext, bytes: Uint8Array, sampleRate = PCM_SAMPLE_RATE): AudioBuffer {
-  const samples = Math.floor(bytes.byteLength / 2);
-  const buffer = ctx.createBuffer(1, Math.max(1, samples), sampleRate);
-  const channel = buffer.getChannelData(0);
-  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  for (let i = 0; i < samples; i++) {
-    channel[i] = view.getInt16(i * 2, true) / 32768;
-  }
-  return buffer;
-}
 
 /**
  * Compute stereo pan (-1 left .. +1 right) and distance gain (0..1)
@@ -49,6 +32,12 @@ export function computeSpatialMix(
   return { pan, gain };
 }
 
+/**
+ * 100% Offline 3D Positional Street Voice Engine.
+ * Zero API keys, zero runtime AI calls: plays bundled pre-recorded Ecuadorian
+ * voice clips from /audio/voices/<id>.mp3 through Web Audio spatial panning,
+ * with Web Speech fallback if an individual clip is unavailable.
+ */
 class StreetVoiceEngine {
   private ctx: AudioContext | null = null;
   private cache = new Map<string, AudioBuffer>();
@@ -57,7 +46,6 @@ class StreetVoiceEngine {
   private muted = false;
   private lastSpokeAt = 0;
   private activeSource: AudioBufferSourceNode | null = null;
-  private genai: GoogleGenAI | null = null;
 
   public setMuted(muted: boolean): void {
     this.muted = muted;
@@ -102,17 +90,6 @@ class StreetVoiceEngine {
     return this.ctx;
   }
 
-  private getGeminiClient(): GoogleGenAI | null {
-    if (this.genai) return this.genai;
-    const key =
-      (typeof import.meta !== 'undefined' &&
-        (import.meta as unknown as { env?: Record<string, string | undefined> }).env?.VITE_GEMINI_API_KEY) ||
-      '';
-    if (!key) return null;
-    this.genai = new GoogleGenAI({ apiKey: key });
-    return this.genai;
-  }
-
   private async loadBuffer(spec: VoiceLineSpec, ctx: AudioContext): Promise<AudioBuffer | null> {
     const cached = this.cache.get(spec.id);
     if (cached) return cached;
@@ -121,10 +98,10 @@ class StreetVoiceEngine {
     if (existing) return existing;
 
     const job = (async (): Promise<AudioBuffer | null> => {
-      // 1) Try pre-generated static Gemini TTS clip from /audio/voices/<id>.wav
-      if (!this.missingStatic.has(spec.id) && typeof fetch === 'function') {
+      if (this.missingStatic.has(spec.id) || typeof fetch !== 'function') return null;
+      for (const ext of ['mp3', 'wav']) {
         try {
-          const res = await fetch(`./audio/voices/${spec.id}.wav`);
+          const res = await fetch(`./audio/voices/${spec.id}.${ext}`);
           const contentType = res.headers.get('content-type') ?? '';
           if (res.ok && !contentType.includes('text/html')) {
             const arr = await res.arrayBuffer();
@@ -134,52 +111,11 @@ class StreetVoiceEngine {
               return decoded;
             }
           }
-          this.missingStatic.add(spec.id);
         } catch {
-          this.missingStatic.add(spec.id);
+          // Try next extension
         }
       }
-
-      // 2) Optional runtime Gemini TTS generation (cached in memory per session)
-      const ai = this.getGeminiClient();
-      if (ai) {
-        try {
-          const response = await ai.models.generateContent({
-            model: 'gemini-2.5-flash-preview-tts',
-            contents: [
-              {
-                role: 'user',
-                parts: [{ text: `${spec.stylePrompt}: ${spec.text}` }],
-              },
-            ],
-            config: {
-              responseModalities: ['AUDIO'],
-              speechConfig: {
-                voiceConfig: {
-                  prebuiltVoiceConfig: { voiceName: spec.voice },
-                },
-              },
-            },
-          });
-          const part = response.candidates?.[0]?.content?.parts?.find(
-            (p) => p.inlineData?.data,
-          );
-          const b64 = part?.inlineData?.data;
-          if (b64) {
-            const bin = atob(b64);
-            const bytes = new Uint8Array(bin.length);
-            for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-            const mime = part?.inlineData?.mimeType ?? '';
-            const buf = mime.includes('pcm') || mime.includes('L16') || !mime.includes('wav')
-              ? pcm16ToAudioBuffer(ctx, bytes, PCM_SAMPLE_RATE)
-              : await ctx.decodeAudioData(bytes.buffer.slice(0));
-            this.cache.set(spec.id, buf);
-            return buf;
-          }
-        } catch {
-          // Fall back silently to Web Speech
-        }
-      }
+      this.missingStatic.add(spec.id);
       return null;
     })();
 
@@ -203,7 +139,7 @@ class StreetVoiceEngine {
     const src = ctx.createBufferSource();
     src.buffer = buf;
     const gainNode = ctx.createGain();
-    gainNode.gain.value = Math.max(0.05, Math.min(1, gain * 0.92));
+    gainNode.gain.value = Math.max(0.08, Math.min(1, gain * 0.95));
 
     if (typeof ctx.createStereoPanner === 'function') {
       const panner = ctx.createStereoPanner();
@@ -253,7 +189,7 @@ class StreetVoiceEngine {
   }
 
   /**
-   * Play a street voice bark by category + optional region, with 3D spatial falloff.
+   * Play a bundled Ecuadorian street voice clip with 3D spatial falloff.
    */
   public speakCategory(
     category: VoiceCategory,
