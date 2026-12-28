@@ -47,9 +47,8 @@ interface PauseMenuProps {
 }
 
 const CAMERA_LABELS: Record<CameraMode, { icon: LucideIcon; label: string; spoken: string }> = {
-  third: { icon: Video, label: '3ª persona', spoken: 'tercera persona' },
-  first: { icon: Eye, label: '1ª persona', spoken: 'primera persona' },
   free: { icon: Orbit, label: 'Libre 360°', spoken: 'libre 360 grados' },
+  first: { icon: Eye, label: '1ª persona', spoken: 'primera persona' },
 };
 
 interface ToolProps {
@@ -244,7 +243,7 @@ export function PauseMenu({
               label={CAMERA_LABELS[cameraMode].label}
               ariaLabel={`Cámara: ${CAMERA_LABELS[cameraMode].spoken}. Cambiar`}
               onClick={onToggleCamera}
-              active={cameraMode !== 'third'}
+              active={cameraMode === 'first'}
             />
             <Tool icon={Camera} label="Foto" ariaLabel="Modo foto" onClick={onPhotoMode} />
             <Tool

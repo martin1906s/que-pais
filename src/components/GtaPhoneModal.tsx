@@ -52,6 +52,7 @@ interface GtaPhoneModalProps {
   onSelectRadio: (station: RadioStationId) => void;
   onStartGig: (kind: StreetGigKind) => void;
   onStartStreetRace?: (id: StreetRaceDef['id']) => void;
+  onStartSoapboxRace?: () => void;
   onSelectEvent?: (event: EcuadorEventKind) => void;
   onSecretCode?: (code: string) => void;
   onTuneVehicle?: (patch: { paintHex?: number; neonHex?: number | null; spoiler?: boolean }) => void;
@@ -72,6 +73,7 @@ export function GtaPhoneModal({
   onSelectRadio,
   onStartGig,
   onStartStreetRace,
+  onStartSoapboxRace,
   onSelectEvent,
   onSecretCode,
   onTuneVehicle,
@@ -279,23 +281,15 @@ export function GtaPhoneModal({
                   <button
                     type="button"
                     onClick={() => setTab('gps')}
-                    className="flex flex-col items-center gap-1 p-2.5 rounded-2xl bg-sky-500/20 border border-sky-400/40 hover:bg-sky-500/30"
+                    className="flex flex-col items-center gap-1 p-2.5 rounded-2xl bg-sky-500/20 border border-sky-400/40 hover:bg-sky-500/30 active:scale-95 transition-transform"
                   >
                     <MapPin className="w-5 h-5 text-sky-300" />
                     <span className="text-[11px] font-bold">GPS</span>
                   </button>
                   <button
                     type="button"
-                    onClick={() => setTab('cars')}
-                    className="flex flex-col items-center gap-1 p-2.5 rounded-2xl bg-amber-500/20 border border-amber-400/40 hover:bg-amber-500/30"
-                  >
-                    <Car className="w-5 h-5 text-amber-300" />
-                    <span className="text-[11px] font-bold">Taxi/Auto</span>
-                  </button>
-                  <button
-                    type="button"
                     onClick={() => setTab('radio')}
-                    className="flex flex-col items-center gap-1 p-2.5 rounded-2xl bg-rose-500/20 border border-rose-400/40 hover:bg-rose-500/30"
+                    className="flex flex-col items-center gap-1 p-2.5 rounded-2xl bg-rose-500/20 border border-rose-400/40 hover:bg-rose-500/30 active:scale-95 transition-transform"
                   >
                     <Radio className="w-5 h-5 text-rose-300" />
                     <span className="text-[11px] font-bold">Radio FM</span>
@@ -303,45 +297,34 @@ export function GtaPhoneModal({
                   <button
                     type="button"
                     onClick={() => setTab('gigs')}
-                    className="flex flex-col items-center gap-1 p-2.5 rounded-2xl bg-emerald-500/20 border border-emerald-400/40 hover:bg-emerald-500/30"
+                    className="flex flex-col items-center gap-1 p-2.5 rounded-2xl bg-emerald-500/20 border border-emerald-400/40 hover:bg-emerald-500/30 active:scale-95 transition-transform"
                   >
                     <Navigation className="w-5 h-5 text-emerald-300" />
-                    <span className="text-[11px] font-bold">Encargos</span>
+                    <span className="text-[11px] font-bold">Carreras</span>
                   </button>
                   <button
                     type="button"
                     onClick={onCycleTime}
-                    className="flex flex-col items-center gap-1 p-2.5 rounded-2xl bg-indigo-500/20 border border-indigo-400/40 hover:bg-indigo-500/30"
+                    className="flex flex-col items-center gap-1 p-2.5 rounded-2xl bg-indigo-500/20 border border-indigo-400/40 hover:bg-indigo-500/30 active:scale-95 transition-transform"
                   >
                     <Clock className="w-5 h-5 text-indigo-300" />
                     <span className="text-[11px] font-bold">Hora</span>
                   </button>
                   <button
                     type="button"
-                    onClick={() => {
-                      onClose();
-                      onOpenPhoto();
-                    }}
-                    className="flex flex-col items-center gap-1 p-2.5 rounded-2xl bg-fuchsia-500/20 border border-fuchsia-400/40 hover:bg-fuchsia-500/30"
-                  >
-                    <Camera className="w-5 h-5 text-fuchsia-300" />
-                    <span className="text-[11px] font-bold">Selfie</span>
-                  </button>
-                  <button
-                    type="button"
                     onClick={() => setTab('events')}
-                    className="col-span-2 flex items-center justify-center gap-1.5 py-2 rounded-2xl bg-gradient-to-r from-amber-500/20 via-rose-500/20 to-purple-500/20 border border-amber-400/40 hover:brightness-125 text-xs font-black text-amber-200"
+                    className="flex flex-col items-center gap-1 p-2.5 rounded-2xl bg-amber-500/20 border border-amber-400/40 hover:bg-amber-500/30 active:scale-95 transition-transform"
                   >
-                    <PartyPopper className="w-4 h-4 text-amber-300" />
-                    <span>Eventos</span>
+                    <PartyPopper className="w-5 h-5 text-amber-300" />
+                    <span className="text-[11px] font-bold">Eventos</span>
                   </button>
                   <button
                     type="button"
                     onClick={() => setTab('codes')}
-                    className="col-span-1 flex items-center justify-center gap-1 py-2 rounded-2xl bg-rose-500/20 border border-rose-400/40 hover:bg-rose-500/30 text-xs font-black text-rose-200"
+                    className="flex flex-col items-center gap-1 p-2.5 rounded-2xl bg-fuchsia-500/20 border border-fuchsia-400/40 hover:bg-fuchsia-500/30 active:scale-95 transition-transform"
                   >
-                    <Hash className="w-3.5 h-3.5" />
-                    <span>593</span>
+                    <Hash className="w-5 h-5 text-fuchsia-300" />
+                    <span className="text-[11px] font-bold">Códigos</span>
                   </button>
                   <button
                     type="button"
@@ -656,6 +639,24 @@ export function GtaPhoneModal({
                 {onStartStreetRace && (
                   <div className="space-y-1.5 pb-1 border-b border-white/10">
                     <div className="text-xs font-bold text-amber-300 uppercase">Carreras Callejeras 3D</div>
+                    {onStartSoapboxRace && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onStartSoapboxRace();
+                          onClose();
+                        }}
+                        className="w-full text-left px-3 py-2 rounded-xl bg-rose-500/20 border border-rose-400/50 hover:bg-rose-500/30 flex items-center justify-between"
+                      >
+                        <div>
+                          <div className="text-xs font-bold text-rose-200 flex items-center gap-1.5">
+                            <Flame className="w-3.5 h-3.5 text-amber-300" /> Bajada Coches de Madera
+                          </div>
+                          <div className="text-[10px] text-white/75">El Panecillo · 3 rivales + baches + turbos</div>
+                        </div>
+                        <span className="text-xs font-black text-amber-300">+$200</span>
+                      </button>
+                    )}
                     {STREET_RACES.map((r) => (
                       <button
                         key={r.id}

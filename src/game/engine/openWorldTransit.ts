@@ -14,11 +14,11 @@ export interface MetroStation {
 export const METRO_TUNNEL_DEPTH = -9.5;
 
 export const METRO_STATIONS: readonly MetroStation[] = [
-  { id: 'quitumbe', name: 'Metro Quitumbe · Sur', x: 86, z: 256 },
-  { id: 'el_recreo', name: 'Metro El Recreo · Sur', x: 42, z: 142 },
-  { id: 'san_francisco', name: 'Metro San Francisco · Centro', x: -24, z: 18 },
-  { id: 'la_carolina', name: 'Metro La Carolina · Parque', x: -34, z: -140 },
-  { id: 'el_labrador', name: 'Metro El Labrador · Norte', x: -110, z: -245 },
+  { id: 'quitumbe', name: 'Metro Quitumbe · Sur', x: 84, z: 256 },
+  { id: 'el_recreo', name: 'Metro El Recreo · Sur', x: 116, z: 142 },
+  { id: 'san_francisco', name: 'Metro San Francisco · Centro', x: -34, z: 18 },
+  { id: 'la_carolina', name: 'Metro La Carolina · Parque', x: -72, z: -140 },
+  { id: 'el_labrador', name: 'Metro El Labrador · Norte', x: -108, z: -225 },
 ];
 
 export interface TollBooth {
@@ -39,27 +39,30 @@ export interface TransitPrompt {
   kind: 'metro' | 'trole' | 'toll' | 'parade';
 }
 
-// Real North-South Quito Trolebús Exclusive Corridor (Quitumbe/Recreo -> Santo Domingo -> El Ejido -> Colón -> La Y / Labrador)
+// Real Quito North-South Trolebús Route STRICTLY following the actual asphalt WORLD_ROADS polyline!
 const TROLE_ROUTE: [number, number][] = [
-  [44, 168],
-  [12, 92],
-  [-12, 34],
-  [-18, -58],
-  [-26, -130],
-  [-86, -225],
-  [-26, -130],
-  [-18, -58],
-  [-12, 34],
-  [12, 92],
-  [44, 168],
+  [100, 260],
+  [100, 60],
+  [0, 36],
+  [-90, 36],
+  [-90, 6],
+  [-90, -164],
+  [-90, -204],
+  [-90, -164],
+  [-90, 6],
+  [-90, 36],
+  [0, 36],
+  [100, 60],
+  [100, 260],
 ];
 
+// All Trolebús stops placed strictly ON THE SIDEWALK (~9m off road center, NEVER in the street!)
 export const TROLE_STOPS: ReadonlyArray<{ name: string; x: number; z: number }> = [
-  { name: 'Parada Trole El Recreo', x: 44, z: 168 },
-  { name: 'Parada Trole Santo Domingo', x: -12, z: 34 },
-  { name: 'Parada Trole El Ejido', x: -18, z: -58 },
-  { name: 'Parada Trole Colón', x: -26, z: -130 },
-  { name: 'Parada Trole La Y · Labrador', x: -86, z: -225 },
+  { name: 'Parada Trole El Recreo', x: 110, z: 210 },
+  { name: 'Parada Trole Santo Domingo', x: 110, z: 95 },
+  { name: 'Parada Trole Centro', x: -100, z: 14 },
+  { name: 'Parada Trole El Ejido', x: -100, z: -90 },
+  { name: 'Parada Trole La Y · Labrador', x: -100, z: -188 },
 ];
 
 const PARADE_ROUTE: [number, number][] = [
@@ -101,9 +104,9 @@ export class OpenWorldTransit {
   private troleSeg = 0;
   private troleT = 0;
   private troleDwell = 0;
-  public troleX = 44;
+  public troleX = 100;
   public troleY = 0;
-  public troleZ = 168;
+  public troleZ = 260;
   public troleYaw = 0;
   private troleRearYaw = 0;
   public metroCurrentStationName = METRO_STATIONS[2].name;
@@ -143,7 +146,7 @@ export class OpenWorldTransit {
     this.troleRear = rear;
     this.group.add(front, rear);
     for (const stop of TROLE_STOPS) {
-      this.group.add(this.buildTroleStop(stop.x + 3.4, stop.z));
+      this.group.add(this.buildTroleStop(stop.x, stop.z));
     }
 
     // 3) Build Panamericana Toll Booths with animated breakable barriers
@@ -175,48 +178,15 @@ export class OpenWorldTransit {
       const gltf = await loader.loadAsync(TRANSIT_GLB_URL);
       const root = gltf.scene;
 
-      const mats = {
-        white: new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.26, metalness: 0.25 }),
-        red: new THREE.MeshStandardMaterial({ color: 0xd92638, roughness: 0.32, metalness: 0.18 }),
-        blue: new THREE.MeshStandardMaterial({ color: 0x1d63b8, roughness: 0.32, metalness: 0.2 }),
-        green: new THREE.MeshStandardMaterial({ color: 0x0f9d58, roughness: 0.3, metalness: 0.18 }),
-        yellow: new THREE.MeshStandardMaterial({ color: 0xf5c518, roughness: 0.25, metalness: 0.65 }),
-        darkSteel: new THREE.MeshStandardMaterial({ color: 0x252a32, roughness: 0.48, metalness: 0.65 }),
-        rubber: new THREE.MeshStandardMaterial({ color: 0x1c1f24, roughness: 0.88, metalness: 0.05 }),
-        rim: new THREE.MeshStandardMaterial({ color: 0xcfd6de, roughness: 0.22, metalness: 0.85 }),
-        floor: new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.82, metalness: 0.08 }),
-        concrete: new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.86, metalness: 0.04 }),
-        glass: new THREE.MeshStandardMaterial({
-          color: 0xa9d6f5,
-          roughness: 0.06,
-          metalness: 0.25,
-          transparent: true,
-          opacity: 0.24,
-          depthWrite: false,
-        }),
-        ledWhite: new THREE.MeshBasicMaterial({ color: 0xfefce8 }),
-        ledAmber: new THREE.MeshBasicMaterial({ color: 0xff9f1a }),
-      };
-
+      // Preserve the exact baked PBR materials inside pack_transit_quito.glb!
       const styleSplineTree = (obj: THREE.Object3D): void => {
         obj.traverse((child) => {
           const m = child as THREE.Mesh;
           if (!m.isMesh) return;
-          const n = m.name || '';
-          if (/Glass|Windshield|CanopyGlass/i.test(n)) m.material = mats.glass;
-          else if (/FrontDisplay/i.test(n)) m.material = mats.ledAmber;
-          else if (/LED|Light|SignText/i.test(n)) m.material = mats.ledWhite;
-          else if (/StripeGreen/i.test(n)) m.material = mats.green;
-          else if (/StripeRed|RedBand|FasciaRed|TotemCap|Tail|DriverSeat|SeatR[LR]|BackR[LR]/i.test(n)) m.material = mats.red;
-          else if (/StripeBlue|FasciaBlue|TotemBody|FrontBrow|Bench_\d|Seat|Back/i.test(n)) m.material = mats.blue;
-          else if (/Pole(?!Base)|Grab|Tactile|TrolleyPole/i.test(n)) m.material = mats.yellow;
-          else if (/Rim/i.test(n)) m.material = mats.rim;
-          else if (/Wheel|Bellows/i.test(n)) m.material = mats.rubber;
-          else if (/Underframe|Chassis|Bogie|Bumper|HVAC|_AC|Col_|Beam_|Rail|Console|Dash|PoleBase|Shoe|BenchLeg/i.test(n)) {
-            m.material = mats.darkSteel;
-          } else if (/Platform/i.test(n)) m.material = mats.concrete;
-          else if (/Floor|TrackBed/i.test(n)) m.material = mats.floor;
-          else m.material = mats.white;
+          const mat = m.material as THREE.MeshStandardMaterial | undefined;
+          if (mat && mat.transparent) {
+            mat.depthWrite = false;
+          }
         });
       };
 
@@ -734,6 +704,7 @@ export class OpenWorldTransit {
     pz: number,
     playerSpeed: number,
     onTollSmash?: (tollName: string) => void,
+    py?: number,
   ): void {
     if (dt <= 0) return;
     this.paradeCooldown = Math.max(0, this.paradeCooldown - dt);
@@ -791,9 +762,11 @@ export class OpenWorldTransit {
     this.troleRear.position.set(rx, this.groundY(rx, rz), rz);
     this.troleRear.rotation.y = this.troleRearYaw;
 
-    // 3) Update Panamericana Toll Booth barriers (auto-smash if player blasts through!)
+    // 3) Update Panamericana Toll Booth barriers (auto-smash ONLY if physically on the road, NEVER when flying overhead!)
     for (const toll of this.tolls) {
-      if (toll.state === 'closed' && playerSpeed > 10.5 && Math.hypot(px - toll.x, pz - toll.z) < 4.5) {
+      const tollGroundY = this.groundY(toll.x, toll.z);
+      const onRoadLevel = py === undefined || Math.abs(py - tollGroundY) < 4.0;
+      if (toll.state === 'closed' && onRoadLevel && playerSpeed > 10.5 && Math.hypot(px - toll.x, pz - toll.z) < 4.5) {
         toll.state = 'broken';
         toll.timer = 14;
         toll.lampMat.color.setHex(0xf97316);

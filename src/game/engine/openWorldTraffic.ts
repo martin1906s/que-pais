@@ -26,32 +26,15 @@ function styleSplineVehicle(src: THREE.Object3D, primaryHex: number): THREE.Grou
   clone.scale.set(1, 1, 1);
   clone.updateMatrixWorld(true);
 
-  const bodyMat = new THREE.MeshStandardMaterial({ color: primaryHex, roughness: 0.24, metalness: 0.35 });
-  const darkMat = new THREE.MeshStandardMaterial({ color: 0x1c1f24, roughness: 0.7, metalness: 0.2 });
-  const rimMat = new THREE.MeshStandardMaterial({ color: 0xcfd6de, roughness: 0.22, metalness: 0.85 });
-  const seatMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.72 });
-  const glassMat = new THREE.MeshStandardMaterial({
-    color: 0xa9d6f5,
-    roughness: 0.06,
-    metalness: 0.25,
-    transparent: true,
-    opacity: 0.28,
-    depthWrite: false,
-  });
-  const plateMat = new THREE.MeshBasicMaterial({ color: 0xf97316 });
-  const signMat = new THREE.MeshBasicMaterial({ color: 0xfef9c3 });
-
+  // Preserve the exact baked PBR materials from pack_ecuador_hd_extras.glb
+  // (only ensure glass has depthWrite=false so interior seats & dashboard render cleanly!)
   clone.traverse((child) => {
     const m = child as THREE.Mesh;
     if (!m.isMesh) return;
-    const n = m.name || '';
-    if (/Glass/i.test(n)) m.material = glassMat;
-    else if (/Plate/i.test(n)) m.material = plateMat;
-    else if (/TaxiSign|Lamp/i.test(n)) m.material = signMat;
-    else if (/Rim/i.test(n)) m.material = rimMat;
-    else if (/Seat/i.test(n)) m.material = seatMat;
-    else if (/Wheel|Bumper|Grille|Dash|Mirror|Rollbar/i.test(n)) m.material = darkMat;
-    else m.material = bodyMat;
+    const mat = m.material as THREE.MeshStandardMaterial | undefined;
+    if (mat && mat.transparent) {
+      mat.depthWrite = false;
+    }
   });
 
   const box = new THREE.Box3().setFromObject(clone);
@@ -713,7 +696,9 @@ export class OpenWorldTraffic {
     const toPz = player.z - car.z;
     const forwardDot = toPx * fx + toPz * fz;
     const sideDist = Math.abs(toPx * fz - toPz * fx);
-    let blocked = forwardDot > 0 && forwardDot < 10.5 && sideDist < 2.4;
+    // Dynamic safe following distance proportional to speed (prevents highway rear-ending)
+    const safeGap = 7.5 + car.speed * 0.45;
+    let blocked = forwardDot > 0 && forwardDot < safeGap && sideDist < 2.4;
 
     if (!blocked) {
       for (const other of this.cars) {
@@ -722,7 +707,7 @@ export class OpenWorldTraffic {
         const oz = other.z - car.z;
         const ofwd = ox * fx + oz * fz;
         const oside = Math.abs(ox * fz - oz * fx);
-        if (ofwd > 0 && ofwd < 9.5 && oside < 2.2) {
+        if (ofwd > 0 && ofwd < safeGap && oside < 2.2) {
           blocked = true;
           break;
         }
@@ -766,7 +751,10 @@ export class OpenWorldTraffic {
     car.x += Math.sin(car.yaw) * car.speed * dt;
     car.z += Math.cos(car.yaw) * car.speed * dt;
     car.y = this.deps.groundY(car.x, car.z);
+    const yAhead = this.deps.groundY(car.x + fx * 1.6, car.z + fz * 1.6);
+    const targetPitch = THREE.MathUtils.clamp(-Math.atan2(yAhead - car.y, 1.6), -0.35, 0.35);
     car.root.position.set(car.x, car.y, car.z);
     car.root.rotation.y = car.yaw;
+    car.root.rotation.x += (targetPitch - car.root.rotation.x) * Math.min(1, dt * 8);
   }
 }

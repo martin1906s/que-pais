@@ -16,6 +16,7 @@ import { OpenWorldStallsAndLights } from './openWorldStalls';
 import { OpenWorldTransit } from './openWorldTransit';
 import { OpenWorldExtras } from './openWorldExtras';
 import { OpenWorldLoreAndCoders } from './openWorldLore';
+import { OpenWorldSoapbox } from './openWorldSoapbox';
 import { baseHeight, rectDistance, SEA_LEVEL, terrainHeight, WorldTerrain } from './openWorldTerrain';
 import { OpenWorldTraffic } from './openWorldTraffic';
 import { OpenWorldWanted } from './openWorldWanted';
@@ -177,6 +178,7 @@ export class OpenWorld {
   readonly transit: OpenWorldTransit;
   readonly extras: OpenWorldExtras;
   readonly lore: OpenWorldLoreAndCoders;
+  readonly soapbox: OpenWorldSoapbox;
   readonly people: OpenWorldPeople;
   readonly traffic: OpenWorldTraffic;
   readonly wanted: OpenWorldWanted;
@@ -206,6 +208,7 @@ export class OpenWorld {
     this.wanted = new OpenWorldWanted({
       shadowTex: deps.shadowTex,
       walkable,
+      groundY: (x, z) => terrainHeight(x, z),
       onWantedChange: deps.onWantedChange,
       onBusted: deps.onBusted,
       onEscaped: deps.onEscaped,
@@ -235,7 +238,8 @@ export class OpenWorld {
     this.transit = new OpenWorldTransit((x, z) => terrainHeight(x, z));
     this.extras = new OpenWorldExtras((x, z) => terrainHeight(x, z));
     this.lore = new OpenWorldLoreAndCoders((x, z) => terrainHeight(x, z));
-    this.group.add(this.sky.group, this.gps.group, this.stalls.group, this.attractions.group, this.chaos.group, this.transit.group, this.extras.group, this.lore.group, this.terrain.group, this.fauna.group, this.people.group, this.traffic.group, this.wanted.group);
+    this.soapbox = new OpenWorldSoapbox((x, z) => terrainHeight(x, z));
+    this.group.add(this.sky.group, this.gps.group, this.stalls.group, this.attractions.group, this.chaos.group, this.transit.group, this.extras.group, this.lore.group, this.soapbox.group, this.terrain.group, this.fauna.group, this.people.group, this.traffic.group, this.wanted.group);
     deps.scene.add(this.group);
     cancelVenueLandmark();
   }
@@ -287,7 +291,7 @@ export class OpenWorld {
       this.wanted.update(dt, elapsed, player, playerYaw, playerSpeed);
       this.gps.update(player.x, player.y, player.z, elapsed, terrainHeight);
       this.attractions.update(dt, elapsed, player.x, player.z, vx, vz, this.deps.onStreetGoal);
-      this.transit.update(dt, elapsed, player.x, player.z, playerSpeed, this.deps.onTollSmash);
+      this.transit.update(dt, elapsed, player.x, player.z, playerSpeed, this.deps.onTollSmash, player.y);
       this.lore.update(dt, elapsed);
     }
     if (this.boost && !this.job && !this.terrain.busy) {
@@ -570,6 +574,7 @@ export class OpenWorld {
     this.transit.dispose();
     this.extras.dispose();
     this.lore.dispose();
+    this.soapbox.dispose();
     this.terrain.dispose();
     this.fauna.dispose();
     this.people.dispose();

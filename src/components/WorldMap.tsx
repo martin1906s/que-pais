@@ -1,6 +1,6 @@
 import { memo, useState } from 'react';
 import { CAUSEWAY, ISLAND, WORLD_BOUNDS, WORLD_ROADS, WORLD_VENUES, coastX, type WorldRegion } from '../game/engine/openWorldLayout';
-import { METRO_STATIONS } from '../game/engine/openWorldTransit';
+import { METRO_STATIONS, TROLE_STOPS } from '../game/engine/openWorldTransit';
 import { TECNICAR_GARAGE_POS } from '../game/engine/openWorldExtras';
 import type { HudSnapshot, VenueTheme } from '../game/types';
 
@@ -68,6 +68,27 @@ const Terrain = memo(function Terrain({ roadWidth }: { roadWidth: number }) {
       {METRO_STATIONS.map((s) => (
         <circle key={s.id} cx={s.x} cy={s.z} r={9} fill="#1d4ed8" stroke="#f8fafc" strokeWidth={3} />
       ))}
+      {/* Trolebús de Quito corridor & stops (emerald green) */}
+      <polyline
+        points={TROLE_STOPS.map((s) => `${s.x},${s.z}`).join(' ')}
+        fill="none"
+        stroke="#10b981"
+        strokeWidth={4}
+        strokeDasharray="6 6"
+      />
+      {TROLE_STOPS.map((s, idx) => (
+        <rect
+          key={`trole-${idx}`}
+          x={s.x - 7}
+          y={s.z - 7}
+          width={14}
+          height={14}
+          rx={3}
+          fill="#059669"
+          stroke="#f8fafc"
+          strokeWidth={2.5}
+        />
+      ))}
       {/* TecniCar 593 Garage marker */}
       <rect
         x={TECNICAR_GARAGE_POS.x - 10}
@@ -93,10 +114,14 @@ const Dots = memo(function Dots() {
   );
 });
 
-const Player = ({ world, size }: { world: WorldMapProps['world']; size: number }) => (
+const Player = ({ world, size, fixedUp = false }: { world: WorldMapProps['world']; size: number; fixedUp?: boolean }) => (
   <path
     d={`M0 ${-size} L${size * 0.75} ${size} L0 ${size * 0.45} L${-size * 0.75} ${size} Z`}
-    transform={`translate(${world.x} ${world.z}) rotate(${((Math.PI - world.facing) * 180) / Math.PI})`}
+    transform={
+      fixedUp
+        ? `translate(${world.x} ${world.z})`
+        : `translate(${world.x} ${world.z}) rotate(${((Math.PI - world.facing) * 180) / Math.PI})`
+    }
     fill="#fff"
     stroke="#111"
     strokeWidth={size * 0.2}
@@ -115,42 +140,45 @@ export function WorldMap({ world, onFastTravel }: WorldMapProps) {
     <>
       <button type="button" className="hud-map pointer-events-auto overflow-hidden" onClick={() => setOpen(true)} aria-label="Abrir el mapa del Ecuador">
         <svg viewBox={`${world.x - 220} ${world.z - 220} 440 440`} className="w-full h-full">
-          <Terrain roadWidth={10} />
-          <Dots />
-          {world.gigTarget && (
-            <>
-              <line
-                x1={world.x}
-                y1={world.z}
-                x2={world.gigTarget.x}
-                y2={world.gigTarget.z}
-                stroke="#10b981"
-                strokeWidth={7}
-                strokeDasharray="16 10"
-              />
-              <circle cx={world.gigTarget.x} cy={world.gigTarget.z} r={20} fill="#10b981" stroke="#fff" strokeWidth={5} />
-            </>
-          )}
-          {world.chapaUnits?.map((c, i) => {
-            const yaw = c.yaw ?? 0;
-            const spread = 0.85;
-            const len = 34;
-            const x1 = c.x + Math.sin(yaw - spread) * len;
-            const z1 = c.z + Math.cos(yaw - spread) * len;
-            const x2 = c.x + Math.sin(yaw + spread) * len;
-            const z2 = c.z + Math.cos(yaw + spread) * len;
-            return (
-              <g key={i}>
-                <polygon
-                  points={`${c.x},${c.z} ${x1},${z1} ${x2},${z2}`}
-                  fill={c.searching ? '#f59e0b' : '#ef4444'}
-                  fillOpacity={0.32}
+          {/* Heading-up GTA minimap: the map rotates with the player while the pointer stays fixed pointing UP */}
+          <g transform={`rotate(${((world.facing - Math.PI) * 180) / Math.PI} ${world.x} ${world.z})`}>
+            <Terrain roadWidth={10} />
+            <Dots />
+            {world.gigTarget && (
+              <>
+                <line
+                  x1={world.x}
+                  y1={world.z}
+                  x2={world.gigTarget.x}
+                  y2={world.gigTarget.z}
+                  stroke="#10b981"
+                  strokeWidth={7}
+                  strokeDasharray="16 10"
                 />
-                <circle cx={c.x} cy={c.z} r={11} fill={c.searching ? '#f59e0b' : '#ef4444'} stroke="#3b82f6" strokeWidth={4} />
-              </g>
-            );
-          })}
-          <Player world={world} size={24} />
+                <circle cx={world.gigTarget.x} cy={world.gigTarget.z} r={20} fill="#10b981" stroke="#fff" strokeWidth={5} />
+              </>
+            )}
+            {world.chapaUnits?.map((c, i) => {
+              const yaw = c.yaw ?? 0;
+              const spread = 0.85;
+              const len = 34;
+              const x1 = c.x + Math.sin(yaw - spread) * len;
+              const z1 = c.z + Math.cos(yaw - spread) * len;
+              const x2 = c.x + Math.sin(yaw + spread) * len;
+              const z2 = c.z + Math.cos(yaw + spread) * len;
+              return (
+                <g key={i}>
+                  <polygon
+                    points={`${c.x},${c.z} ${x1},${z1} ${x2},${z2}`}
+                    fill={c.searching ? '#f59e0b' : '#ef4444'}
+                    fillOpacity={0.32}
+                  />
+                  <circle cx={c.x} cy={c.z} r={11} fill={c.searching ? '#f59e0b' : '#ef4444'} stroke="#3b82f6" strokeWidth={4} />
+                </g>
+              );
+            })}
+          </g>
+          <Player world={world} size={24} fixedUp />
         </svg>
       </button>
       {open && (

@@ -183,26 +183,42 @@ const TILES = [0xb5532c, 0xa34a2a, 0xc0653a];
 const TRIM = [0x5b3a24, 0x2f5d50, 0x2c4a7a, 0x7a2e2e];
 const GLASS = 0x2b3a4a;
 
+const AWNINGS = [0xdc2626, 0x0284c7, 0x15803d, 0xd97706];
+
 const house = (site: Site, f: Frame, style: TownStyle, w: number, d: number, r: (n: number) => number): void => {
   const m = site.mesher;
   const wall = pick(WALLS[style], r(1));
   const trim = pick(TRIM, r(2));
   const front = d / 2 + 0.04;
-  if (style === 'modern' || (style === 'city' && r(3) < 0.45)) {
-    const floors = 3 + Math.floor(r(4) * 3);
+  // Concrete urban sidewalk apron along the front facade
+  if (style !== 'village') {
+    m.box(f, 0, 0.06, d / 2 + 1.0, w + 0.8, 0.16, 2.0, 0x94a3b8);
+  }
+  if (style === 'modern' || (style === 'city' && r(3) < 0.52)) {
+    const floors = 3 + Math.floor(r(4) * 4);
     const h = floors * 2.6;
     m.box(f, 0, h / 2 - 0.5, 0, w, h + 1, d, wall);
-    for (let n = 0; n < floors; n++) {
+    // Ground-floor commercial storefront & colored awning ("tienda / panadería / farmacia")
+    if (r(5) < 0.6) {
+      const awningCol = pick(AWNINGS, r(6));
+      m.box(f, 0, 2.55, front + 0.52, w * 0.88, 0.24, 1.05, awningCol);
+      m.panel(f, 0, 1.25, front + 0.02, w * 0.72, 1.85, 0x1e3a5f);
+    }
+    for (let n = 1; n < floors; n++) {
       const y = 1.5 + n * 2.6;
       m.panel(f, 0, y, front, w - 1, 1.3, GLASS);
       m.panel(f, 0, y, -front, w - 1, 1.3, GLASS);
+      // Modern apartment balcony slab + railing
+      m.box(f, 0, y - 0.74, front + 0.34, w - 0.8, 0.14, 0.68, 0x475569);
     }
     m.box(f, 0, h + 0.2, 0, w + 0.3, 0.4, d + 0.3, 0x8a8f96);
     m.box(f, w * 0.2, h + 0.9, -d * 0.15, 1.6, 1, 1.6, 0x6b7280);
+    // Iconic Ecuadorian blue rooftop water tank ("tanque de agua")
+    m.box(f, -w * 0.22, h + 1.05, -d * 0.18, 1.05, 1.35, 1.05, 0x0284c7);
     return;
   }
   const coastal = style === 'coastal' || style === 'city';
-  const floors = style === 'village' ? 1 : r(4) < (style === 'colonial' ? 0.75 : 0.35) ? 2 : 1;
+  const floors = style === 'village' ? 1 : r(4) < (style === 'colonial' ? 0.78 : 0.42) ? 2 : 1;
   const stilts = coastal && r(6) < 0.3 ? 1.1 : 0;
   const h = floors * 3.1;
   m.box(f, 0, stilts + h / 2 - (stilts ? 0 : 0.45), 0, w, h + (stilts ? 0 : 0.9), d, wall);
@@ -213,6 +229,12 @@ const house = (site: Site, f: Frame, style: TownStyle, w: number, d: number, r: 
   const roof = coastal ? pick([0x9aa3ab, 0x8c5a45, 0x6f7f8c], r(7)) : style === 'village' && r(7) < 0.3 ? 0xb89a54 : pick(TILES, r(7));
   m.gable(f, stilts + h, w, d, coastal ? 1.2 : 2.1, roof, wall);
   m.panel(f, -w * 0.22, stilts + 1.1, front, 1.3, 2.2, trim);
+  // Neighborhood shop awning + sidewalk planter box
+  if (!stilts && style !== 'village' && r(9) < 0.38) {
+    m.box(f, w * 0.18, 2.45, front + 0.42, w * 0.46, 0.2, 0.85, pick(AWNINGS, r(5)));
+    m.box(f, -w * 0.42, 0.32, front + 0.55, 0.72, 0.48, 0.55, 0x78350f);
+    m.box(f, -w * 0.42, 0.68, front + 0.55, 0.62, 0.36, 0.48, 0x2f6e3b);
+  }
   const columns = w > 8 ? [0.08, 0.32] : [0.24];
   for (let n = 0; n < floors; n++) {
     for (const c of columns) {

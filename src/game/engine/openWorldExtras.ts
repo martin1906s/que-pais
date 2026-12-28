@@ -62,7 +62,8 @@ export interface ActiveRaceHud {
   bestSec: number | null;
 }
 
-export const TECNICAR_GARAGE_POS = { x: 46, z: 44 } as const;
+// Placed cleanly off the road (18m south of the [0,36]->[80,36] Quito avenue, NEVER in the street!)
+export const TECNICAR_GARAGE_POS = { x: 46, z: 58 } as const;
 
 const RACE_RECORDS_KEY = 'carondelet_race_records_v1';
 
@@ -441,12 +442,13 @@ export class OpenWorldExtras {
       this.headlightSpot.intensity = 0;
     }
 
-    // 3) Update active Street Race timer & checkpoint gate collision
+    // 3) Update active Street Race timer & checkpoint gate collision (must be near ground level, not flying overhead!)
     if (this.activeRace) {
       this.raceElapsed += dt;
       this.checkpointRing.rotation.z = elapsed * 2.4;
       const [cx, cz] = this.activeRace.checkpoints[this.checkpointIdx];
-      if (Math.hypot(px - cx, pz - cz) < 6.5) {
+      const cpY = this.groundY(cx, cz);
+      if (Math.hypot(px - cx, pz - cz) < 6.5 && Math.abs(py - cpY) < 5.5) {
         this.checkpointIdx++;
         if (this.checkpointIdx >= this.activeRace.checkpoints.length) {
           const finished = this.activeRace;

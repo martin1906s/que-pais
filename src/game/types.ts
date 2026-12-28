@@ -24,7 +24,7 @@ export type MissionMode =
   | 'ecuavoley_arcade'
   | 'coches_madera';
 
-export type CameraMode = 'third' | 'free' | 'first';
+export type CameraMode = 'free' | 'first';
 
 export type EnemyArchetype = 'pipon' | 'troll' | 'contraloria';
 
@@ -423,6 +423,16 @@ export interface HudSnapshot {
   activeRace?: {
     raceId: 'panecillo' | 'malecon' | 'cotopaxi';
     raceName: string;
+    checkpointIdx: number;
+    totalCheckpoints: number;
+    elapsedSec: number;
+    bestSec: number | null;
+  } | null;
+  nearSoapboxStart?: boolean;
+  soapboxRace?: {
+    active: boolean;
+    position: number;
+    totalRacers: number;
     checkpointIdx: number;
     totalCheckpoints: number;
     elapsedSec: number;

@@ -89,7 +89,7 @@ function createInitialHud(save: SaveProgress): HudSnapshot {
     nearbyPrompt: null,
     blackoutDark: false,
     isMemorial: Boolean(era.isMemorial),
-    cameraMode: 'third',
+    cameraMode: 'free',
     comboCount: 0,
     comboTimerRatio: 0,
     stealthAlertRatio: 0,
@@ -840,6 +840,8 @@ export default function App() {
           }}
           onStartStreetRace={(id) => engineRef.current?.startStreetRace(id)}
           onCancelStreetRace={() => engineRef.current?.cancelStreetRace()}
+          onStartSoapboxRace={() => engineRef.current?.startSoapboxRace()}
+          onCancelSoapboxRace={() => engineRef.current?.cancelSoapboxRace()}
           onPhoneOpenChange={(open) => engineRef.current?.setPhoneOpen(open)}
           onRevealCoders={() => engineRef.current?.triggerCodersReveal()}
           onSelectEvent={handleSelectEvent}
