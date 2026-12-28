@@ -13,15 +13,20 @@ import {
   Navigation,
   Package,
   PartyPopper,
+  Plane,
   Radio,
+  Ship,
   Smartphone,
   Sparkles,
+  Square,
   Truck,
+  Video,
   X,
   Zap,
   type LucideIcon,
 } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { clipRecorder, type ClipRecorderState } from '../game/clipRecorder';
 import type { EcuadorEventKind } from '../game/engine/openWorldAttractions';
 import { SECRET_CODES } from '../game/engine/openWorldChaos';
 import { WORLD_VENUES } from '../game/engine/openWorldLayout';
@@ -63,6 +68,9 @@ export function GtaPhoneModal({
 }: GtaPhoneModalProps) {
   const [tab, setTab] = useState<Tab>('home');
   const [dial, setDial] = useState('');
+  const [clipState, setClipState] = useState<ClipRecorderState>(() => clipRecorder.getState());
+
+  useEffect(() => clipRecorder.subscribe(setClipState), []);
 
   if (!open) return null;
 
@@ -181,6 +189,30 @@ export function GtaPhoneModal({
                 >
                   <Hash className="w-3.5 h-3.5" />
                   <span>593</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    clipRecorder.toggle();
+                    onClose();
+                  }}
+                  className={`col-span-3 flex items-center justify-center gap-2 py-2 rounded-2xl border text-xs font-black ${
+                    clipState.recording
+                      ? 'bg-rose-600/35 border-rose-400 text-rose-200 animate-pulse'
+                      : 'bg-sky-500/20 border-sky-400/40 hover:bg-sky-500/30 text-sky-200'
+                  }`}
+                >
+                  {clipState.recording ? (
+                    <>
+                      <Square className="w-3.5 h-3.5 fill-current" />
+                      <span>Detener Clip ({clipState.remainingSec}s)</span>
+                    </>
+                  ) : (
+                    <>
+                      <Video className="w-4 h-4" />
+                      <span>Grabar Clip 15s</span>
+                    </>
+                  )}
                 </button>
               </div>
             </>
@@ -338,6 +370,8 @@ export function GtaPhoneModal({
                   ['taxi', Car, 'Taxi Amarillo', 'Rápido en ciudad y carretera'],
                   ['pickup', Truck, 'Camioneta 4x4', 'Ideal para Sierra y Amazonía'],
                   ['bus', Bus, 'Bus Interprovincial', 'Clásico de cooperativa'],
+                  ['helicopter', Plane, 'Helicóptero Tricolor', 'Vuela sobre todo Ecuador + Poncho-Ala'],
+                  ['boat', Ship, 'Lancha Rápida', 'Navega por el Guayas y Galápagos'],
                   ['moto', Gauge, 'Moto Urbana', 'Ágil para escapar del tráfico'],
                   ['bike', Bike, 'Bicicleta de Ruta', 'Al estilo Richard Carapaz'],
                   ['kart', Flag, 'Coche de Madera', 'Leyenda de las bajadas de Quito'],

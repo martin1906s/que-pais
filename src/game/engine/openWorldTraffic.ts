@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { WORLD_ROADS } from './openWorldLayout';
 import { streetVoiceEngine } from '../voiceEngine';
 
-export type EcuadorVehicleKind = 'taxi' | 'bus' | 'pickup' | 'moto';
+export type EcuadorVehicleKind = 'taxi' | 'bus' | 'pickup' | 'moto' | 'helicopter' | 'boat';
 
 export interface TrafficDeps {
   groundY: (x: number, z: number) => number;
@@ -56,12 +56,16 @@ const KIND_SPEED: Record<EcuadorVehicleKind, number> = {
   pickup: 9.8,
   bus: 8.2,
   moto: 12.2,
+  helicopter: 26,
+  boat: 18,
 };
 const KIND_LABEL: Record<EcuadorVehicleKind, string> = {
   taxi: 'Taxi Amarillo',
   pickup: 'Camioneta 4x4',
   bus: 'Bus Interprovincial',
   moto: 'Moto Urbana',
+  helicopter: 'Helicóptero Tricolor',
+  boat: 'Lancha Rápida',
 };
 
 const pick = <T>(list: T[]): T => list[Math.floor(Math.random() * list.length)];
@@ -107,6 +111,52 @@ export function buildEcuadorVehicleMesh(
     wheel.position.set(x, y, z);
     root.add(wheel);
   };
+
+  if (kind === 'helicopter') {
+    const hull = new THREE.Mesh(new THREE.BoxGeometry(1.9, 1.35, 3.6), new THREE.MeshLambertMaterial({ color: 0xfacc15 }));
+    hull.position.set(0, 1.35, 0.2);
+    const stripe = new THREE.Mesh(new THREE.BoxGeometry(1.96, 0.28, 3.4), new THREE.MeshLambertMaterial({ color: 0x1d4ed8 }));
+    stripe.position.set(0, 1.15, 0.2);
+    const nose = new THREE.Mesh(new THREE.BoxGeometry(1.65, 0.95, 1.1), glassMat);
+    nose.position.set(0, 1.4, 2.25);
+    const tail = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.45, 3.6), new THREE.MeshLambertMaterial({ color: 0xdc2626 }));
+    tail.position.set(0, 1.55, -3.1);
+    const fin = new THREE.Mesh(new THREE.BoxGeometry(0.16, 1.1, 0.7), new THREE.MeshLambertMaterial({ color: 0xfacc15 }));
+    fin.position.set(0, 2.0, -4.6);
+    for (const sx of [-0.95, 0.95]) {
+      const skid = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.12, 3.6), darkMat);
+      skid.position.set(sx, 0.14, 0.2);
+      root.add(skid);
+    }
+    const rotorHub = new THREE.Group();
+    rotorHub.name = 'HELI_ROTOR';
+    rotorHub.position.set(0, 2.35, 0.2);
+    const blade1 = new THREE.Mesh(new THREE.BoxGeometry(7.2, 0.06, 0.26), darkMat);
+    const blade2 = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.06, 7.2), darkMat);
+    rotorHub.add(blade1, blade2);
+    root.add(hull, stripe, nose, tail, fin, rotorHub);
+    addBeam(0, 0.95, 2.7, 14, 2.8);
+    return { root, headlights, beams };
+  }
+
+  if (kind === 'boat') {
+    const hull = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.65, 5.2), new THREE.MeshLambertMaterial({ color: 0xf8fafc }));
+    hull.position.set(0, 0.48, 0);
+    const bow = new THREE.Mesh(new THREE.ConeGeometry(1.48, 1.8, 4), new THREE.MeshLambertMaterial({ color: 0x0284c7 }));
+    bow.rotation.x = Math.PI / 2;
+    bow.rotation.y = Math.PI / 4;
+    bow.position.set(0, 0.48, 3.3);
+    const stripe = new THREE.Mesh(new THREE.BoxGeometry(2.16, 0.18, 4.8), new THREE.MeshLambertMaterial({ color: 0xfacc15 }));
+    stripe.position.set(0, 0.72, -0.1);
+    const windshield = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.55, 0.14), glassMat);
+    windshield.position.set(0, 1.05, 0.95);
+    windshield.rotation.x = -0.35;
+    const motor = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.75, 0.55), darkMat);
+    motor.position.set(0, 0.62, -2.75);
+    root.add(hull, bow, stripe, windshield, motor);
+    addBeam(0, 0.85, 3.9, 10, 2.0);
+    return { root, headlights, beams };
+  }
 
   if (kind === 'moto') {
     const bodyColor = isPolice ? 0x1d4ed8 : 0xdc2626;

@@ -18,7 +18,7 @@ export function LegalDisclaimerModal({ open, onAccept }: LegalDisclaimerModalPro
   return (
     <div
       ref={rootRef}
-      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/85 safe-hud"
+      className="fixed inset-0 z-[80] flex items-center justify-center p-3 sm:p-4 bg-black/85 safe-hud pointer-events-auto"
       role="dialog"
       aria-modal="true"
       aria-labelledby="legal-title"
@@ -62,7 +62,12 @@ export function LegalDisclaimerModal({ open, onAccept }: LegalDisclaimerModalPro
 
         {/* Aceptación */}
         <footer className="shrink-0 flex items-center justify-end px-4 sm:px-6 py-2.5 border-t-2 border-dashed border-black/25">
-          <Button variant="primary" autoFocus onClick={onAccept} className="px-6">
+          <Button
+            variant="primary"
+            autoFocus
+            onClick={onAccept}
+            className="px-6 pointer-events-auto"
+          >
             {LEGAL_NOTICE.acceptLabel}
           </Button>
         </footer>

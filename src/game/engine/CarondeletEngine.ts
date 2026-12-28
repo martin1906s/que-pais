@@ -925,9 +925,19 @@ export class CarondeletEngine {
     this.glidePonchoRig = poncho;
   }
 
-  /** A4 — Cycle mount (Foot -> Taxi -> Moto -> Bike -> Kart) during Free Roam */
+  /** A4 — Cycle mount (Foot -> Taxi -> Moto -> Pickup -> Bus -> Helicopter -> Boat -> Bike -> Kart) */
   public toggleFreeRoamVehicle(): void {
-    const order: Array<'foot' | 'bike' | 'kart' | EcuadorVehicleKind> = ['foot', 'taxi', 'moto', 'pickup', 'bus', 'bike', 'kart'];
+    const order: Array<'foot' | 'bike' | 'kart' | EcuadorVehicleKind> = [
+      'foot',
+      'taxi',
+      'moto',
+      'pickup',
+      'bus',
+      'helicopter',
+      'boat',
+      'bike',
+      'kart',
+    ];
     const idx = order.indexOf(this.freeRoamVehicle);
     this.mountFreeRoamVehicle(order[(idx + 1) % order.length]);
   }
@@ -1208,7 +1218,18 @@ export class CarondeletEngine {
   }
 
   public exitFreeRoamVehicle(): void {
-    if (this.freeRoamVehicle !== 'foot') this.mountFreeRoamVehicle('foot');
+    if (this.freeRoamVehicle === 'foot') return;
+    const wasAirborneHeli =
+      this.freeRoamVehicle === 'helicopter' &&
+      this.openWorld &&
+      this.py > this.openWorld.groundY(this.px, this.pz, this.py) + 3.5;
+    this.mountFreeRoamVehicle('foot');
+    if (wasAirborneHeli) {
+      this.grounded = false;
+      this.gliding = true;
+      this.pvy = -1.5;
+      this.showCallout('SALTO EN PONCHO-ALA DESDE EL HELICÓPTERO', '#F97316');
+    }
   }
 
   public setVehicleInput(kind: 'gas' | 'brake', held: boolean): void {
@@ -1258,14 +1279,25 @@ export class CarondeletEngine {
       this.eraActorsGroup.add(kart);
       this.playerBike = kart;
       this.showCallout(`¡COCHE DE MADERA #${this.kartDorsalNumber}!`, '#FACC15');
-    } else if (next === 'taxi' || next === 'bus' || next === 'pickup' || next === 'moto') {
+    } else if (
+      next === 'taxi' ||
+      next === 'bus' ||
+      next === 'pickup' ||
+      next === 'moto' ||
+      next === 'helicopter' ||
+      next === 'boat'
+    ) {
       const { root, beams } = buildEcuadorVehicleMesh(next);
-      root.position.set(this.px, 0, this.pz);
+      root.position.set(this.px, this.py, this.pz);
       root.rotation.y = this.pFacing;
       this.eraActorsGroup.add(root);
       this.playerBike = root;
       this.playerVehicleBeams = beams;
-      this.showCallout(`¡AL VOLANTE: ${getVehicleDisplayName(next).toUpperCase()}!`, '#FACC15');
+      if (next === 'helicopter') {
+        this.py += 1.5;
+        this.grounded = false;
+      }
+      this.showCallout(`AL VOLANTE: ${getVehicleDisplayName(next).toUpperCase()}`, '#FACC15');
     } else {
       this.showCallout('A PIE · PASEO LIBRE', '#38BDF8');
     }
@@ -1562,6 +1594,32 @@ export class CarondeletEngine {
         this.spawnParticleBurst(this.bx, this.by, this.bz, 12, [0xfacc15, 0xffffff], 5.5);
       }
       return;
+    }
+    // Rooftop Parkour wall-vault in Open World (climb ledges & jump between colonial roofs)
+    if (this.openWorld && !this.isDriving()) {
+      const fx = Math.sin(this.pFacing);
+      const fz = Math.cos(this.pFacing);
+      const ahead = this.openWorld.move(this.px, this.pz, this.py, this.px + fx * 1.1, this.pz + fz * 1.1, 0.5);
+      const blockedAhead = Math.hypot(ahead.x - this.px, ahead.z - this.pz) < 0.35;
+      if (blockedAhead) {
+        const boost = this.openWorld.chaos.cheats.lunarGravity || this.openWorld.chaos.cheats.superLaunch ? 1.35 : 1;
+        this.pvy = 12.2 * boost;
+        this.pvx = fx * 7.5;
+        this.pvz = fz * 7.5;
+        this.grounded = false;
+        this.audio.playPickup();
+        this.spawnParticleBurst(this.px, this.py + 0.6, this.pz, 12, [0x38bdf8, 0xfacc15], 3.4);
+        this.showCallout('PARKOUR', '#38BDF8');
+        void hapticTap('medium');
+        return;
+      }
+      if (this.grounded && this.openWorld.attractions.isNearEquator(this.px, this.pz)) {
+        this.pvy = Math.max(this.pvy, 11.4);
+        this.grounded = false;
+        this.audio.playPickup();
+        void hapticTap('light');
+        return;
+      }
     }
     this.justPressed.add('Space');
     void hapticTap('light');
@@ -4941,8 +4999,36 @@ export class CarondeletEngine {
         elapsed: this.elapsed,
       });
 
+      // Spin Helicopter rotor & handle vertical flight + Boat water wake
+      if (this.freeRoamVehicle === 'helicopter' && this.playerBike) {
+        const rotor = this.playerBike.getObjectByName('HELI_ROTOR');
+        if (rotor) rotor.rotation.y += dt * 22;
+        const ascend = this.vehicleGas || this.keysHeld.has('Space') || this.keysHeld.has('ShiftLeft');
+        const descend = this.vehicleBrake || this.keysHeld.has('ControlLeft');
+        const ground = this.openWorld.groundY(this.px, this.pz, this.py);
+        const climb = ascend ? 14 : descend ? -12 : 0;
+        this.py = clamp(this.py + climb * dt, ground + 0.5, ground + 95);
+        this.pvy = 0;
+        this.grounded = this.py <= ground + 0.7;
+      } else if (this.freeRoamVehicle === 'boat') {
+        const waterY = this.openWorld.waterAt(this.px, this.pz);
+        if (waterY !== null) {
+          this.py = waterY - 0.12;
+          this.grounded = true;
+          if (pSpeed > 5 && Math.random() < 0.65) {
+            this.spawnParticleBurst(
+              this.px - Math.sin(this.driveHeading) * 2.4,
+              waterY + 0.1,
+              this.pz - Math.cos(this.driveHeading) * 2.4,
+              2,
+              [0xffffff, 0xbae6fd],
+              2.2,
+            );
+          }
+        }
+      }
       // Road dust / rain splash / damaged hood smoke while driving
-      if (this.isDriving() && this.grounded) {
+      if (this.isDriving() && this.freeRoamVehicle !== 'helicopter' && this.freeRoamVehicle !== 'boat' && this.grounded) {
         if (pSpeed > 11 && Math.random() < (dn.raining ? 0.45 : 0.25)) {
           this.spawnParticleBurst(
             this.px - Math.sin(this.driveHeading) * 1.4,
@@ -5577,7 +5663,21 @@ export class CarondeletEngine {
     const v = this.freeRoamVehicle;
     const isCarLike = v === 'kart' || v === 'taxi' || v === 'pickup' || v === 'bus';
     const speedMult =
-      v === 'moto' ? 4.5 : v === 'taxi' ? 4.3 : v === 'pickup' ? 3.9 : v === 'bus' ? 3.2 : v === 'kart' ? 3.6 : 2.4;
+      v === 'helicopter'
+        ? 5.6
+        : v === 'boat'
+          ? 4.4
+          : v === 'moto'
+            ? 4.5
+            : v === 'taxi'
+              ? 4.3
+              : v === 'pickup'
+                ? 3.9
+                : v === 'bus'
+                  ? 3.2
+                  : v === 'kart'
+                    ? 3.6
+                    : 2.4;
     const turbo = this.vehicleGas || this.keysHeld.has('ShiftLeft') || this.keysHeld.has('ShiftRight');
     const brake = this.vehicleBrake || this.keysHeld.has('Space');
     const steering = len > 0.05;
@@ -5604,6 +5704,12 @@ export class CarondeletEngine {
 
   private moveVehicle(dt: number): { x: number; z: number } {
     const world = this.openWorld!;
+    if (this.freeRoamVehicle === 'helicopter') {
+      const nx = clamp(this.px + this.pvx * dt, -1620, 880);
+      const nz = clamp(this.pz + this.pvz * dt, -820, 1420);
+      return { x: nx, z: nz };
+    }
+    world.dry = this.freeRoamVehicle !== 'boat';
     const intended = Math.hypot(this.pvx, this.pvz) * dt;
     const stepSize = this.driveSpeed > 15 ? 0.65 : 0.35;
     const steps = Math.min(5, Math.max(1, Math.ceil(intended / stepSize)));

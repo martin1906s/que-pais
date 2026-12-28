@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 import * as THREE from 'three';
 import { ambientDrivingAudio } from './ambientDrivingAudio';
+import { clipRecorder } from './clipRecorder';
 import { EMOTE_WHEEL_OPTIONS } from '../components/EmoteWheelModal';
 import { GLIDER_RAMPS, OpenWorldAttractions } from './engine/openWorldAttractions';
 import { MEGA_RAMPS, OpenWorldChaos, SECRET_CODES } from './engine/openWorldChaos';
@@ -193,4 +194,13 @@ test('OpenWorldChaos secret codes, EcuTok viral live, Mega-Ramps, Legends, Erupt
   assert.equal(chaos.applySecretCode('5930').ok, true);
   assert.equal(chaos.cheats.lunarGravity, false);
   chaos.dispose();
+});
+
+test('Helicopter, Speedboat, and ClipRecorder initialize cleanly', () => {
+  const heli = buildEcuadorVehicleMesh('helicopter');
+  assert.ok(heli.root.getObjectByName('HELI_ROTOR') !== undefined);
+  const boat = buildEcuadorVehicleMesh('boat');
+  assert.ok(boat.root.children.length > 4);
+  assert.equal(clipRecorder.getState().recording, false);
+  assert.equal(clipRecorder.getState().remainingSec, 15);
 });

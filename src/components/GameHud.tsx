@@ -12,20 +12,25 @@ import {
   Hand,
   MapPin,
   Pause,
+  Plane,
   Radio,
   Shield,
+  Ship,
   Smartphone,
   Smile,
+  Square,
   Star,
   Swords,
   Target,
   Truck,
   Users,
+  Video,
   Wrench,
   X,
   Zap,
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { clipRecorder, type ClipRecorderState } from '../game/clipRecorder';
 import { isTouchDevice } from '../game/native';
 import type { RadioStationId } from '../game/radio';
 import { computeAdjustedActionCost } from '../game/rules';
@@ -239,7 +244,10 @@ export function GameHud({
   const [photoMode, setPhotoMode] = useState(false);
   const [phoneOpen, setPhoneOpen] = useState(false);
   const [emoteWheelOpen, setEmoteWheelOpen] = useState(false);
+  const [clipState, setClipState] = useState<ClipRecorderState>(() => clipRecorder.getState());
   const [introToastEra, setIntroToastEra] = useState<number | null>(null);
+
+  useEffect(() => clipRecorder.subscribe(setClipState), []);
   const [briefingLeaving, setBriefingLeaving] = useState(false);
   const leaveTimer = useRef<number | null>(null);
 
@@ -608,6 +616,18 @@ export function GameHud({
                     SLOW-MO
                   </div>
                 )}
+                {clipState.recording && (
+                  <button
+                    type="button"
+                    onClick={() => clipRecorder.stop()}
+                    className="pointer-events-auto floating-glass px-2.5 py-1 rounded-full text-[11px] font-mono-num font-black text-rose-300 border-rose-500/80 bg-rose-950/80 flex items-center gap-1 animate-pulse"
+                    aria-label="Detener grabación"
+                  >
+                    <Video className="w-3 h-3" />
+                    <span>REC {clipState.remainingSec}s</span>
+                    <Square className="w-2.5 h-2.5 fill-current" />
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={onToggleFreeRoamVehicle}
@@ -618,6 +638,10 @@ export function GameHud({
                     <Truck className="w-3.5 h-3.5" />
                   ) : hud.freeRoamVehicle === 'bus' ? (
                     <Bus className="w-3.5 h-3.5" />
+                  ) : hud.freeRoamVehicle === 'helicopter' ? (
+                    <Plane className="w-3.5 h-3.5" />
+                  ) : hud.freeRoamVehicle === 'boat' ? (
+                    <Ship className="w-3.5 h-3.5" />
                   ) : hud.freeRoamVehicle === 'bike' ? (
                     <Bike className="w-3.5 h-3.5" />
                   ) : hud.freeRoamVehicle === 'moto' ? (

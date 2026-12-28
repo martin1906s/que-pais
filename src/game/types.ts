@@ -399,7 +399,7 @@ export interface HudSnapshot {
     gigTarget?: { x: number; z: number } | null;
     chapaUnits?: Array<{ x: number; z: number }>;
   } | null;
-  freeRoamVehicle?: 'foot' | 'bike' | 'kart' | 'taxi' | 'bus' | 'pickup' | 'moto';
+  freeRoamVehicle?: 'foot' | 'bike' | 'kart' | 'taxi' | 'bus' | 'pickup' | 'moto' | 'helicopter' | 'boat';
   vehicleSpeedKmh?: number;
   vehicleGear?: number;
   vehicleHealth?: number;
