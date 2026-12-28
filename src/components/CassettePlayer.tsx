@@ -9,7 +9,7 @@ import {
 import { uiConfirm, uiTick } from './ui';
 
 /** Color de la carcasa de cada casete: así cada canción se reconoce de un vistazo. */
-const SHELL_COLOR: Record<EcuadorTrackId, string> = {
+export const SHELL_COLOR: Record<EcuadorTrackId, string> = {
   himno_nacional: '#ffd100',
   alma_en_los_labios: '#3a7bd5',
   danzante_barro: '#c96a2b',
