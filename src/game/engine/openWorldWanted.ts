@@ -13,6 +13,7 @@ export interface WantedSnapshot {
 export interface WantedDeps {
   shadowTex: THREE.CanvasTexture;
   walkable: (x: number, z: number, fromY: number) => number | null;
+  groundY?: (x: number, z: number) => number;
   onWantedChange?: (stars: number, reason: string | null) => void;
   onBusted?: (finePlatica: number) => void;
   onEscaped?: (bonusPlatica: number) => void;
@@ -23,6 +24,10 @@ interface CopUnit {
   rig: AnimatedCharacterRig;
   visionCone: THREE.Mesh;
   visionMat: THREE.MeshBasicMaterial;
+  baton: THREE.Mesh;
+  strobeMat: THREE.MeshBasicMaterial;
+  alertOrb: THREE.Mesh;
+  alertMat: THREE.MeshBasicMaterial;
   active: boolean;
   x: number;
   y: number;
@@ -31,6 +36,7 @@ interface CopUnit {
   walkPhase: number;
   trippedTimer: number;
   sawPlayer: boolean;
+  state: 'chase' | 'search' | 'arrest' | 'tripped';
 }
 
 const COP_VISION_RANGE = 22;
@@ -77,11 +83,15 @@ export class OpenWorldWanted {
   private roadblockCones: THREE.Mesh[] = [];
   private roadblockSmashed = false;
 
-  // 3-star Police Helicopter with spinning rotor + sweeping volumetric searchlight
+  // 3-star Police Helicopter with spinning rotor, realistic fly-in approach & fly-away departure
   private policeHeli: THREE.Group | null = null;
   private heliRotor: THREE.Group | null = null;
   private heliSearchlight: THREE.Mesh | null = null;
   private heliActive = false;
+  private heliDeparting = false;
+  private heliX = 0;
+  private heliY = 40;
+  private heliZ = 0;
   private heliAngle = 0;
 
   private stars = 0;
@@ -178,44 +188,71 @@ export class OpenWorldWanted {
       this.roadblockSmashed = false;
       this.roadblockGroup.visible = false;
     }
-    if (this.policeHeli) {
-      this.heliActive = false;
-      this.policeHeli.visible = false;
+    if (this.policeHeli && this.heliActive) {
+      // Fly away smoothly instead of popping out of mid-air!
+      this.heliDeparting = true;
     }
   }
 
   update(dt: number, elapsed: number, player: THREE.Vector3, playerYaw: number, playerSpeed: number): void {
     if (dt <= 0) return;
     this.heatCooldown = Math.max(0, this.heatCooldown - dt);
-    if (this.stars <= 0) return;
+
+    // Smooth fly-away departure for the Police Helicopter after wanted clears
+    if (this.stars <= 0) {
+      if (this.heliDeparting && this.policeHeli) {
+        this.heliX += Math.sin(this.policeHeli.rotation.y) * 28 * dt;
+        this.heliZ += Math.cos(this.policeHeli.rotation.y) * 28 * dt;
+        this.heliY += 11 * dt;
+        this.policeHeli.position.set(this.heliX, this.heliY, this.heliZ);
+        this.policeHeli.rotation.x = 0.14;
+        if (this.heliRotor) this.heliRotor.rotation.y += dt * 24;
+        if (Math.hypot(this.heliX - player.x, this.heliZ - player.z) > 130 || this.heliY > 95) {
+          this.heliActive = false;
+          this.heliDeparting = false;
+          this.policeHeli.visible = false;
+        }
+      }
+      return;
+    }
 
     const targetCops = this.stars === 1 ? 1 : this.stars === 2 ? 2 : 3;
     this.ensureUnits(targetCops, player, playerYaw);
 
     let closestDist = Infinity;
+    let closestBustDist = Infinity;
     let anySeesPlayer = false;
-    const copSpeed = this.stars === 1 ? 4.5 : this.stars === 2 ? 5.2 : 5.8;
+    const copSpeed = this.stars === 1 ? 4.8 : this.stars === 2 ? 5.5 : 6.1;
+    const strobeRed = Math.floor(elapsed * 6.5) % 2 === 0;
 
     for (const cop of this.cops) {
       if (!cop.active) continue;
       if (cop.trippedTimer > 0) {
+        cop.state = 'tripped';
         cop.trippedTimer = Math.max(0, cop.trippedTimer - dt);
         cop.rig.root.rotation.x = cop.trippedTimer > 0.3 ? -Math.PI * 0.45 : 0;
         cop.rig.root.position.set(cop.x, cop.y + (cop.trippedTimer > 0.3 ? 0.2 : 0), cop.z);
         cop.visionCone.visible = false;
+        cop.alertOrb.visible = false;
         continue;
       }
-      cop.rig.root.rotation.x = 0;
       const dx = player.x - cop.x;
       const dz = player.z - cop.z;
+      const dy = Math.abs(player.y - cop.y);
       const dist = Math.hypot(dx, dz);
       closestDist = Math.min(closestDist, dist);
+      // 3D Bust check: ONLY reachable if on the same vertical level (< 2.2m height diff)!
+      if (dy < 2.2) {
+        closestBustDist = Math.min(closestBustDist, dist);
+      }
 
-      // Reduced realistic vision cone check (forward 104° up to 22m, or 4.2m close proximity)
+      // Reduced realistic vision cone check (forward 104° up to 22m, or 4.2m close proximity if not way up in the air)
       const fwdX = Math.sin(cop.yaw);
       const fwdZ = Math.cos(cop.yaw);
       const dot = dist > 0.01 ? (dx * fwdX + dz * fwdZ) / dist : 1;
-      const sees = dist <= COP_CLOSE_SENSE || (dist <= COP_VISION_RANGE && dot >= COP_VISION_COS);
+      const sees =
+        dy < 14 &&
+        (dist <= COP_CLOSE_SENSE || (dist <= COP_VISION_RANGE && dot >= COP_VISION_COS));
       cop.sawPlayer = sees;
       if (sees) {
         anySeesPlayer = true;
@@ -238,9 +275,14 @@ export class OpenWorldWanted {
       const tDist = Math.hypot(tdx, tdz);
 
       let moveSpd = 0;
-      if (tDist > 1.4) {
+      if (sees && dist < 2.4 && dy < 2.2) {
+        cop.state = 'arrest';
+        const desiredYaw = Math.atan2(dx, dz);
+        cop.yaw += angleTo(cop.yaw, desiredYaw) * Math.min(1, dt * 10);
+      } else if (tDist > 1.4) {
+        cop.state = sees ? 'chase' : 'search';
         const desiredYaw = Math.atan2(tdx, tdz);
-        cop.yaw += angleTo(cop.yaw, desiredYaw) * Math.min(1, dt * 6);
+        cop.yaw += angleTo(cop.yaw, desiredYaw) * Math.min(1, dt * 6.5);
         const spd = sees ? copSpeed : copSpeed * 0.65;
         const nx = cop.x + (tdx / tDist) * spd * dt;
         const nz = cop.z + (tdz / tDist) * spd * dt;
@@ -251,14 +293,36 @@ export class OpenWorldWanted {
           cop.z = nz;
           moveSpd = spd;
         }
-      } else if (!sees) {
-        // Reached last-known spot without sighting player -> sweep vision cone left/right searching!
-        cop.yaw += Math.sin(elapsed * 1.9 + cop.x) * dt * 1.4;
+      } else {
+        cop.state = 'search';
+        // Reached last-known spot without sighting player -> tactical left/right sweep!
+        cop.yaw += Math.sin(elapsed * 2.1 + cop.x) * dt * 1.65;
       }
 
-      cop.walkPhase += dt * moveSpd * 3.4;
+      cop.walkPhase += dt * moveSpd * 3.6;
       cop.rig.root.position.set(cop.x, cop.y, cop.z);
       cop.rig.root.rotation.y = cop.yaw;
+      // Pro tactical body posture per state: aggressive sprint lean, search crouch, or arrest stance
+      const targetLeanX = cop.state === 'chase' && moveSpd > 2 ? 0.14 : cop.state === 'arrest' ? -0.06 : 0.04;
+      cop.rig.root.rotation.x += (targetLeanX - cop.rig.root.rotation.x) * Math.min(1, dt * 10);
+      cop.rig.root.scale.y = cop.state === 'search' ? 0.95 : 1.0;
+
+      // Animate police baton (raised halt gesture during arrest, rhythmic swing during sprint)
+      if (cop.state === 'arrest') {
+        cop.baton.rotation.x = -1.15 + Math.sin(elapsed * 12) * 0.25;
+      } else if (cop.state === 'chase') {
+        cop.baton.rotation.x = Math.sin(cop.walkPhase) * 0.65 - 0.35;
+      } else {
+        cop.baton.rotation.x = 0.2;
+      }
+
+      // Flashing tactical shoulder strobe & overhead status indicator
+      cop.strobeMat.color.setHex(strobeRed ? 0xef4444 : 0x3b82f6);
+      cop.alertOrb.visible = true;
+      cop.alertOrb.position.y = 2.25 + Math.sin(elapsed * 6) * 0.07;
+      cop.alertOrb.rotation.y = elapsed * 3.2;
+      cop.alertMat.color.setHex(cop.state === 'search' ? 0xf59e0b : 0xef4444);
+
       cop.visionCone.visible = true;
       cop.visionCone.position.set(cop.x, cop.y + 0.14, cop.z);
       cop.visionCone.rotation.y = cop.yaw;
@@ -268,12 +332,14 @@ export class OpenWorldWanted {
     }
     this.hasLineOfSight = anySeesPlayer;
 
-    // 3-star patrol car pursuit
+    // 3-star patrol car pursuit (only busts if on same vertical level!)
     if (this.stars >= 3 && this.patrolCar && this.patrolActive) {
       const dx = player.x - this.patrolX;
       const dz = player.z - this.patrolZ;
+      const dy = Math.abs(player.y - this.patrolY);
       const dist = Math.hypot(dx, dz);
       closestDist = Math.min(closestDist, dist);
+      if (dy < 2.5) closestBustDist = Math.min(closestBustDist, dist);
       if (dist > 4.2 && dist < 85) {
         const desiredYaw = Math.atan2(dx, dz);
         this.patrolYaw += angleTo(this.patrolYaw, desiredYaw) * Math.min(1, dt * 4);
@@ -313,24 +379,42 @@ export class OpenWorldWanted {
       }
     }
 
-    // 3-star Police Helicopter circling overhead with glowing night searchlight cone
+    // 3-star Police Helicopter flying in smoothly from horizon & orbiting overhead with banking
     if (this.stars >= 3 && this.heliActive && this.policeHeli) {
-      this.heliAngle += dt * 0.75;
-      const hx = player.x + Math.cos(this.heliAngle) * 14;
-      const hz = player.z + Math.sin(this.heliAngle) * 14;
-      const hy = player.y + 17 + Math.sin(elapsed * 1.4) * 1.1;
-      this.policeHeli.position.set(hx, hy, hz);
-      this.policeHeli.rotation.y = Math.atan2(player.x - hx, player.z - hz);
-      if (this.heliRotor) this.heliRotor.rotation.y += dt * 24;
+      this.heliDeparting = false;
+      this.heliAngle += dt * 0.72;
+      const groundAtPlayer = this.safeGroundY(player.x, player.z, player.y);
+      const targetX = player.x + Math.cos(this.heliAngle) * 18;
+      const targetZ = player.z + Math.sin(this.heliAngle) * 18;
+      const targetY = Math.max(player.y + 16, groundAtPlayer + 18) + Math.sin(elapsed * 1.4) * 1.1;
+
+      const dx = targetX - this.heliX;
+      const dy = targetY - this.heliY;
+      const dz = targetZ - this.heliZ;
+      const dist = Math.hypot(dx, dz) || 1;
+      const flySpeed = Math.min(34, Math.max(12, dist * 1.4));
+      const step = Math.min(dist, flySpeed * dt);
+      this.heliX += (dx / dist) * step;
+      this.heliZ += (dz / dist) * step;
+      this.heliY += dy * Math.min(1, dt * 2.4);
+
+      this.policeHeli.position.set(this.heliX, this.heliY, this.heliZ);
+      const aimYaw = Math.atan2(player.x - this.heliX, player.z - this.heliZ);
+      this.policeHeli.rotation.y += angleTo(this.policeHeli.rotation.y, aimYaw) * Math.min(1, dt * 4);
+      // Realistic nose-down pitch when flying fast toward player, gentle bank when orbiting
+      const desiredPitch = dist > 26 ? 0.22 : 0.06;
+      this.policeHeli.rotation.x += (desiredPitch - this.policeHeli.rotation.x) * Math.min(1, dt * 4);
+      this.policeHeli.rotation.z += (-0.16 - this.policeHeli.rotation.z) * Math.min(1, dt * 4);
+      if (this.heliRotor) this.heliRotor.rotation.y += dt * 26;
       if (this.heliSearchlight) {
         this.heliSearchlight.rotation.x = 0.55 + Math.sin(elapsed * 2.2) * 0.08;
       }
     }
 
-    // Busted check: caught close on foot or stopped
-    if (closestDist < 1.55 && playerSpeed < 4.5) {
+    // Busted check: ONLY caught if an officer/patrol is physically close in 3D (never while hovering in a helicopter!)
+    if (closestBustDist < 1.65 && playerSpeed < 4.5) {
       this.bustHold += dt;
-      if (this.bustHold >= 1.1) {
+      if (this.bustHold >= 1.2) {
         this.clear();
         this.deps.onBusted?.(BUST_FINE);
         return;
@@ -354,12 +438,41 @@ export class OpenWorldWanted {
     }
   }
 
+  /** Always grounds surface units on real terrain — NEVER floats them at player's airborne Y! */
+  private safeGroundY(x: number, z: number, fallbackY: number): number {
+    if (this.deps.groundY) return this.deps.groundY(x, z);
+    const w = this.deps.walkable(x, z, 0);
+    return w !== null ? w : Math.min(fallbackY, 0);
+  }
+
   private ensureUnits(targetCops: number, player: THREE.Vector3, playerYaw = 0): void {
+    const groundAtPlayer = this.safeGroundY(player.x, player.z, player.y);
+    const playerAirborne = player.y > groundAtPlayer + 6.5;
+
     let active = this.cops.filter((c) => c.active).length;
-    while (active < targetCops) {
+    while (active < targetCops && !playerAirborne) {
       let cop = this.cops.find((c) => !c.active);
       if (!cop) {
         const rig = buildAnimatedCharacter(COP_LOOK, 'enemy', this.deps.shadowTex, 1.0);
+        // Pro Ecuadorian Police Tactical Gear: reflective neon vest, shoulder radio strobe, baton & status marker
+        const vest = new THREE.Mesh(
+          new THREE.BoxGeometry(0.48, 0.44, 0.3),
+          new THREE.MeshStandardMaterial({ color: 0xd9f99d, roughness: 0.4, metalness: 0.15 }),
+        );
+        vest.position.set(0, 1.06, 0.01);
+        const strobeMat = new THREE.MeshBasicMaterial({ color: 0xef4444 });
+        const strobe = new THREE.Mesh(new THREE.SphereGeometry(0.06, 6, 6), strobeMat);
+        strobe.position.set(-0.22, 1.32, 0.08);
+        const baton = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.028, 0.032, 0.56, 6),
+          new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.45, metalness: 0.4 }),
+        );
+        baton.position.set(0.32, 0.96, 0.24);
+        const alertMat = new THREE.MeshBasicMaterial({ color: 0xef4444 });
+        const alertOrb = new THREE.Mesh(new THREE.OctahedronGeometry(0.14, 0), alertMat);
+        alertOrb.position.set(0, 2.25, 0);
+        rig.root.add(vest, strobe, baton, alertOrb);
+
         const visionMat = new THREE.MeshBasicMaterial({
           color: 0xf59e0b,
           transparent: true,
@@ -377,6 +490,10 @@ export class OpenWorldWanted {
           rig,
           visionCone,
           visionMat,
+          baton,
+          strobeMat,
+          alertOrb,
+          alertMat,
           active: false,
           x: 0,
           y: 0,
@@ -385,6 +502,7 @@ export class OpenWorldWanted {
           walkPhase: 0,
           trippedTimer: 0,
           sawPlayer: false,
+          state: 'chase',
         };
         this.cops.push(cop);
       }
@@ -392,7 +510,7 @@ export class OpenWorldWanted {
       const dist = 18 + Math.random() * 10;
       const x = player.x + Math.sin(angle) * dist;
       const z = player.z + Math.cos(angle) * dist;
-      const y = this.deps.walkable(x, z, player.y) ?? player.y;
+      const y = this.safeGroundY(x, z, groundAtPlayer);
       cop.x = x;
       cop.y = y;
       cop.z = z;
@@ -403,7 +521,7 @@ export class OpenWorldWanted {
       active++;
     }
 
-    if (this.stars >= 3 && !this.patrolActive) {
+    if (this.stars >= 3 && !this.patrolActive && !playerAirborne) {
       if (!this.patrolCar) {
         this.patrolCar = buildEcuadorVehicleMesh('taxi', true).root;
         this.group.add(this.patrolCar);
@@ -411,22 +529,22 @@ export class OpenWorldWanted {
       const angle = Math.random() * Math.PI * 2;
       this.patrolX = player.x + Math.sin(angle) * 28;
       this.patrolZ = player.z + Math.cos(angle) * 28;
-      this.patrolY = this.deps.walkable(this.patrolX, this.patrolZ, player.y) ?? player.y;
+      this.patrolY = this.safeGroundY(this.patrolX, this.patrolZ, groundAtPlayer);
       this.patrolYaw = Math.atan2(player.x - this.patrolX, player.z - this.patrolZ);
       this.patrolCar.position.set(this.patrolX, this.patrolY, this.patrolZ);
       this.patrolCar.visible = true;
       this.patrolActive = true;
     }
 
-    // 2-star Police Roadblock spawned 32m ahead of the player
-    if (this.stars >= 2 && !this.roadblockActive) {
+    // 2-star Police Roadblock spawned 32m ahead on solid ground (NEVER in mid-air!)
+    if (this.stars >= 2 && !this.roadblockActive && !playerAirborne) {
       if (!this.roadblockGroup) {
         this.roadblockGroup = this.buildRoadblock();
         this.group.add(this.roadblockGroup);
       }
       this.roadblockX = player.x + Math.sin(playerYaw) * 32;
       this.roadblockZ = player.z + Math.cos(playerYaw) * 32;
-      const ry = this.deps.walkable(this.roadblockX, this.roadblockZ, player.y) ?? player.y;
+      const ry = this.safeGroundY(this.roadblockX, this.roadblockZ, groundAtPlayer);
       this.roadblockGroup.position.set(this.roadblockX, ry, this.roadblockZ);
       this.roadblockGroup.rotation.y = playerYaw;
       for (let i = 0; i < this.roadblockCones.length; i++) {
@@ -438,8 +556,8 @@ export class OpenWorldWanted {
       this.roadblockActive = true;
     }
 
-    // 3-star Police Helicopter with volumetric night searchlight
-    if (this.stars >= 3 && !this.heliActive) {
+    // 3-star Police Helicopter spawns far on the horizon (105m away) and flies in smoothly!
+    if (this.stars >= 3 && (!this.heliActive || this.heliDeparting)) {
       if (!this.policeHeli) {
         const built = this.buildPoliceHelicopter();
         this.policeHeli = built.root;
@@ -447,6 +565,15 @@ export class OpenWorldWanted {
         this.heliSearchlight = built.beam;
         this.group.add(this.policeHeli);
       }
+      if (!this.heliActive) {
+        const approachAngle = playerYaw + Math.PI * 0.35;
+        this.heliX = player.x + Math.sin(approachAngle) * 105;
+        this.heliZ = player.z + Math.cos(approachAngle) * 105;
+        this.heliY = Math.max(player.y + 28, groundAtPlayer + 36);
+        this.policeHeli.position.set(this.heliX, this.heliY, this.heliZ);
+        this.policeHeli.rotation.y = Math.atan2(player.x - this.heliX, player.z - this.heliZ);
+      }
+      this.heliDeparting = false;
       this.policeHeli.visible = true;
       this.heliActive = true;
     }

@@ -80,6 +80,8 @@ interface GameHudProps {
   onCapturePhotoPro?: (filterCss: string) => void;
   onStartStreetRace?: (id: 'panecillo' | 'malecon' | 'cotopaxi') => void;
   onCancelStreetRace?: () => void;
+  onStartSoapboxRace?: () => void;
+  onCancelSoapboxRace?: () => void;
   onPhoneOpenChange?: (open: boolean) => void;
   onRevealCoders?: () => void;
   onSelectEvent?: (event: EcuadorEventKind) => void;
@@ -241,6 +243,8 @@ export function GameHud({
   onCapturePhotoPro,
   onStartStreetRace,
   onCancelStreetRace,
+  onStartSoapboxRace,
+  onCancelSoapboxRace,
   onPhoneOpenChange,
   onRevealCoders,
   onSelectEvent,
@@ -636,21 +640,6 @@ export function GameHud({
                     <span>{hud.radio.freq}</span>
                   </button>
                 )}
-                {onToggleCinematic && (
-                  <button
-                    type="button"
-                    onClick={onToggleCinematic}
-                    className={`pointer-events-auto floating-glass px-2.5 py-1 rounded-full text-[11px] font-bold flex items-center gap-1 ${
-                      hud.cinematicCam
-                        ? 'text-amber-300 border-amber-400/70 bg-amber-950/60'
-                        : 'text-slate-200 border-white/25'
-                    }`}
-                    aria-label="Cámara cinematográfica"
-                  >
-                    <Film className="w-3.5 h-3.5" />
-                    <span>Cine</span>
-                  </button>
-                )}
                 {onTogglePhotoPro && (
                   <button
                     type="button"
@@ -677,15 +666,15 @@ export function GameHud({
                     <span>Vehículos</span>
                   </button>
                 )}
-                {vehicle && onToggleCamera && (
+                {onToggleCamera && (
                   <button
                     type="button"
                     onClick={onToggleCamera}
                     className="pointer-events-auto floating-glass px-2.5 py-1 rounded-full text-[11px] font-bold text-cyan-300 border-cyan-400/50 flex items-center gap-1"
-                    aria-label="Cambiar cámara cabina o tercera persona"
+                    aria-label="Cambiar cámara 360 o primera persona"
                   >
                     <Eye className="w-3.5 h-3.5" />
-                    <span>{hud.cameraMode === 'first' ? 'Cabina' : 'Cam'}</span>
+                    <span>{hud.cameraMode === 'first' ? '1.ª Pers.' : '360°'}</span>
                   </button>
                 )}
                 {vehicle && (
@@ -1033,6 +1022,16 @@ export function GameHud({
               <span>Ver</span>
             </button>
           )}
+          {hud.nearSoapboxStart && onStartSoapboxRace && (
+            <button
+              type="button"
+              onClick={onStartSoapboxRace}
+              className="pointer-events-auto floating-glass px-4 py-1.5 rounded-full text-xs sm:text-sm font-black text-amber-200 border-amber-400/70 bg-rose-950/80 flex items-center gap-1.5 shadow-xl"
+            >
+              <Flame className="w-4 h-4 text-amber-300" />
+              <span>Iniciar Bajada en Coches de Madera</span>
+            </button>
+          )}
           {hud.nearbyLorePlaque && !activeLoreCard && (
             <button
               type="button"
@@ -1183,6 +1182,30 @@ export function GameHud({
         />
       )}
 
+      {/* Active Bajada en Coches de Madera HUD Pill (position 1..4 + CP + timer) */}
+      {hud.soapboxRace && !hud.photoMode && (
+        <div className="fixed top-14 left-1/2 -translate-x-1/2 z-20 pointer-events-auto floating-glass px-4 py-1.5 rounded-full border-rose-400/70 bg-rose-950/80 flex items-center gap-3 text-xs font-bold text-white shadow-xl">
+          <Flame className="w-3.5 h-3.5 text-amber-300" />
+          <span className="text-amber-300 font-black">
+            {hud.soapboxRace.position}.º / {hud.soapboxRace.totalRacers}
+          </span>
+          <span className="font-mono-num">
+            CP {hud.soapboxRace.checkpointIdx + 1}/{hud.soapboxRace.totalCheckpoints}
+          </span>
+          <span className="font-mono-num text-cyan-300">{hud.soapboxRace.elapsedSec.toFixed(1)}s</span>
+          {onCancelSoapboxRace && (
+            <button
+              type="button"
+              onClick={onCancelSoapboxRace}
+              className="w-5 h-5 rounded-full bg-white/15 hover:bg-red-500/60 flex items-center justify-center"
+              aria-label="Cancelar bajada"
+            >
+              <X className="w-3 h-3" />
+            </button>
+          )}
+        </div>
+      )}
+
       {/* Active Street Race Timer & Checkpoint Pill */}
       {hud.activeRace && !hud.photoMode && (
         <div className="fixed top-14 left-1/2 -translate-x-1/2 z-20 pointer-events-auto floating-glass px-4 py-1.5 rounded-full border-amber-400/60 flex items-center gap-3 text-xs font-bold text-white shadow-xl">
@@ -1289,6 +1312,7 @@ export function GameHud({
           onSelectRadio={(st) => onSelectRadio?.(st)}
           onStartGig={(k) => onStartGig?.(k)}
           onStartStreetRace={(id) => onStartStreetRace?.(id)}
+          onStartSoapboxRace={() => onStartSoapboxRace?.()}
           onSelectEvent={(ev) => onSelectEvent?.(ev)}
           onSecretCode={(code) => onSecretCode?.(code)}
           onTuneVehicle={(patch) => onTuneVehicle?.(patch)}

@@ -17,6 +17,8 @@ import { applyVehicleTuning, buildEcuadorVehicleMesh, getVehicleDisplayName, Ope
 import { METRO_STATIONS, METRO_TUNNEL_DEPTH, OpenWorldTransit, TROLE_STOPS } from './engine/openWorldTransit';
 import { OpenWorldExtras, STREET_RACES, TECNICAR_GARAGE_POS } from './engine/openWorldExtras';
 import { CODERS_MONUMENT_POS, HISTORICAL_PLAQUES, OpenWorldLoreAndCoders } from './engine/openWorldLore';
+import { OpenWorldSoapbox, SOAPBOX_CHECKPOINTS, SOAPBOX_START } from './engine/openWorldSoapbox';
+import { computeCrashImpact, computeSlopeGrade, stepVehicleKinematics } from './engine/vehiclePhysics';
 import { OpenWorldWanted } from './engine/openWorldWanted';
 import { ecuadorRadio, RADIO_STATIONS } from './radio';
 import { getVoiceLineById, pickVoiceLine, VOICE_CATALOG } from './voiceCatalog';
@@ -230,8 +232,16 @@ test('Helicopter, Speedboat, 3D Vehicle Tuning, and ClipRecorder initialize clea
 test('Metro de Quito (subterranean), Articulated Trolebus corridor, Panamericana Toll Booths, and Banda de Pueblo parade work cleanly', () => {
   assert.equal(METRO_STATIONS.length, 5);
   assert.equal(TROLE_STOPS.length, 5);
+  // Every Metro station, Trolebús stop, and TecniCar garage MUST sit on the sidewalk, NEVER in the road!
+  for (const st of METRO_STATIONS) {
+    assert.ok(roadDistance(st.x, st.z) >= 8.0, `Metro station ${st.name} sits too close to road`);
+  }
+  for (const stop of TROLE_STOPS) {
+    assert.ok(roadDistance(stop.x, stop.z) >= 8.0, `Trole stop ${stop.name} sits too close to road`);
+  }
+  assert.ok(roadDistance(TECNICAR_GARAGE_POS.x, TECNICAR_GARAGE_POS.z) >= 10.0, 'TecniCar garage sits in road');
   const transit = new OpenWorldTransit(() => 0);
-  assert.equal(transit.findPrompt(-24, 18)?.kind, 'metro');
+  assert.equal(transit.findPrompt(-34, 18)?.kind, 'metro');
   const next = transit.boardMetroAt('san_francisco');
   assert.equal(next.id, 'la_carolina');
   assert.equal(transit.metroY, METRO_TUNNEL_DEPTH);
@@ -239,10 +249,17 @@ test('Metro de Quito (subterranean), Articulated Trolebus corridor, Panamericana
   assert.equal(transit.payToll('toll_sur'), true);
   assert.equal(transit.payToll('toll_sur'), false);
 
+  // Flying 25m above a Panamericana toll booth in a helicopter must NOT smash the road barrier!
+  let airborneSmash = '';
+  transit.update(0.2, 2.0, -420, 740, 22, (name) => {
+    airborneSmash = name;
+  }, 25);
+  assert.equal(airborneSmash, '');
+
   let smashed = '';
   transit.update(0.2, 2.0, -420, 740, 18, (name) => {
     smashed = name;
-  });
+  }, 0);
   assert.ok(smashed.includes('Guayaquil'));
   assert.equal(transit.claimParadeBonus(), true);
   transit.dispose();
@@ -279,4 +296,68 @@ test('Historical plaques across Ecuador and 3 Monument Coders Easter Egg work cl
   assert.equal(lore.isCodersRevealing(), true);
   lore.update(0.5, 1.0);
   lore.dispose();
+});
+
+test('Bajada Extrema en Coches de Madera (Fiestas de Quito downhill race) works cleanly', () => {
+  const sb = new OpenWorldSoapbox(() => 0);
+  assert.equal(sb.isNearStart(SOAPBOX_START.x, SOAPBOX_START.z), true);
+  sb.start();
+  assert.equal(sb.isActive(), true);
+  let finishedPos = 0;
+  for (const [cx, cz] of SOAPBOX_CHECKPOINTS) {
+    sb.update(0.5, 2.0, cx, cz, {
+      onFinish: (res) => {
+        finishedPos = res.position;
+      },
+    });
+  }
+  assert.ok(finishedPos >= 1 && finishedPos <= 4);
+  assert.equal(sb.isActive(), false);
+  sb.dispose();
+});
+
+test('Vehicle physics: steering never auto-accelerates, slopes affect speed, rain lowers grip, crashes deal damage', () => {
+  // 1) Turning wheel with gas=false must NOT accelerate
+  const idle = stepVehicleKinematics(
+    { driveSpeed: 0, driveHeading: 0, vx: 0, vz: 0 },
+    { vehicle: 'taxi', walkSpeed: 8.4, gas: false, brake: false, turbo: false, steerInput: 1, slopeGrade: 0, raining: false, health: 100 },
+    0.5,
+  );
+  assert.equal(idle.driveSpeed, 0);
+
+  // 2) Downhill slope accelerates a coasting wooden kart naturally
+  const downhill = stepVehicleKinematics(
+    { driveSpeed: 2, driveHeading: 0, vx: 0, vz: 2 },
+    { vehicle: 'kart', walkSpeed: 8.4, gas: false, brake: false, turbo: false, steerInput: 0, slopeGrade: -0.25, raining: false, health: 100 },
+    0.5,
+  );
+  assert.ok(downhill.driveSpeed > 3.5);
+
+  // 3) Slope grade sampling returns positive uphill & negative pitch
+  const slope = computeSlopeGrade((_x, z) => z * 0.2, 0, 0, 0, 1.5);
+  assert.ok(slope.grade > 0.15 && slope.pitchRad < -0.15);
+
+  // 4) High-speed wall crash returns proportional damage & rebound
+  const hit = computeCrashImpact(24, 2);
+  assert.equal(hit.heavy, true);
+  assert.ok(hit.damage > 0 && hit.reboundSpeed < 0);
+
+  // 5) Ground police officers must NOT spawn floating OR bust the player while hovering in mid-air at y=20!
+  let bustedInAir = false;
+  const wantedAir = new OpenWorldWanted({
+    shadowTex: new THREE.CanvasTexture({} as HTMLCanvasElement),
+    walkable: () => 0,
+    groundY: () => 0,
+    onBusted: () => {
+      bustedInAir = true;
+    },
+  });
+  wantedAir.addHeat(3, 'Vuelo en helicóptero', { x: 0, z: 0 });
+  // Hover at y=20 directly above ground with speed=0 -> must NEVER spawn floating cops or bust!
+  for (let i = 0; i < 10; i++) {
+    wantedAir.update(0.25, 1.0 + i * 0.25, new THREE.Vector3(0, 20, 0), 0, 0);
+  }
+  assert.equal(wantedAir.getUnitPositions().length, 0);
+  assert.equal(bustedInAir, false);
+  wantedAir.dispose();
 });

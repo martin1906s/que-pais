@@ -205,49 +205,22 @@ export class OpenWorldLoreAndCoders {
       clone.scale.set(1, 1, 1);
       clone.updateMatrixWorld(true);
 
-      const mats = {
-        skin: new THREE.MeshStandardMaterial({ color: 0xd19a72, roughness: 0.7 }),
-        shirtLeft: new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.65 }),
-        shirtMid: new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.55 }),
-        shirtRight: new THREE.MeshStandardMaterial({ color: 0x312e81, roughness: 0.65 }),
-        pants: new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.8 }),
-        hairBlack: new THREE.MeshStandardMaterial({ color: 0x111115, roughness: 0.62 }),
-        hairCopper: new THREE.MeshStandardMaterial({ color: 0xb8381d, roughness: 0.42, metalness: 0.15 }),
-        laptop: new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.3, metalness: 0.75 }),
-        aura: new THREE.MeshBasicMaterial({ color: 0xc026d3, transparent: true, opacity: 0.55 }),
-      };
-
+      // Keep the real PBR materials baked into pack_ecuador_hd_extras.glb!
+      // Only bind animated laptop screen texture and rock aura by material name.
       this.splineLapScreens = [];
       this.splineHeads = [];
       clone.traverse((child) => {
         const m = child as THREE.Mesh;
         if (!m.isMesh) return;
-        const n = m.name || '';
-        if (/RockAura/i.test(n)) {
-          m.material = mats.aura;
+        const mat = m.material as THREE.MeshStandardMaterial | undefined;
+        const mn = mat?.name || m.name || '';
+        if (/dev_aura|RockAura/i.test(mn)) {
           this.rockAuraRing = m;
-        } else if (/LapScreen/i.test(n)) {
+        } else if (/dev_screen|LapScreen/i.test(mn)) {
           m.material = new THREE.MeshBasicMaterial({ color: 0xffffff, map: this.codeTex ?? undefined });
           this.splineLapScreens.push(m);
-        } else if (/Lap/i.test(n)) {
-          m.material = mats.laptop;
-        } else if (/HairCopper/i.test(n)) {
-          m.material = mats.hairCopper;
-        } else if (/Hair|Spike/i.test(n)) {
-          m.material = mats.hairBlack;
-        } else if (/Head/i.test(n)) {
-          m.material = mats.skin;
+        } else if (/dev_skin|Head/i.test(mn)) {
           this.splineHeads.push(m);
-        } else if (/LeftMusc_Arm/i.test(n)) {
-          m.material = mats.skin;
-        } else if (/Thigh|Shin/i.test(n)) {
-          m.material = mats.pants;
-        } else if (/LeftMusc/i.test(n)) {
-          m.material = mats.shirtLeft;
-        } else if (/MidRock/i.test(n)) {
-          m.material = mats.shirtMid;
-        } else {
-          m.material = mats.shirtRight;
         }
       });
 
