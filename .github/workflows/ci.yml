@@ -34,6 +34,9 @@ jobs:
       - name: Verificar tipos (TypeScript)
         run: bun run lint
 
+      - name: Ejecutar tests
+        run: bun test
+
       - name: Build web (Vite)
         run: bun run build
 
