@@ -574,8 +574,16 @@ export default function App() {
     engineRef.current?.triggerNearbyAttraction();
   }, []);
 
+  const handleUseChaos = useCallback(() => {
+    engineRef.current?.triggerChaosAction(saveRef.current.playerName);
+  }, []);
+
   const handleSelectEvent = useCallback((ev: 'none' | 'carnaval' | 'apagon' | 'ano_viejo') => {
     engineRef.current?.setEcuadorEvent(ev);
+  }, []);
+
+  const handleSecretCode = useCallback((code: string) => {
+    engineRef.current?.applySecretCode(code);
   }, []);
 
   const handlePhotoTaken = useCallback(() => {
@@ -785,7 +793,9 @@ export default function App() {
           onStartGig={handleStartGig}
           onUseStall={handleUseStall}
           onUseAttraction={handleUseAttraction}
+          onUseChaos={handleUseChaos}
           onSelectEvent={handleSelectEvent}
+          onSecretCode={handleSecretCode}
           onPhotoTaken={handlePhotoTaken}
           onVehicleInput={handleVehicleInput}
           onVehicleHorn={handleVehicleHorn}

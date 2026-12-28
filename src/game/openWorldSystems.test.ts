@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { ambientDrivingAudio } from './ambientDrivingAudio';
 import { EMOTE_WHEEL_OPTIONS } from '../components/EmoteWheelModal';
 import { GLIDER_RAMPS, OpenWorldAttractions } from './engine/openWorldAttractions';
+import { MEGA_RAMPS, OpenWorldChaos, SECRET_CODES } from './engine/openWorldChaos';
 import { evaluateDayNight } from './engine/openWorldDayNight';
 import { OpenWorldGps } from './engine/openWorldGps';
 import { OpenWorldSky } from './engine/openWorldSky';
@@ -167,4 +168,29 @@ test('Ecuadorian attractions (Chiva, Train, Equator, Swing, Gliders, Monigotes, 
   ecuadorRadio.setStation('noticias_fm');
   ecuadorRadio.announceLiveEvent('¡La Chiva Fiestera recorre Quito!');
   assert.equal(ecuadorRadio.getState().nowPlaying, '¡La Chiva Fiestera recorre Quito!');
+});
+
+test('OpenWorldChaos secret codes, EcuTok viral live, Mega-Ramps, Legends, Eruption, and Billboards work cleanly', () => {
+  assert.equal(MEGA_RAMPS.length, 4);
+  assert.ok(SECRET_CODES['5931']);
+
+  const chaos = new OpenWorldChaos(() => 0);
+  assert.equal(chaos.applySecretCode('5931').ok, true);
+  assert.equal(chaos.cheats.lunarGravity, true);
+  assert.equal(chaos.applySecretCode('5932').ok, true);
+  assert.equal(chaos.cheats.crazyTraffic, true);
+  assert.equal(chaos.applySecretCode('5935').ok, true);
+  assert.ok(chaos.disasterTimer > 0);
+  assert.equal(chaos.getViralState().live, true);
+
+  assert.equal(chaos.hijackBillboard('billboard_quito', 'Martin'), true);
+  assert.equal(chaos.findPrompt(0, -24, 12)?.kind, 'billboard');
+  assert.equal(chaos.findPrompt(10, -12, 1.5)?.kind, 'cantuna');
+  assert.ok(chaos.checkMegaRamp(-90, -90, 18) !== null);
+  chaos.startDanceDuel(0, 0, 0);
+  chaos.update(0.2, 2.0, 0, 0, 1.0);
+
+  assert.equal(chaos.applySecretCode('5930').ok, true);
+  assert.equal(chaos.cheats.lunarGravity, false);
+  chaos.dispose();
 });

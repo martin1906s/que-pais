@@ -245,6 +245,7 @@ export class OpenWorldTraffic {
   private readonly target: number;
   private spawnTimer = 0;
   private nightFactor = 0;
+  private speedMult = 1;
   private lightPhase = 0; // 0..10s cycle (0..5 green, 5..6.5 yellow, 6.5..10 red)
   private lightLamps: THREE.MeshBasicMaterial[] = [];
 
@@ -276,6 +277,10 @@ export class OpenWorldTraffic {
       g.add(pole, box, lamp);
       this.group.add(g);
     }
+  }
+
+  setSpeedMultiplier(mult: number): void {
+    this.speedMult = Math.max(0.5, Math.min(3, mult));
   }
 
   isRedLight(): boolean {
@@ -510,7 +515,7 @@ export class OpenWorldTraffic {
         streetVoiceEngine.speakCategory('driver', undefined, { x: car.x, z: car.z }, { x: player.x, z: player.z }, playerYaw, 2000);
       }
     } else {
-      car.speed = Math.min(car.maxSpeed, car.speed + 6.5 * dt);
+      car.speed = Math.min(car.maxSpeed * this.speedMult, car.speed + 6.5 * this.speedMult * dt);
     }
 
     // Light crash detection if player rams a traffic car fast

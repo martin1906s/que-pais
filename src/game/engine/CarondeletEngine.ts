@@ -466,6 +466,7 @@ export class CarondeletEngine {
   private openWorldHour = 10.5;
   private activeEcuadorEvent: EcuadorEventKind = 'none';
   private ecuadorEventTimer = 0;
+  private partyPulse = 0;
   private bargainTries = 0;
   private dayNightSummary: { hour: number; clockText: string; label: string; weatherText: string; raining: boolean } | null = null;
   private activeGig: {
@@ -1048,6 +1049,47 @@ export class CarondeletEngine {
       this.audio.playKartHorn();
       this.spawnParticleBurst(this.px, this.py + 1.2, this.pz, 20, [0x38bdf8, 0xfacc15], 4.2);
       this.showCallout('¡VEHÍCULO REPARADO Y PINTADO!', '#38BDF8');
+    }
+    this.emitHud(true);
+  }
+
+  public applySecretCode(code: string): { ok: boolean; title: string } {
+    if (!this.openWorld) return { ok: false, title: 'Disponible solo en Modo Libre' };
+    const res = this.openWorld.chaos.applySecretCode(code);
+    this.openWorld.traffic.setSpeedMultiplier(this.openWorld.chaos.cheats.crazyTraffic ? 2.2 : 1);
+    if (res.ok) {
+      this.audio.playPickup();
+      if (code.replace(/\D/g, '') === '5935') {
+        ecuadorRadio.announceLiveEvent('¡Alerta sísmica! Reportan caída de ceniza y rocas cerca del Cotopaxi.');
+      }
+      this.showCallout(res.title, '#FACC15');
+    } else {
+      this.audio.playOnomatopoeia('chuta');
+      this.showCallout(res.title, '#EF4444');
+    }
+    this.emitHud(true);
+    return res;
+  }
+
+  public triggerChaosAction(playerName = ''): void {
+    if (!this.openWorld || !this.isFreeRoam || this.phase !== 'playing') return;
+    const prompt = this.openWorld.chaos.findPrompt(this.px, this.pz, this.openWorldHour);
+    if (!prompt) return;
+    if (prompt.kind === 'billboard') {
+      if (this.openWorld.chaos.hijackBillboard(prompt.id, playerName)) {
+        this.openWorld.people.notifyEmote(this.px, this.pz);
+        this.audio.playStadiumHorn();
+        this.spawnParticleBurst(this.px, this.py + 3, this.pz, 28, [0x38bdf8, 0xfacc15, 0xec4899], 5.5);
+        ecuadorRadio.announceLiveEvent('¡Hackearon las pantallas gigantes del centro! Todo el barrio está mirando.');
+        this.showCallout('PANTALLA GIGANTE TOMADA EN VIVO', '#38BDF8');
+      }
+    } else if (prompt.kind === 'cantuna') {
+      this.walletPlatica += 85;
+      this.callbacks.onWalletChange(85);
+      this.openWorld.chaos.addViralViews(8500);
+      this.audio.playPickup();
+      this.spawnParticleBurst(this.px, this.py + 1.5, this.pz, 24, [0xf97316, 0xfacc15], 4.5);
+      this.showCallout('TRATO DE CANTUÑA CUMPLIDO +$85', '#F97316');
     }
     this.emitHud(true);
   }
@@ -1994,6 +2036,16 @@ export class CarondeletEngine {
     this.quickEmote = emote;
     this.quickEmoteTimer = 2.6;
     this.openWorld?.people.notifyEmote(this.px, this.pz);
+    if (
+      this.openWorld &&
+      (emote === 'baile' || emote === 'marimba' || emote === 'salsa' || emote === 'diablada') &&
+      this.openWorld.people.hasNearbyPed()
+    ) {
+      this.openWorld.chaos.startDanceDuel(this.px, this.py, this.pz);
+      this.walletPlatica += 35;
+      this.callbacks.onWalletChange(35);
+      this.showCallout('DUELO DE BAILE GANADO +$35', '#EC4899');
+    }
     if (this.handFlagMesh) {
       this.handFlagMesh.parent?.remove(this.handFlagMesh);
       this.handFlagMesh = null;
@@ -4766,8 +4818,66 @@ export class CarondeletEngine {
     this.followSun();
     this.placeLandmarkTargets(era.venue);
     if (this.openWorld) {
+      // Cinematic Slow-Motion on Mega-Ramp stunts
+      if (this.slowMoTimer > 0) {
+        this.slowMoTimer = Math.max(0, this.slowMoTimer - dt);
+        dt *= 0.38;
+      }
       const pSpeed = Math.hypot(this.pvx, this.pvz);
       this.openWorld.update(dt, this.elapsed, _v1.set(this.px, this.py, this.pz), this.pFacing, pSpeed, this.pvx, this.pvz);
+      this.openWorld.chaos.update(dt, this.elapsed, this.px, this.pz, this.openWorldHour, {
+        onDamaScare: () => {
+          this.walletPlatica += 40;
+          this.callbacks.onWalletChange(40);
+          this.openWorld?.people.notifyCommotion(this.px, this.pz, 18);
+          this.audio.playOnomatopoeia('sirena');
+          this.showCallout('SOBREVIVISTE A LA DAMA TAPADA +$40', '#38BDF8');
+          this.emitHud(true);
+        },
+        onDisasterSurvive: () => {
+          this.walletPlatica += 120;
+          this.callbacks.onWalletChange(120);
+          this.audio.playPickup();
+          this.showCallout('SOBREVIVISTE A LA ERUPCIÓN +$120', '#10B981');
+          this.emitHud(true);
+        },
+      });
+
+      // Mega-Ramp slow-motion stunt launch
+      if (this.isDriving()) {
+        const ramp = this.openWorld.chaos.checkMegaRamp(this.px, this.pz, pSpeed);
+        if (ramp) {
+          const boost = this.openWorld.chaos.cheats.lunarGravity || this.openWorld.chaos.cheats.superLaunch ? 1.45 : 1;
+          this.pvy = 16.5 * boost;
+          this.grounded = false;
+          this.slowMoTimer = 2.0;
+          this.walletPlatica += 40;
+          this.callbacks.onWalletChange(40);
+          this.audio.playStadiumHorn();
+          this.spawnParticleBurst(this.px, this.py + 1.2, this.pz, 26, [0xfacc15, 0xf97316, 0x38bdf8], 5.5);
+          this.showCallout(`VUELO DEL CÓNDOR · ${ramp.name.toUpperCase()} +$40`, '#FACC15');
+          this.emitHud(true);
+        }
+      }
+
+      // Party Mode (5934): keep nearby crowd dancing
+      if (this.openWorld.chaos.cheats.partyMode) {
+        this.partyPulse -= dt;
+        if (this.partyPulse <= 0) {
+          this.partyPulse = 2.4;
+          this.openWorld.people.notifyEmote(this.px, this.pz);
+        }
+      }
+
+      // Lunar Gravity (5931): soft floating air-time
+      if (this.openWorld.chaos.cheats.lunarGravity && !this.grounded && this.pvy < 0) {
+        this.pvy *= Math.exp(-2.4 * dt);
+      }
+
+      // Earthquake camera tremor during Cotopaxi Eruption
+      if (this.openWorld.chaos.disasterTimer > 0) {
+        this.cameraTrauma = Math.max(this.cameraTrauma, 0.45);
+      }
 
       // Progressive Day/Night cycle & regional weather in Open World
       this.openWorldHour = (this.openWorldHour + dt / 25) % 24;
@@ -8069,7 +8179,13 @@ export class CarondeletEngine {
       nearbyAttractionPrompt: this.openWorld
         ? (this.openWorld.attractions.findPrompt(this.px, this.pz)?.label ?? null)
         : null,
+      nearbyChaosPrompt: this.openWorld
+        ? (this.openWorld.chaos.findPrompt(this.px, this.pz, this.openWorldHour)?.label ?? null)
+        : null,
       activeEcuadorEvent: this.activeEcuadorEvent,
+      viral: this.openWorld ? this.openWorld.chaos.getViralState() : null,
+      disasterActive: Boolean(this.openWorld && this.openWorld.chaos.disasterTimer > 0),
+      slowMoActive: this.slowMoTimer > 0,
       activeGig: this.activeGig
         ? {
             title: this.activeGig.title,

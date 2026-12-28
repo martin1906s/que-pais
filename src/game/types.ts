@@ -410,7 +410,11 @@ export interface HudSnapshot {
   nearbyVehiclePrompt?: string | null;
   nearbyStallPrompt?: string | null;
   nearbyAttractionPrompt?: string | null;
+  nearbyChaosPrompt?: string | null;
   activeEcuadorEvent?: 'none' | 'carnaval' | 'apagon' | 'ano_viejo';
+  viral?: { views: number; live: boolean; comment: string; commentUser: string } | null;
+  disasterActive?: boolean;
+  slowMoActive?: boolean;
   activeGig?: { title: string; targetName: string; distanceM: number; reward: number; kind?: string } | null;
   nearBall: boolean;
   soccerScoreText: string | null;

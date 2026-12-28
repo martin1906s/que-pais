@@ -7,6 +7,7 @@ import { LandmarkNpcs } from './landmarkNpcs';
 import { batchStatic } from './openWorldBatch';
 import { CAUSEWAY, coastX, ISLAND, WORLD_BOUNDS, WORLD_VENUES, type WorldRegion, type WorldVenue } from './openWorldLayout';
 import { OpenWorldAttractions } from './openWorldAttractions';
+import { OpenWorldChaos } from './openWorldChaos';
 import { OpenWorldGps } from './openWorldGps';
 import { OpenWorldPeople } from './openWorldPeople';
 import { createSilhouette, WorldFauna } from './openWorldScenery';
@@ -167,6 +168,7 @@ export class OpenWorld {
   readonly gps = new OpenWorldGps();
   readonly stalls: OpenWorldStallsAndLights;
   readonly attractions: OpenWorldAttractions;
+  readonly chaos: OpenWorldChaos;
   readonly people: OpenWorldPeople;
   readonly traffic: OpenWorldTraffic;
   readonly wanted: OpenWorldWanted;
@@ -220,7 +222,8 @@ export class OpenWorld {
     });
     this.stalls = new OpenWorldStallsAndLights((x, z) => terrainHeight(x, z));
     this.attractions = new OpenWorldAttractions((x, z) => terrainHeight(x, z));
-    this.group.add(this.sky.group, this.gps.group, this.stalls.group, this.attractions.group, this.terrain.group, this.fauna.group, this.people.group, this.traffic.group, this.wanted.group);
+    this.chaos = new OpenWorldChaos((x, z) => terrainHeight(x, z));
+    this.group.add(this.sky.group, this.gps.group, this.stalls.group, this.attractions.group, this.chaos.group, this.terrain.group, this.fauna.group, this.people.group, this.traffic.group, this.wanted.group);
     deps.scene.add(this.group);
     cancelVenueLandmark();
   }
@@ -539,6 +542,7 @@ export class OpenWorld {
     this.gps.dispose();
     this.stalls.dispose();
     this.attractions.dispose();
+    this.chaos.dispose();
     this.terrain.dispose();
     this.fauna.dispose();
     this.people.dispose();

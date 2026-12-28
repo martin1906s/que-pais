@@ -8,6 +8,7 @@ import {
   Flame,
   Footprints,
   Gauge,
+  Hash,
   MapPin,
   Navigation,
   Package,
@@ -22,6 +23,7 @@ import {
 } from 'lucide-react';
 import { useState } from 'react';
 import type { EcuadorEventKind } from '../game/engine/openWorldAttractions';
+import { SECRET_CODES } from '../game/engine/openWorldChaos';
 import { WORLD_VENUES } from '../game/engine/openWorldLayout';
 import type { EcuadorVehicleKind } from '../game/engine/openWorldTraffic';
 import { RADIO_STATIONS, type RadioStationId } from '../game/radio';
@@ -39,11 +41,12 @@ interface GtaPhoneModalProps {
   onSelectRadio: (station: RadioStationId) => void;
   onStartGig: (kind: StreetGigKind) => void;
   onSelectEvent?: (event: EcuadorEventKind) => void;
+  onSecretCode?: (code: string) => void;
   onCycleTime: () => void;
   onOpenPhoto: () => void;
 }
 
-type Tab = 'home' | 'gps' | 'radio' | 'cars' | 'gigs' | 'events';
+type Tab = 'home' | 'gps' | 'radio' | 'cars' | 'gigs' | 'events' | 'codes';
 
 export function GtaPhoneModal({
   open,
@@ -54,10 +57,12 @@ export function GtaPhoneModal({
   onSelectRadio,
   onStartGig,
   onSelectEvent,
+  onSecretCode,
   onCycleTime,
   onOpenPhoto,
 }: GtaPhoneModalProps) {
   const [tab, setTab] = useState<Tab>('home');
+  const [dial, setDial] = useState('');
 
   if (!open) return null;
 
@@ -164,13 +169,83 @@ export function GtaPhoneModal({
                 <button
                   type="button"
                   onClick={() => setTab('events')}
-                  className="col-span-3 flex items-center justify-center gap-2 py-2 rounded-2xl bg-gradient-to-r from-amber-500/20 via-rose-500/20 to-purple-500/20 border border-amber-400/40 hover:brightness-125 text-xs font-black text-amber-200"
+                  className="col-span-2 flex items-center justify-center gap-1.5 py-2 rounded-2xl bg-gradient-to-r from-amber-500/20 via-rose-500/20 to-purple-500/20 border border-amber-400/40 hover:brightness-125 text-xs font-black text-amber-200"
                 >
                   <PartyPopper className="w-4 h-4 text-amber-300" />
-                  <span>Eventos Ecuador</span>
+                  <span>Eventos</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setTab('codes')}
+                  className="col-span-1 flex items-center justify-center gap-1 py-2 rounded-2xl bg-rose-500/20 border border-rose-400/40 hover:bg-rose-500/30 text-xs font-black text-rose-200"
+                >
+                  <Hash className="w-3.5 h-3.5" />
+                  <span>593</span>
                 </button>
               </div>
             </>
+          )}
+
+          {tab === 'codes' && (
+            <div className="space-y-2">
+              <div className="text-xs font-bold text-rose-300 uppercase flex items-center gap-1.5">
+                <Hash className="w-3.5 h-3.5" /> Códigos Secretos 593
+              </div>
+              <div className="flex items-center justify-between px-3 py-2 rounded-xl bg-slate-900 border border-white/15 font-mono-num text-base font-black tracking-widest text-amber-300">
+                <span>{dial || '593_'}</span>
+                <button
+                  type="button"
+                  onClick={() => setDial('')}
+                  className="text-[11px] text-white/60 hover:text-white"
+                >
+                  Borrar
+                </button>
+              </div>
+              <div className="grid grid-cols-3 gap-1.5">
+                {['1', '2', '3', '4', '5', '6', '7', '8', '9', '593', '0', 'OK'].map((k) => (
+                  <button
+                    key={k}
+                    type="button"
+                    onClick={() => {
+                      if (k === 'OK') {
+                        if (dial) {
+                          onSecretCode?.(dial);
+                          setDial('');
+                          onClose();
+                        }
+                      } else if (k === '593') {
+                        setDial('593');
+                      } else if (dial.length < 6) {
+                        setDial((prev) => prev + k);
+                      }
+                    }}
+                    className={`py-2 rounded-xl text-xs font-black border ${
+                      k === 'OK'
+                        ? 'bg-emerald-500/30 border-emerald-400 text-emerald-200'
+                        : 'bg-white/10 border-white/15 hover:bg-white/20'
+                    }`}
+                  >
+                    {k}
+                  </button>
+                ))}
+              </div>
+              <div className="space-y-1 pt-1">
+                {Object.entries(SECRET_CODES).map(([code, info]) => (
+                  <button
+                    key={code}
+                    type="button"
+                    onClick={() => {
+                      onSecretCode?.(code);
+                      onClose();
+                    }}
+                    className="w-full text-left px-2.5 py-1.5 rounded-lg bg-white/5 border border-white/10 hover:bg-white/15 flex items-center justify-between text-[11px]"
+                  >
+                    <span className="font-bold text-white">{info.name}</span>
+                    <span className="font-mono-num text-amber-300 font-black">{code}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
           )}
 
           {tab === 'events' && (

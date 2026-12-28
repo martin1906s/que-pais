@@ -58,7 +58,9 @@ interface GameHudProps {
   onStartGig?: (kind: StreetGigKind) => void;
   onUseStall?: () => void;
   onUseAttraction?: () => void;
+  onUseChaos?: () => void;
   onSelectEvent?: (event: EcuadorEventKind) => void;
+  onSecretCode?: (code: string) => void;
   onPhotoTaken?: () => void;
   onVehicleInput: (kind: 'gas' | 'brake', held: boolean) => void;
   onVehicleHorn: () => void;
@@ -204,7 +206,9 @@ export function GameHud({
   onStartGig,
   onUseStall,
   onUseAttraction,
+  onUseChaos,
   onSelectEvent,
+  onSecretCode,
   onPhotoTaken,
   onVehicleInput,
   onVehicleHorn,
@@ -589,6 +593,21 @@ export function GameHud({
                     <span>{hud.activeGig.distanceM} m</span>
                   </div>
                 )}
+                {hud.viral && hud.viral.live && (
+                  <div className="floating-glass px-2.5 py-1 rounded-full text-[11px] font-bold text-white border-rose-500/70 bg-rose-950/75 flex items-center gap-1.5 max-w-[260px]">
+                    <span className="px-1.5 py-0.5 rounded bg-rose-600 text-[9px] font-black uppercase">LIVE</span>
+                    <Eye className="w-3 h-3 text-rose-300 shrink-0" />
+                    <span className="font-mono-num text-amber-300 shrink-0">
+                      {hud.viral.views >= 1000 ? `${(hud.viral.views / 1000).toFixed(1)}k` : hud.viral.views}
+                    </span>
+                    <span className="truncate text-[10px] text-white/90">{hud.viral.comment}</span>
+                  </div>
+                )}
+                {hud.slowMoActive && (
+                  <div className="floating-glass px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-wider text-amber-300 border-amber-400/70">
+                    SLOW-MO
+                  </div>
+                )}
                 <button
                   type="button"
                   onClick={onToggleFreeRoamVehicle}
@@ -850,6 +869,15 @@ export function GameHud({
               {hud.nearbyAttractionPrompt}
             </button>
           )}
+          {hud.nearbyChaosPrompt && onUseChaos && (
+            <button
+              type="button"
+              onClick={onUseChaos}
+              className="pointer-events-auto game-btn game-btn-blue text-xs sm:text-sm px-4 py-1.5 shadow-xl"
+            >
+              {hud.nearbyChaosPrompt}
+            </button>
+          )}
           {hud.nearbyPrompt && !hud.timingGame?.active && (
             <button
               type="button"
@@ -1000,6 +1028,7 @@ export function GameHud({
           onSelectRadio={(st) => onSelectRadio?.(st)}
           onStartGig={(k) => onStartGig?.(k)}
           onSelectEvent={(ev) => onSelectEvent?.(ev)}
+          onSecretCode={(code) => onSecretCode?.(code)}
           onCycleTime={() => onCycleTime?.()}
           onOpenPhoto={() => {
             setPhotoMode(true);
