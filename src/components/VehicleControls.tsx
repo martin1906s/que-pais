@@ -1,15 +1,18 @@
 import { useEffect } from 'react';
-import { BellRing, Footprints, Hand, Megaphone, Zap } from 'lucide-react';
+import { BellRing, Footprints, Hand, Megaphone, Radio, Zap } from 'lucide-react';
+import type { EcuadorVehicleKind } from '../game/engine/openWorldTraffic';
 
 interface VehicleControlsProps {
-  vehicle: 'bike' | 'kart';
+  vehicle: 'bike' | 'kart' | EcuadorVehicleKind;
   touch: boolean;
+  radioLabel?: string;
   onInput: (kind: 'gas' | 'brake', held: boolean) => void;
   onHorn: () => void;
+  onNextRadio?: () => void;
   onExit: () => void;
 }
 
-export function VehicleControls({ vehicle, touch, onInput, onHorn, onExit }: VehicleControlsProps) {
+export function VehicleControls({ vehicle, touch, radioLabel, onInput, onHorn, onNextRadio, onExit }: VehicleControlsProps) {
   useEffect(() => {
     return () => {
       onInput('gas', false);
@@ -48,6 +51,11 @@ export function VehicleControls({ vehicle, touch, onInput, onHorn, onExit }: Veh
         <button type="button" onClick={onHorn} className="game-btn game-btn-emerald text-xs px-3 py-1.5">
           {hornLabel} (H)
         </button>
+        {onNextRadio && (
+          <button type="button" onClick={onNextRadio} className="game-btn game-btn-blue text-xs px-3 py-1.5">
+            📻 {radioLabel ?? 'Radio'} (R)
+          </button>
+        )}
         <button type="button" onClick={onExit} className="game-btn game-btn-crimson text-xs px-3 py-1.5">
           Bajarse (F)
         </button>
@@ -79,6 +87,17 @@ export function VehicleControls({ vehicle, touch, onInput, onHorn, onExit }: Veh
         <HornIcon className="w-5 h-5" />
         <span className="text-[8px] font-black uppercase leading-none mt-0.5">{hornLabel}</span>
       </button>
+      {onNextRadio && (
+        <button
+          type="button"
+          onClick={onNextRadio}
+          className="touch-btn absolute right-0 top-0 w-14 h-14 border-sky-300 text-sky-200"
+          aria-label="Cambiar emisora"
+        >
+          <Radio className="w-5 h-5" />
+          <span className="text-[8px] font-black uppercase leading-none mt-0.5">Radio</span>
+        </button>
+      )}
       <button
         type="button"
         {...hold('brake')}

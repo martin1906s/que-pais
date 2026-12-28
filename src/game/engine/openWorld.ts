@@ -5,10 +5,12 @@ import { SWIM_DEPTH, VENUE_SURFACE, venueWaterDepth } from '../water';
 import { cancelVenueLandmark, LANDMARK_STEP, mountVenueLandmarkSteps, type BuildSteps, type LandmarkWalk } from './glbLandmarks';
 import { LandmarkNpcs } from './landmarkNpcs';
 import { batchStatic } from './openWorldBatch';
-import { CAUSEWAY, coastX, ISLAND, WORLD_BOUNDS, WORLD_VENUES, type WorldVenue } from './openWorldLayout';
+import { CAUSEWAY, coastX, ISLAND, WORLD_BOUNDS, WORLD_VENUES, type WorldRegion, type WorldVenue } from './openWorldLayout';
 import { OpenWorldPeople } from './openWorldPeople';
 import { createSilhouette, WorldFauna } from './openWorldScenery';
 import { baseHeight, rectDistance, SEA_LEVEL, terrainHeight, WorldTerrain } from './openWorldTerrain';
+import { OpenWorldTraffic } from './openWorldTraffic';
+import { OpenWorldWanted } from './openWorldWanted';
 import { releaseGpuBuffers, type PlazaWorldHandles, type VenueDecor } from './plazaWorld';
 
 const LOW_POWER = typeof window !== 'undefined' && (window.matchMedia('(pointer: coarse)').matches || navigator.hardwareConcurrency <= 4);
@@ -35,6 +37,10 @@ export interface OpenWorldDeps {
   shadowTex: THREE.CanvasTexture;
   onArrive: (name: string) => void;
   onPeopleReward: (platica: number, title: string) => void;
+  onWantedChange?: (stars: number, reason: string | null) => void;
+  onBusted?: (finePlatica: number) => void;
+  onEscaped?: (bonusPlatica: number) => void;
+  onTrafficHorn?: (x: number, z: number) => void;
 }
 
 interface Mounted {
@@ -153,6 +159,8 @@ export class OpenWorld {
   private terrain = new WorldTerrain();
   private fauna = new WorldFauna();
   readonly people: OpenWorldPeople;
+  readonly traffic: OpenWorldTraffic;
+  readonly wanted: OpenWorldWanted;
   private slots: Slot[];
   private job: { slot: Slot; steps: BuildSteps<void> } | null = null;
   private visited = new Set<VenueTheme>(['carondelet', ...readVisited()]);
@@ -174,13 +182,34 @@ export class OpenWorld {
       this.group.add(silhouette);
       return { venue, baseY, silhouette, mounted: null };
     });
+    const walkable = (x: number, z: number, fromY: number) =>
+      this.terrain.blockedByTree(x, z, 0.3) || this.waterAt(x, z) !== null ? null : this.standAt(x, z, fromY, 0.45);
+    this.wanted = new OpenWorldWanted({
+      shadowTex: deps.shadowTex,
+      walkable,
+      onWantedChange: deps.onWantedChange,
+      onBusted: deps.onBusted,
+      onEscaped: deps.onEscaped,
+    });
     this.people = new OpenWorldPeople({
       shadowTex: deps.shadowTex,
       lowPower: LOW_POWER,
       onReward: deps.onPeopleReward,
-      walkable: (x, z, fromY) => (this.terrain.blockedByTree(x, z, 0.3) || this.waterAt(x, z) !== null ? null : this.standAt(x, z, fromY, 0.45)),
+      onChaos: (heat, reason) => this.wanted.addHeat(heat, reason),
+      walkable,
     });
-    this.group.add(this.terrain.group, this.fauna.group, this.people.group);
+    this.traffic = new OpenWorldTraffic({
+      groundY: (x, z) => terrainHeight(x, z),
+      lowPower: LOW_POWER,
+      onHorn: (x, z) => {
+        this.people.notifyHorn(x, z);
+        deps.onTrafficHorn?.(x, z);
+      },
+      onCrash: (heat, reason) => {
+        this.wanted.addHeat(heat, reason);
+      },
+    });
+    this.group.add(this.terrain.group, this.fauna.group, this.people.group, this.traffic.group, this.wanted.group);
     deps.scene.add(this.group);
     cancelVenueLandmark();
   }
@@ -189,7 +218,7 @@ export class OpenWorld {
     return baseHeight(0);
   }
 
-  update(dt: number, elapsed: number, player: THREE.Vector3): void {
+  update(dt: number, elapsed: number, player: THREE.Vector3, playerYaw = 0, playerSpeed = 0): void {
     this.frame++;
     this.deps.plaza.setOpenWorld(player);
     this.terrain.update(player.x, player.z, this.boost ? BOOST_BUDGET_MS / 2 : FRAME_BUDGET_MS / 2);
@@ -216,7 +245,11 @@ export class OpenWorld {
       if (next) this.job = { slot: next, steps: this.mount(next) };
     }
     this.runJob();
-    if (!this.boost) this.people.update(dt, elapsed, player);
+    if (!this.boost) {
+      this.people.update(dt, elapsed, player, playerYaw);
+      this.traffic.update(dt, player, playerYaw, playerSpeed);
+      this.wanted.update(dt, elapsed, player, playerYaw, playerSpeed);
+    }
     if (this.boost && !this.job && !this.terrain.busy) {
       this.boost = false;
       this.resolveReady();
@@ -445,10 +478,24 @@ export class OpenWorld {
     return terrainHeight(x, z) + 0.6;
   }
 
-  fastTravel(id: VenueTheme): { x: number; y: number; z: number } | null {
+  regionAt(x: number, z: number): WorldRegion {
+    let best = WORLD_VENUES[0];
+    let bestD = Infinity;
+    for (const v of WORLD_VENUES) {
+      const d = (v.x - x) ** 2 + (v.z - z) ** 2;
+      if (d < bestD) {
+        bestD = d;
+        best = v;
+      }
+    }
+    return best.region;
+  }
+
+  fastTravel(id: VenueTheme, allowUnvisited = false): { x: number; y: number; z: number } | null {
     const slot = this.slots.find((s) => s.venue.id === id);
-    if (!slot || !this.visited.has(id)) return null;
+    if (!slot || (!allowUnvisited && !this.visited.has(id))) return null;
     this.current = id;
+    this.visited.add(id);
     return { x: slot.venue.x, y: slot.baseY, z: slot.venue.z + 1.5 };
   }
 
@@ -478,6 +525,8 @@ export class OpenWorld {
     this.terrain.dispose();
     this.fauna.dispose();
     this.people.dispose();
+    this.traffic.dispose();
+    this.wanted.dispose();
     this.group.removeFromParent();
     this.deps.plaza.setOpenWorld(null);
   }

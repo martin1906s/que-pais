@@ -154,7 +154,7 @@ export function TitleScreen({
               Arcade
             </Button>
             <Button variant="danger" size="sm" icon={Flame} onClick={onStartEndless}>
-              Infinito{save.endlessBestWave > 1 ? ` · ${save.endlessBestWave}` : ''}
+              Infinito
             </Button>
             <Button variant="secondary" size="sm" icon={Calendar} onClick={onStartDaily}>
               Diario

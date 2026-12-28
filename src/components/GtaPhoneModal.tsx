@@ -1,0 +1,276 @@
+import { Camera, Car, Clock, MapPin, Navigation, Radio, Smartphone, X } from 'lucide-react';
+import { useState } from 'react';
+import { WORLD_VENUES } from '../game/engine/openWorldLayout';
+import type { EcuadorVehicleKind } from '../game/engine/openWorldTraffic';
+import { RADIO_STATIONS, type RadioStationId } from '../game/radio';
+import type { HudSnapshot, VenueTheme } from '../game/types';
+
+export type GtaVehicleChoice = 'foot' | 'bike' | 'kart' | EcuadorVehicleKind;
+
+interface GtaPhoneModalProps {
+  open: boolean;
+  hud: HudSnapshot;
+  onClose: () => void;
+  onFastTravel: (venue: VenueTheme) => void;
+  onSelectVehicle: (vehicle: GtaVehicleChoice) => void;
+  onSelectRadio: (station: RadioStationId) => void;
+  onStartGig: (kind: 'taxi' | 'delivery') => void;
+  onCycleTime: () => void;
+  onOpenPhoto: () => void;
+}
+
+type Tab = 'home' | 'gps' | 'radio' | 'cars' | 'gigs';
+
+export function GtaPhoneModal({
+  open,
+  hud,
+  onClose,
+  onFastTravel,
+  onSelectVehicle,
+  onSelectRadio,
+  onStartGig,
+  onCycleTime,
+  onOpenPhoto,
+}: GtaPhoneModalProps) {
+  const [tab, setTab] = useState<Tab>('home');
+
+  if (!open) return null;
+
+  const visited = new Set(hud.openWorld?.visited ?? []);
+
+  return (
+    <div
+      className="fixed inset-0 z-40 pointer-events-auto flex items-end justify-end p-3 sm:p-5 bg-black/25"
+      onClick={onClose}
+    >
+      <div
+        className="w-[290px] sm:w-[320px] max-h-[82vh] rounded-[28px] border-[4px] border-slate-900 bg-slate-950/95 text-white shadow-2xl flex flex-col overflow-hidden"
+        onClick={(e) => e.stopPropagation()}
+        role="dialog"
+        aria-label="Celular ECU"
+      >
+        {/* Status bar */}
+        <div className="flex items-center justify-between px-4 py-2 bg-slate-900 border-b border-white/10 text-[11px] font-mono-num">
+          <span className="font-bold text-amber-300 flex items-center gap-1">
+            <Smartphone className="w-3.5 h-3.5" />
+            ECU-5G · {hud.timeOfDay?.clockText ?? '10:00'}
+          </span>
+          <div className="flex items-center gap-2">
+            <span className="text-emerald-300 font-bold">${hud.walletPlatica}</span>
+            <button
+              type="button"
+              onClick={onClose}
+              className="p-0.5 rounded-full hover:bg-white/10"
+              aria-label="Cerrar celular"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+
+        {/* Screen content */}
+        <div className="p-3 overflow-y-auto flex-1 space-y-2.5">
+          {tab === 'home' && (
+            <>
+              <div className="rounded-xl bg-gradient-to-br from-amber-500/20 via-blue-600/20 to-rose-600/20 border border-white/15 p-2.5">
+                <div className="text-[10px] uppercase tracking-widest text-amber-300 font-bold">
+                  {hud.timeOfDay?.label ?? 'Día'} · {hud.timeOfDay?.weatherText ?? hud.weatherLabel}
+                </div>
+                <div className="text-sm font-black truncate mt-0.5">{hud.locationLabel}</div>
+                {hud.activeGig && (
+                  <div className="mt-1.5 text-[11px] text-emerald-300 font-bold">
+                    ★ Encargo activo: {hud.activeGig.title} ({hud.activeGig.distanceM} m)
+                  </div>
+                )}
+              </div>
+
+              <div className="grid grid-cols-3 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setTab('gps')}
+                  className="flex flex-col items-center gap-1 p-2.5 rounded-2xl bg-sky-500/20 border border-sky-400/40 hover:bg-sky-500/30"
+                >
+                  <MapPin className="w-5 h-5 text-sky-300" />
+                  <span className="text-[11px] font-bold">GPS</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setTab('cars')}
+                  className="flex flex-col items-center gap-1 p-2.5 rounded-2xl bg-amber-500/20 border border-amber-400/40 hover:bg-amber-500/30"
+                >
+                  <Car className="w-5 h-5 text-amber-300" />
+                  <span className="text-[11px] font-bold">Taxi/Auto</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setTab('radio')}
+                  className="flex flex-col items-center gap-1 p-2.5 rounded-2xl bg-rose-500/20 border border-rose-400/40 hover:bg-rose-500/30"
+                >
+                  <Radio className="w-5 h-5 text-rose-300" />
+                  <span className="text-[11px] font-bold">Radio FM</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setTab('gigs')}
+                  className="flex flex-col items-center gap-1 p-2.5 rounded-2xl bg-emerald-500/20 border border-emerald-400/40 hover:bg-emerald-500/30"
+                >
+                  <Navigation className="w-5 h-5 text-emerald-300" />
+                  <span className="text-[11px] font-bold">Encargos</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={onCycleTime}
+                  className="flex flex-col items-center gap-1 p-2.5 rounded-2xl bg-indigo-500/20 border border-indigo-400/40 hover:bg-indigo-500/30"
+                >
+                  <Clock className="w-5 h-5 text-indigo-300" />
+                  <span className="text-[11px] font-bold">Hora</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose();
+                    onOpenPhoto();
+                  }}
+                  className="flex flex-col items-center gap-1 p-2.5 rounded-2xl bg-fuchsia-500/20 border border-fuchsia-400/40 hover:bg-fuchsia-500/30"
+                >
+                  <Camera className="w-5 h-5 text-fuchsia-300" />
+                  <span className="text-[11px] font-bold">Selfie</span>
+                </button>
+              </div>
+            </>
+          )}
+
+          {tab === 'gps' && (
+            <div className="space-y-1.5">
+              <div className="text-xs font-bold text-sky-300 uppercase">Viaje Rápido · Ecuador</div>
+              {WORLD_VENUES.map((v) => {
+                const unlocked = visited.has(v.id);
+                return (
+                  <button
+                    key={v.id}
+                    type="button"
+                    onClick={() => {
+                      onFastTravel(v.id);
+                      onClose();
+                    }}
+                    className={`w-full text-left px-2.5 py-1.5 rounded-xl text-xs flex items-center justify-between border ${
+                      unlocked
+                        ? 'bg-white/10 border-white/15 hover:bg-white/20'
+                        : 'bg-white/5 border-white/5 text-white/60 hover:bg-white/10'
+                    }`}
+                  >
+                    <span className="truncate font-semibold">{v.name}</span>
+                    <span className="text-[10px] uppercase text-amber-300 shrink-0 ml-2">{v.region}</span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          {tab === 'cars' && (
+            <div className="space-y-1.5">
+              <div className="text-xs font-bold text-amber-300 uppercase">Pedir Vehículo / Taxi</div>
+              {(
+                [
+                  ['taxi', '🚕 Taxi Amarillo', 'Rápido en ciudad y carretera'],
+                  ['pickup', '🛻 Camioneta 4x4', 'Ideal para Sierra y Amazonía'],
+                  ['bus', '🚌 Bus Interprovincial', 'Clásico de cooperativa'],
+                  ['moto', '🏍️ Moto Urbana', 'Ágil para escapar del tráfico'],
+                  ['bike', '🚲 Bicicleta de Ruta', 'Al estilo Richard Carapaz'],
+                  ['kart', '🏎️ Coche de Madera', 'Leyenda de las bajadas de Quito'],
+                  ['foot', '🚶 Bajarse a pie', 'Caminar y conversar'],
+                ] as Array<[GtaVehicleChoice, string, string]>
+              ).map(([id, title, sub]) => (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => {
+                    onSelectVehicle(id);
+                    onClose();
+                  }}
+                  className={`w-full text-left px-3 py-2 rounded-xl border transition ${
+                    hud.freeRoamVehicle === id
+                      ? 'bg-amber-400/25 border-amber-300'
+                      : 'bg-white/5 border-white/10 hover:bg-white/15'
+                  }`}
+                >
+                  <div className="text-xs font-bold">{title}</div>
+                  <div className="text-[10px] text-white/65">{sub}</div>
+                </button>
+              ))}
+            </div>
+          )}
+
+          {tab === 'radio' && (
+            <div className="space-y-1.5">
+              <div className="text-xs font-bold text-rose-300 uppercase">Emisoras del Ecuador</div>
+              {RADIO_STATIONS.map((st) => (
+                <button
+                  key={st.id}
+                  type="button"
+                  onClick={() => onSelectRadio(st.id)}
+                  className={`w-full text-left px-3 py-2 rounded-xl border transition ${
+                    hud.radio?.stationId === st.id
+                      ? 'bg-white/20 border-amber-300'
+                      : 'bg-white/5 border-white/10 hover:bg-white/15'
+                  }`}
+                >
+                  <div className="flex items-center justify-between text-xs font-bold">
+                    <span>{st.name}</span>
+                    <span className="font-mono-num text-[10px]" style={{ color: st.color }}>
+                      {st.freq}
+                    </span>
+                  </div>
+                  <div className="text-[10px] text-white/65">{st.tagline}</div>
+                </button>
+              ))}
+            </div>
+          )}
+
+          {tab === 'gigs' && (
+            <div className="space-y-2">
+              <div className="text-xs font-bold text-emerald-300 uppercase">Encargos Callejeros (+Platica)</div>
+              <button
+                type="button"
+                onClick={() => {
+                  onStartGig('taxi');
+                  onClose();
+                }}
+                className="w-full text-left px-3 py-2.5 rounded-xl bg-amber-500/15 border border-amber-400/40 hover:bg-amber-500/25"
+              >
+                <div className="text-xs font-bold text-amber-300">🚕 Carrera de Taxi (+$45)</div>
+                <div className="text-[11px] text-white/80">
+                  Lleva a un pasajero hasta el destino marcado antes de que se acabe el tiempo.
+                </div>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  onStartGig('delivery');
+                  onClose();
+                }}
+                className="w-full text-left px-3 py-2.5 rounded-xl bg-emerald-500/15 border border-emerald-400/40 hover:bg-emerald-500/25"
+              >
+                <div className="text-xs font-bold text-emerald-300">📦 Delivery de Encebollado (+$35)</div>
+                <div className="text-[11px] text-white/80">
+                  Entrega el pedido calientito en el punto indicado en bici, moto o a pie.
+                </div>
+              </button>
+            </div>
+          )}
+        </div>
+
+        {/* Bottom nav */}
+        <div className="px-3 py-2 bg-slate-900 border-t border-white/10 flex justify-center">
+          <button
+            type="button"
+            onClick={() => (tab === 'home' ? onClose() : setTab('home'))}
+            className="px-4 py-1 rounded-full bg-white/10 hover:bg-white/20 text-[11px] font-bold"
+          >
+            {tab === 'home' ? 'Guardar Celular' : '← Inicio'}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}

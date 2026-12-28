@@ -534,6 +534,38 @@ export default function App() {
     engineRef.current?.toggleFreeRoamVehicle();
   }, []);
 
+  const handleSelectVehicle = useCallback((vehicle: 'foot' | 'bike' | 'kart' | 'taxi' | 'bus' | 'pickup' | 'moto') => {
+    engineRef.current?.setFreeRoamVehicle(vehicle);
+  }, []);
+
+  const handleBoardVehicle = useCallback(() => {
+    engineRef.current?.boardNearbyVehicle();
+  }, []);
+
+  const handleGreetPed = useCallback(() => {
+    engineRef.current?.greetNearbyPed();
+  }, []);
+
+  const handleProvokePed = useCallback(() => {
+    engineRef.current?.provokeNearbyPed();
+  }, []);
+
+  const handleNextRadio = useCallback(() => {
+    engineRef.current?.nextRadioStation();
+  }, []);
+
+  const handleSelectRadio = useCallback((station: 'exitos_fm' | 'pasillos_fm' | 'fiesta_fm' | 'costa_fm' | 'noticias_fm' | 'off') => {
+    engineRef.current?.setRadioStation(station);
+  }, []);
+
+  const handleCycleTime = useCallback(() => {
+    engineRef.current?.cycleTimeOfDay();
+  }, []);
+
+  const handleStartGig = useCallback((kind: 'taxi' | 'delivery') => {
+    engineRef.current?.startStreetGig(kind);
+  }, []);
+
   const handleVehicleInput = useCallback((kind: 'gas' | 'brake', held: boolean) => {
     engineRef.current?.setVehicleInput(kind, held);
   }, []);
@@ -681,7 +713,7 @@ export default function App() {
         <TitleScreen
           save={save}
           onStart={handleStart}
-          onStartEndless={handleStartEndless}
+          onStartEndless={handleStartFreeRoam}
           onStartDaily={handleStartDaily}
           onOpenEpisodes={handleOpenEpisodes}
           onOpenShop={handleOpenShop}
@@ -727,6 +759,14 @@ export default function App() {
           onExitFreeRoam={handleReturnTitle}
           onFastTravel={handleFastTravel}
           onToggleFreeRoamVehicle={handleToggleFreeRoamVehicle}
+          onSelectVehicle={handleSelectVehicle}
+          onBoardVehicle={handleBoardVehicle}
+          onGreetPed={handleGreetPed}
+          onProvokePed={handleProvokePed}
+          onNextRadio={handleNextRadio}
+          onSelectRadio={handleSelectRadio}
+          onCycleTime={handleCycleTime}
+          onStartGig={handleStartGig}
           onVehicleInput={handleVehicleInput}
           onVehicleHorn={handleVehicleHorn}
           onExitVehicle={handleExitVehicle}

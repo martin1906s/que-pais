@@ -3,15 +3,18 @@ import { ERAS } from '../eras';
 import type { CharacterLook } from '../types';
 import { animateCharacterRig, buildAnimatedCharacter, type AnimatedCharacterRig } from './characters';
 import { WORLD_ROADS, WORLD_VENUES, type WorldRegion, type WorldVenue } from './openWorldLayout';
+import { streetVoiceEngine } from '../voiceEngine';
+import type { VoiceCategory } from '../voiceCatalog';
 
 export interface PeopleDeps {
   shadowTex: THREE.CanvasTexture;
   walkable: (x: number, z: number, fromY: number) => number | null;
   onReward: (platica: number, title: string) => void;
+  onChaos?: (heat: number, reason: string) => void;
   lowPower: boolean;
 }
 
-type State = 'walk' | 'idle' | 'chat' | 'greet' | 'approach' | 'wait' | 'talk' | 'dodge';
+type State = 'walk' | 'idle' | 'chat' | 'greet' | 'approach' | 'wait' | 'talk' | 'dodge' | 'flee' | 'cheer';
 type Role = 'vecino' | 'seller' | 'guide' | 'lost' | 'photo';
 
 interface Ped {
@@ -126,6 +129,15 @@ const BUMPS: Record<WorldRegion, string[]> = {
 
 const SCARES: string[] = ['¡Cuidado, mijo!', '¡Jesús, María y José!', '¡Baje la velocidad!', '¡Casi me lleva, ve!', '¡Verá, loco!'];
 
+const PROVOKES: Record<WorldRegion, string[]> = {
+  sierra: ['¡Oiga, qué le pasa! No haga relajo.', '¡Ya va a ver, le llamo al chapa!', '¡Qué malcriado, ve!'],
+  costa: ['¡Habla serio, loco! ¿Buscas pito?', '¡Oe, respeta pues, pana!', '¡Ahorita llamo a la poli!'],
+  amazonia: ['¡Tranquilo, compañero, no busque lío!', '¡Respeta el territorio, amigo!'],
+  galapagos: ['¡Oiga, comporte, estamos en reserva!', '¡Voy a avisar al guardaparque!'],
+};
+
+const PRAISES: string[] = ['¡Esooo, qué buena onda!', '¡Qué crack, pana!', '¡Viva el Ecuador, carajo!', '¡De una, veci!'];
+
 const OPENERS: Record<Role, string[]> = {
   vecino: ['¡Oye, ve! Ven un ratito.', '¡Psst! ¿Ya te contaron?'],
   seller: ['¡Espumiiillaaa! ¿Una, mijo?', '¡Empanadas de viento, calientitas!'],
@@ -179,6 +191,7 @@ export class OpenWorldPeople {
   private readonly target: number;
   private region: WorldRegion = 'sierra';
   private player = new THREE.Vector3();
+  private playerYaw = 0;
   private last = new THREE.Vector3(Infinity, 0, Infinity);
   private velX = 0;
   private velZ = 0;
@@ -201,9 +214,10 @@ export class OpenWorldPeople {
     for (let i = 0; i < BUBBLES; i++) this.bubbles.push(this.createBubble());
   }
 
-  update(dt: number, elapsed: number, player: THREE.Vector3): void {
+  update(dt: number, elapsed: number, player: THREE.Vector3, playerYaw = 0): void {
     const start = performance.now();
     if (dt <= 0) return;
+    this.playerYaw = playerYaw;
     const dx = player.x - this.last.x;
     const dz = player.z - this.last.z;
     const jumped = !(Math.hypot(dx, dz) < 8);
@@ -230,6 +244,110 @@ export class OpenWorldPeople {
     if (this.talking) return 'Seguir conversando';
     const ped = this.nearest();
     return ped ? `${PROMPTS[ped.role]} ${ped.name}`.replace(' a el ', ' al ') : null;
+  }
+
+  hasNearbyPed(): boolean {
+    return this.talking !== null || this.nearest() !== null;
+  }
+
+  /** Friendly GTA/RDR2-style quick greet to the closest pedestrian. */
+  greetNearest(): boolean {
+    const ped = this.nearest();
+    if (!ped) return false;
+    this.release(ped);
+    ped.state = 'cheer';
+    ped.timer = 2.8;
+    ped.greetCooldown = 14;
+    const text = pick(PRAISES);
+    this.say(ped, text, 2.8, 3, 'praise');
+    if (!ped.served) {
+      ped.served = true;
+      this.deps.onReward(5, '¡BUENA ONDA!');
+    }
+    return true;
+  }
+
+  /** Provoke / cachondear the closest pedestrian (deterministic reaction + Chapa heat). */
+  provokeNearest(): boolean {
+    const ped = this.nearest();
+    if (!ped) return false;
+    this.release(ped);
+    if (this.talking === ped) this.talking = null;
+    const dx = ped.x - this.player.x;
+    const dz = ped.z - this.player.z;
+    const d = Math.hypot(dx, dz) || 1;
+    ped.vx = (dx / d) * 3.6;
+    ped.vz = (dz / d) * 3.6;
+    ped.state = 'flee';
+    ped.timer = 4.2;
+    ped.greetCooldown = 18;
+    const text = pick(PROVOKES[this.region]);
+    this.say(ped, text, 3.2, 3, 'provoke');
+    this.deps.onChaos?.(1, '¡Relajo en la calle!');
+    return true;
+  }
+
+  /** Chain reaction when the player honks a horn near pedestrians. */
+  notifyHorn(x: number, z: number): void {
+    let voiced = false;
+    for (const ped of this.peds) {
+      if (!ped.active || ped.state === 'dodge' || ped.state === 'flee') continue;
+      const dx = ped.x - x;
+      const dz = ped.z - z;
+      const dist = Math.hypot(dx, dz);
+      if (dist > 11) continue;
+      const d = dist || 1;
+      this.release(ped);
+      if (this.talking === ped) this.talking = null;
+      ped.vx = (dx / d) * 4.4;
+      ped.vz = (dz / d) * 4.4;
+      ped.state = 'dodge';
+      ped.timer = 0.55;
+      ped.greetCooldown = 10;
+      if (!voiced) {
+        this.say(ped, pick(SCARES), 2.4, 2, 'scare');
+        voiced = true;
+      }
+    }
+  }
+
+  /** Chain reaction when the player performs an emote/dance near pedestrians. */
+  notifyEmote(x: number, z: number): void {
+    let voiced = false;
+    for (const ped of this.peds) {
+      if (!ped.active || ped.state === 'dodge' || ped.state === 'flee' || ped.state === 'talk') continue;
+      if (Math.hypot(ped.x - x, ped.z - z) > 10) continue;
+      this.release(ped);
+      ped.state = 'cheer';
+      ped.timer = 3.2;
+      if (!voiced) {
+        this.say(ped, pick(PRAISES), 2.6, 2, 'praise');
+        voiced = true;
+      }
+    }
+  }
+
+  /** Chain reaction when a crash or police chase happens nearby. */
+  notifyCommotion(x: number, z: number, radius = 14): void {
+    let voiced = false;
+    for (const ped of this.peds) {
+      if (!ped.active || ped.state === 'flee') continue;
+      const dx = ped.x - x;
+      const dz = ped.z - z;
+      const dist = Math.hypot(dx, dz);
+      if (dist > radius) continue;
+      const d = dist || 1;
+      this.release(ped);
+      if (this.talking === ped) this.talking = null;
+      ped.vx = (dx / d) * 4.2;
+      ped.vz = (dz / d) * 4.2;
+      ped.state = 'flee';
+      ped.timer = 4.5;
+      if (!voiced) {
+        this.say(ped, pick(SCARES), 2.6, 2, 'scare');
+        voiced = true;
+      }
+    }
   }
 
   interact(): boolean {
@@ -334,7 +452,8 @@ export class OpenWorldPeople {
       return;
     }
     this.lineTimer = 4.2;
-    this.say(ped, this.lines[this.line], 4.4, 3);
+    const cat: VoiceCategory = ped.role === 'seller' ? 'seller' : 'hello';
+    this.say(ped, this.lines[this.line], 4.4, 3, this.line === 0 ? cat : undefined);
   }
 
   private converse(dt: number): void {
@@ -586,14 +705,18 @@ export class OpenWorldPeople {
         ped.state = 'dodge';
         ped.timer = 0.5;
         ped.greetCooldown = 8;
-        this.say(ped, pick(scared ? SCARES : BUMPS[this.region]), 2.2, 2);
+        this.say(ped, pick(scared ? SCARES : BUMPS[this.region]), 2.2, 2, scared ? 'scare' : 'bump');
+        if (scared) {
+          this.deps.onChaos?.(1, '¡Exceso de velocidad!');
+        }
       } else if (distance < 4.5 && ped.greetCooldown <= 0 && (ped.state === 'walk' || ped.state === 'idle')) {
         ped.greetCooldown = between(14, 24);
         if (this.commentTimer <= 0 && Math.random() < 0.75) {
           this.commentTimer = 3;
           ped.state = 'greet';
           ped.timer = 2.4;
-          this.say(ped, pick(HELLOS[this.region]), 2.6, 1);
+          const cat: VoiceCategory = ped.role === 'seller' ? 'seller' : 'hello';
+          this.say(ped, pick(HELLOS[this.region]), 2.6, 1, cat);
         }
       }
     }
@@ -657,9 +780,20 @@ export class OpenWorldPeople {
         if (gap > 1.5 && this.move(ped, ped.x + (gx / gap) * dt, ped.z + (gz / gap) * dt)) speed = 1;
         if (distance < 20 && this.commentTimer <= 0 && Math.random() < dt * 0.6) {
           this.commentTimer = 2.8;
-          this.say(Math.random() < 0.5 ? ped : other, pick(CHATS), 2.6, 0);
+          this.say(Math.random() < 0.5 ? ped : other, pick(CHATS), 2.6, 0, 'chat');
         }
       }
+    } else if (ped.state === 'flee') {
+      yaw = Math.atan2(ped.vx, ped.vz);
+      speed = 3.4;
+      if (!this.move(ped, ped.x + ped.vx * dt, ped.z + ped.vz * dt)) {
+        ped.vx = -ped.vx;
+        ped.vz = -ped.vz;
+      }
+      if (ped.timer <= 0 || distance > 24) this.resume(ped);
+    } else if (ped.state === 'cheer') {
+      yaw = facePlayer;
+      if (ped.timer <= 0) this.resume(ped);
     } else {
       yaw = facePlayer;
       this.move(ped, ped.x + ped.vx * dt, ped.z + ped.vz * dt);
@@ -677,11 +811,15 @@ export class OpenWorldPeople {
     if (speed > 0) ped.walkPhase += dt * speed * 4.2;
     if (distance > ANIM_RANGE) return;
 
-    const talking = ped.state === 'talk' || ped.state === 'wait' || (ped.state === 'chat' && speed === 0 && Math.sin(elapsed * 1.3 + (ped.lead ? 0 : Math.PI)) > 0);
+    const talking = ped.state === 'talk' || ped.state === 'wait' || ped.state === 'cheer' || (ped.state === 'chat' && speed === 0 && Math.sin(elapsed * 1.3 + (ped.lead ? 0 : Math.PI)) > 0);
     animateCharacterRig(rig, dt, elapsed, speed, ped.walkPhase, { talking, inAir: hop > 0.1, baseScale: SCALE });
-    if (ped.state === 'greet' || (ped.state === 'wait' && ped.timer > 7.4)) {
+    if (ped.state === 'greet' || ped.state === 'cheer' || (ped.state === 'wait' && ped.timer > 7.4)) {
       rig.rightArm.rotation.set(-0.2, 0, 2.5);
       rig.joints.elbowR.rotation.set(-0.5 - Math.sin(elapsed * 9) * 0.35, 0, 0);
+      if (ped.state === 'cheer') {
+        rig.leftArm.rotation.set(-0.2, 0, -2.5);
+        rig.joints.elbowL.rotation.set(-0.5 - Math.cos(elapsed * 9) * 0.35, 0, 0);
+      }
     } else if (distance < 7 && level && ped.state !== 'chat') {
       rig.headGroup.rotation.y = THREE.MathUtils.clamp(angleTo(rig.root.rotation.y, facePlayer), -0.9, 0.9);
     }
@@ -702,7 +840,7 @@ export class OpenWorldPeople {
     return { sprite, canvas, texture, owner: null, ttl: 0, priority: 0 };
   }
 
-  private say(ped: Ped, text: string, seconds: number, priority: number): void {
+  private say(ped: Ped, text: string, seconds: number, priority: number, voiceCategory?: VoiceCategory): void {
     let slot: Bubble | null = null;
     for (const bubble of this.bubbles) {
       if (bubble.owner === ped) {
@@ -717,6 +855,17 @@ export class OpenWorldPeople {
     slot.ttl = seconds;
     slot.priority = priority;
     this.draw(slot, text);
+    if (voiceCategory) {
+      streetVoiceEngine.speakCategory(
+        voiceCategory,
+        this.region,
+        { x: ped.x, z: ped.z },
+        { x: this.player.x, z: this.player.z },
+        this.playerYaw,
+        priority >= 3 ? 650 : 1800,
+        text,
+      );
+    }
   }
 
   private draw(bubble: Bubble, text: string): void {
