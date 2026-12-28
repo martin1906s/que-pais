@@ -198,13 +198,17 @@ export default function App() {
     document.body.dataset.state = phase;
   }, [phase]);
 
-  // Mount isolated Three.js engine once
+  // Mount isolated Three.js engine once (deferred by one animation frame so Legal/Title UI is immediately clickable)
   useEffect(() => {
     const mountEl = canvasMountRef.current;
     if (!mountEl) return;
 
-    const initial = saveRef.current;
-    const engine = new CarondeletEngine(
+    let disposed = false;
+    let engine: CarondeletEngine | null = null;
+    const rafId = requestAnimationFrame(() => {
+      if (disposed || !canvasMountRef.current) return;
+      const initial = saveRef.current;
+      engine = new CarondeletEngine(
       mountEl,
       {
         onPhaseChange: (nextPhase, nextOutcome, nextStats, nextEra) => {
@@ -359,10 +363,13 @@ export default function App() {
       document.body.dataset.state = 'playing';
       engine.startNewGame(safeEra, !showIntro);
     }
+    });
 
     return () => {
+      disposed = true;
+      cancelAnimationFrame(rafId);
       historicalAudio.stopAll();
-      engine.dispose();
+      engine?.dispose();
       engineRef.current = null;
     };
   }, []);
@@ -534,9 +541,12 @@ export default function App() {
     engineRef.current?.toggleFreeRoamVehicle();
   }, []);
 
-  const handleSelectVehicle = useCallback((vehicle: 'foot' | 'bike' | 'kart' | 'taxi' | 'bus' | 'pickup' | 'moto') => {
-    engineRef.current?.setFreeRoamVehicle(vehicle);
-  }, []);
+  const handleSelectVehicle = useCallback(
+    (vehicle: 'foot' | 'bike' | 'kart' | 'taxi' | 'bus' | 'pickup' | 'moto' | 'helicopter' | 'boat') => {
+      engineRef.current?.setFreeRoamVehicle(vehicle);
+    },
+    [],
+  );
 
   const handleBoardVehicle = useCallback(() => {
     engineRef.current?.boardNearbyVehicle();
@@ -562,8 +572,32 @@ export default function App() {
     engineRef.current?.cycleTimeOfDay();
   }, []);
 
-  const handleStartGig = useCallback((kind: 'taxi' | 'delivery') => {
+  const handleStartGig = useCallback((kind: 'taxi' | 'delivery' | 'race' | 'bus_route' | 'photo_quest') => {
     engineRef.current?.startStreetGig(kind);
+  }, []);
+
+  const handleUseStall = useCallback(() => {
+    engineRef.current?.useNearbyStall();
+  }, []);
+
+  const handleUseAttraction = useCallback(() => {
+    engineRef.current?.triggerNearbyAttraction();
+  }, []);
+
+  const handleUseChaos = useCallback(() => {
+    engineRef.current?.triggerChaosAction(saveRef.current.playerName);
+  }, []);
+
+  const handleSelectEvent = useCallback((ev: 'none' | 'carnaval' | 'apagon' | 'ano_viejo') => {
+    engineRef.current?.setEcuadorEvent(ev);
+  }, []);
+
+  const handleSecretCode = useCallback((code: string) => {
+    engineRef.current?.applySecretCode(code);
+  }, []);
+
+  const handlePhotoTaken = useCallback(() => {
+    engineRef.current?.notifyPhotoTaken();
   }, []);
 
   const handleVehicleInput = useCallback((kind: 'gas' | 'brake', held: boolean) => {
@@ -614,8 +648,10 @@ export default function App() {
 
   const handleAcceptLegal = useCallback(() => {
     setLegalOpen(false);
-    commitSave((prev) => ({ ...prev, disclaimerAccepted: true }));
     if (!saveRef.current.passportCreated) setPassportSetup('create');
+    window.setTimeout(() => {
+      commitSave((prev) => ({ ...prev, disclaimerAccepted: true }));
+    }, 0);
   }, [commitSave]);
 
   const handleProtestAction = useCallback((slot: 1 | 2 | 3) => {
@@ -767,6 +803,12 @@ export default function App() {
           onSelectRadio={handleSelectRadio}
           onCycleTime={handleCycleTime}
           onStartGig={handleStartGig}
+          onUseStall={handleUseStall}
+          onUseAttraction={handleUseAttraction}
+          onUseChaos={handleUseChaos}
+          onSelectEvent={handleSelectEvent}
+          onSecretCode={handleSecretCode}
+          onPhotoTaken={handlePhotoTaken}
           onVehicleInput={handleVehicleInput}
           onVehicleHorn={handleVehicleHorn}
           onExitVehicle={handleExitVehicle}

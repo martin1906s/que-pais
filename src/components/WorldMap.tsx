@@ -71,6 +71,23 @@ export function WorldMap({ world, onFastTravel }: WorldMapProps) {
         <svg viewBox={`${world.x - 220} ${world.z - 220} 440 440`} className="w-full h-full">
           <Terrain roadWidth={10} />
           <Dots />
+          {world.gigTarget && (
+            <>
+              <line
+                x1={world.x}
+                y1={world.z}
+                x2={world.gigTarget.x}
+                y2={world.gigTarget.z}
+                stroke="#10b981"
+                strokeWidth={7}
+                strokeDasharray="16 10"
+              />
+              <circle cx={world.gigTarget.x} cy={world.gigTarget.z} r={20} fill="#10b981" stroke="#fff" strokeWidth={5} />
+            </>
+          )}
+          {world.chapaUnits?.map((c, i) => (
+            <circle key={i} cx={c.x} cy={c.z} r={14} fill="#ef4444" stroke="#3b82f6" strokeWidth={5} />
+          ))}
           <Player world={world} size={24} />
         </svg>
       </button>

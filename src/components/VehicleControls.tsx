@@ -52,8 +52,9 @@ export function VehicleControls({ vehicle, touch, radioLabel, onInput, onHorn, o
           {hornLabel} (H)
         </button>
         {onNextRadio && (
-          <button type="button" onClick={onNextRadio} className="game-btn game-btn-blue text-xs px-3 py-1.5">
-            📻 {radioLabel ?? 'Radio'} (R)
+          <button type="button" onClick={onNextRadio} className="game-btn game-btn-blue text-xs px-3 py-1.5 flex items-center gap-1">
+            <Radio className="w-3.5 h-3.5" />
+            <span>{radioLabel ?? 'Radio'} (R)</span>
           </button>
         )}
         <button type="button" onClick={onExit} className="game-btn game-btn-crimson text-xs px-3 py-1.5">

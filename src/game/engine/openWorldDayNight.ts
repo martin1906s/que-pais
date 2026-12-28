@@ -24,6 +24,12 @@ const SKY_NIGHT = new THREE.Color(0x0b1530);
 const FOG_DAY = new THREE.Color(0xbcd9f2);
 const FOG_DUSK = new THREE.Color(0xc97b5d);
 const FOG_NIGHT = new THREE.Color(0x0d1834);
+const RAIN_SKY = new THREE.Color(0x475569);
+const RAIN_FOG = new THREE.Color(0x64748b);
+
+// Reusable scratch colors to avoid per-frame GC pressure
+const _skyScratch = new THREE.Color();
+const _fogScratch = new THREE.Color();
 
 /**
  * Pure deterministic calculator for Ecuador open-world day/night lighting & regional weather.
@@ -42,8 +48,8 @@ export function evaluateDayNight(hourRaw: number, region: WorldRegion, weatherSe
   // Dusk / dawn warmth near 6:00 and 18:00
   const twilight = Math.exp(-Math.pow(sunSin / 0.28, 2));
 
-  const skyColor = new THREE.Color().copy(SKY_DAY).lerp(SKY_NIGHT, nightFactor).lerp(SKY_DUSK, twilight * 0.65);
-  const fogColor = new THREE.Color().copy(FOG_DAY).lerp(FOG_NIGHT, nightFactor).lerp(FOG_DUSK, twilight * 0.55);
+  const skyColor = _skyScratch.copy(SKY_DAY).lerp(SKY_NIGHT, nightFactor).lerp(SKY_DUSK, twilight * 0.65);
+  const fogColor = _fogScratch.copy(FOG_DAY).lerp(FOG_NIGHT, nightFactor).lerp(FOG_DUSK, twilight * 0.55);
 
   const label =
     hour >= 5.5 && hour < 8.5
@@ -62,8 +68,8 @@ export function evaluateDayNight(hourRaw: number, region: WorldRegion, weatherSe
     (region === 'costa' && wave > 0.65);
 
   if (raining) {
-    skyColor.lerp(new THREE.Color(0x475569), 0.35);
-    fogColor.lerp(new THREE.Color(0x64748b), 0.35);
+    skyColor.lerp(RAIN_SKY, 0.35);
+    fogColor.lerp(RAIN_FOG, 0.35);
   }
 
   const weatherText = raining

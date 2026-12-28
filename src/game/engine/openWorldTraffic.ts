@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { WORLD_ROADS } from './openWorldLayout';
 import { streetVoiceEngine } from '../voiceEngine';
 
-export type EcuadorVehicleKind = 'taxi' | 'bus' | 'pickup' | 'moto';
+export type EcuadorVehicleKind = 'taxi' | 'bus' | 'pickup' | 'moto' | 'helicopter' | 'boat';
 
 export interface TrafficDeps {
   groundY: (x: number, z: number) => number;
@@ -15,6 +15,7 @@ interface TrafficCar {
   kind: EcuadorVehicleKind;
   root: THREE.Group;
   headlights: THREE.MeshBasicMaterial;
+  beams: THREE.Group;
   active: boolean;
   road: number;
   vertex: number;
@@ -38,18 +39,33 @@ const SPAWN_MIN = 28;
 const SPAWN_MAX = 115;
 const DESPAWN_DIST = 135;
 
+/** Major Ecuadorian intersections with functional red/yellow/green traffic lights. */
+export const TRAFFIC_INTERSECTIONS: readonly [number, number][] = [
+  [-90, 36],   // Quito Centro
+  [80, 36],    // Quito Basílica
+  [-90, -204], // Estadio Atahualpa
+  [100, 296],  // Panecillo / Sur
+  [-480, 936], // Guayaquil Bulevar
+  [-592, 965], // Av. 9 de Octubre
+  [40, 1296],  // Cuenca
+];
+
 const KIND_WEIGHTS: EcuadorVehicleKind[] = ['taxi', 'taxi', 'taxi', 'pickup', 'pickup', 'bus', 'moto', 'moto'];
 const KIND_SPEED: Record<EcuadorVehicleKind, number> = {
   taxi: 10.5,
   pickup: 9.8,
   bus: 8.2,
   moto: 12.2,
+  helicopter: 26,
+  boat: 18,
 };
 const KIND_LABEL: Record<EcuadorVehicleKind, string> = {
   taxi: 'Taxi Amarillo',
   pickup: 'Camioneta 4x4',
   bus: 'Bus Interprovincial',
   moto: 'Moto Urbana',
+  helicopter: 'Helicóptero Tricolor',
+  boat: 'Lancha Rápida',
 };
 
 const pick = <T>(list: T[]): T => list[Math.floor(Math.random() * list.length)];
@@ -65,12 +81,29 @@ export function getVehicleDisplayName(kind: EcuadorVehicleKind): string {
 export function buildEcuadorVehicleMesh(
   kind: EcuadorVehicleKind,
   isPolice = false,
-): { root: THREE.Group; headlights: THREE.MeshBasicMaterial } {
+): { root: THREE.Group; headlights: THREE.MeshBasicMaterial; beams: THREE.Group } {
   const root = new THREE.Group();
   const headlights = new THREE.MeshBasicMaterial({ color: 0xfef08a });
   const darkMat = new THREE.MeshLambertMaterial({ color: 0x1e293b });
   const glassMat = new THREE.MeshLambertMaterial({ color: 0x93c5fd });
   const tailMat = new THREE.MeshBasicMaterial({ color: 0xef4444 });
+  const beams = new THREE.Group();
+  beams.visible = false;
+  const beamMat = new THREE.MeshBasicMaterial({
+    color: 0xfef9c3,
+    transparent: true,
+    opacity: 0.16,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    side: THREE.DoubleSide,
+  });
+  const addBeam = (x: number, y: number, z: number, length = 7.5, radius = 1.45) => {
+    const cone = new THREE.Mesh(new THREE.ConeGeometry(radius, length, 8, 1, true), beamMat);
+    cone.rotation.x = -Math.PI / 2;
+    cone.position.set(x, y - 0.18, z + length / 2);
+    beams.add(cone);
+  };
+  root.add(beams);
 
   const addWheel = (x: number, y: number, z: number, r = 0.34, w = 0.24) => {
     const wheel = new THREE.Mesh(new THREE.CylinderGeometry(r, r, w, 10), darkMat);
@@ -78,6 +111,52 @@ export function buildEcuadorVehicleMesh(
     wheel.position.set(x, y, z);
     root.add(wheel);
   };
+
+  if (kind === 'helicopter') {
+    const hull = new THREE.Mesh(new THREE.BoxGeometry(1.9, 1.35, 3.6), new THREE.MeshLambertMaterial({ color: 0xfacc15 }));
+    hull.position.set(0, 1.35, 0.2);
+    const stripe = new THREE.Mesh(new THREE.BoxGeometry(1.96, 0.28, 3.4), new THREE.MeshLambertMaterial({ color: 0x1d4ed8 }));
+    stripe.position.set(0, 1.15, 0.2);
+    const nose = new THREE.Mesh(new THREE.BoxGeometry(1.65, 0.95, 1.1), glassMat);
+    nose.position.set(0, 1.4, 2.25);
+    const tail = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.45, 3.6), new THREE.MeshLambertMaterial({ color: 0xdc2626 }));
+    tail.position.set(0, 1.55, -3.1);
+    const fin = new THREE.Mesh(new THREE.BoxGeometry(0.16, 1.1, 0.7), new THREE.MeshLambertMaterial({ color: 0xfacc15 }));
+    fin.position.set(0, 2.0, -4.6);
+    for (const sx of [-0.95, 0.95]) {
+      const skid = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.12, 3.6), darkMat);
+      skid.position.set(sx, 0.14, 0.2);
+      root.add(skid);
+    }
+    const rotorHub = new THREE.Group();
+    rotorHub.name = 'HELI_ROTOR';
+    rotorHub.position.set(0, 2.35, 0.2);
+    const blade1 = new THREE.Mesh(new THREE.BoxGeometry(7.2, 0.06, 0.26), darkMat);
+    const blade2 = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.06, 7.2), darkMat);
+    rotorHub.add(blade1, blade2);
+    root.add(hull, stripe, nose, tail, fin, rotorHub);
+    addBeam(0, 0.95, 2.7, 14, 2.8);
+    return { root, headlights, beams };
+  }
+
+  if (kind === 'boat') {
+    const hull = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.65, 5.2), new THREE.MeshLambertMaterial({ color: 0xf8fafc }));
+    hull.position.set(0, 0.48, 0);
+    const bow = new THREE.Mesh(new THREE.ConeGeometry(1.48, 1.8, 4), new THREE.MeshLambertMaterial({ color: 0x0284c7 }));
+    bow.rotation.x = Math.PI / 2;
+    bow.rotation.y = Math.PI / 4;
+    bow.position.set(0, 0.48, 3.3);
+    const stripe = new THREE.Mesh(new THREE.BoxGeometry(2.16, 0.18, 4.8), new THREE.MeshLambertMaterial({ color: 0xfacc15 }));
+    stripe.position.set(0, 0.72, -0.1);
+    const windshield = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.55, 0.14), glassMat);
+    windshield.position.set(0, 1.05, 0.95);
+    windshield.rotation.x = -0.35;
+    const motor = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.75, 0.55), darkMat);
+    motor.position.set(0, 0.62, -2.75);
+    root.add(hull, bow, stripe, windshield, motor);
+    addBeam(0, 0.85, 3.9, 10, 2.0);
+    return { root, headlights, beams };
+  }
 
   if (kind === 'moto') {
     const bodyColor = isPolice ? 0x1d4ed8 : 0xdc2626;
@@ -92,7 +171,8 @@ export function buildEcuadorVehicleMesh(
     root.add(lamp);
     addWheel(0, 0.34, 0.58, 0.32, 0.16);
     addWheel(0, 0.34, -0.58, 0.32, 0.16);
-    return { root, headlights };
+    addBeam(0, 0.86, 0.82, 6.2, 1.1);
+    return { root, headlights, beams };
   }
 
   if (kind === 'bus') {
@@ -125,7 +205,9 @@ export function buildEcuadorVehicleMesh(
     addWheel(1.05, 0.45, 1.95, 0.45, 0.3);
     addWheel(-1.05, 0.45, -1.95, 0.45, 0.3);
     addWheel(1.05, 0.45, -1.95, 0.45, 0.3);
-    return { root, headlights };
+    addBeam(-0.72, 0.85, 3.25, 9.0, 1.7);
+    addBeam(0.72, 0.85, 3.25, 9.0, 1.7);
+    return { root, headlights, beams };
   }
 
   if (kind === 'pickup') {
@@ -154,7 +236,9 @@ export function buildEcuadorVehicleMesh(
     addWheel(0.92, 0.38, 1.25, 0.38, 0.26);
     addWheel(-0.92, 0.38, -1.25, 0.38, 0.26);
     addWheel(0.92, 0.38, -1.25, 0.38, 0.26);
-    return { root, headlights };
+    addBeam(-0.62, 0.82, 2.12, 7.8, 1.45);
+    addBeam(0.62, 0.82, 2.12, 7.8, 1.45);
+    return { root, headlights, beams };
   }
 
   // Default: Yellow Ecuadorian Taxi (or Police Sedan when isPolice=true)
@@ -199,7 +283,9 @@ export function buildEcuadorVehicleMesh(
   addWheel(0.88, 0.34, 1.18, 0.34, 0.24);
   addWheel(-0.88, 0.34, -1.18, 0.34, 0.24);
   addWheel(0.88, 0.34, -1.18, 0.34, 0.24);
-  return { root, headlights };
+  addBeam(-0.58, 0.74, 1.98, 7.5, 1.4);
+  addBeam(0.58, 0.74, 1.98, 7.5, 1.4);
+  return { root, headlights, beams };
 }
 
 export class OpenWorldTraffic {
@@ -209,22 +295,63 @@ export class OpenWorldTraffic {
   private readonly target: number;
   private spawnTimer = 0;
   private nightFactor = 0;
+  private speedMult = 1;
+  private lightPhase = 0; // 0..10s cycle (0..5 green, 5..6.5 yellow, 6.5..10 red)
+  private lightLamps: THREE.MeshBasicMaterial[] = [];
 
   constructor(private deps: TrafficDeps) {
     this.target = deps.lowPower ? 6 : 11;
     this.group.name = 'OpenWorldTraffic';
+    this.buildTrafficLights();
+  }
+
+  private buildTrafficLights(): void {
+    const poleMat = new THREE.MeshLambertMaterial({ color: 0x1e293b });
+    const poleGeo = new THREE.CylinderGeometry(0.1, 0.12, 4.4, 6);
+    const boxGeo = new THREE.BoxGeometry(0.42, 1.1, 0.34);
+    const lampGeo = new THREE.SphereGeometry(0.18, 6, 6);
+    for (const [ix, iz] of TRAFFIC_INTERSECTIONS) {
+      const x = ix + 4.4;
+      const z = iz + 4.4;
+      const y = this.deps.groundY(x, z);
+      const g = new THREE.Group();
+      g.position.set(x, y, z);
+      const pole = new THREE.Mesh(poleGeo, poleMat);
+      pole.position.y = 2.2;
+      const box = new THREE.Mesh(boxGeo, poleMat);
+      box.position.y = 4.2;
+      const lampMat = new THREE.MeshBasicMaterial({ color: 0x22c55e });
+      const lamp = new THREE.Mesh(lampGeo, lampMat);
+      lamp.position.set(0, 4.2, 0.18);
+      this.lightLamps.push(lampMat);
+      g.add(pole, box, lamp);
+      this.group.add(g);
+    }
+  }
+
+  setSpeedMultiplier(mult: number): void {
+    this.speedMult = Math.max(0.5, Math.min(3, mult));
+  }
+
+  isRedLight(): boolean {
+    return this.lightPhase >= 6.5;
   }
 
   setNightFactor(night: number): void {
     this.nightFactor = Math.max(0, Math.min(1, night));
-    const hex = this.nightFactor > 0.35 ? 0xfef08a : 0xd6d3d1;
+    const dark = this.nightFactor > 0.35;
+    const hex = dark ? 0xfef08a : 0xd6d3d1;
     for (const car of this.cars) {
       car.headlights.color.setHex(hex);
+      car.beams.visible = dark;
     }
   }
 
   update(dt: number, player: THREE.Vector3, playerYaw: number, playerSpeed: number): void {
     if (dt <= 0) return;
+    this.lightPhase = (this.lightPhase + dt) % 10;
+    const lampHex = this.lightPhase < 5 ? 0x22c55e : this.lightPhase < 6.5 ? 0xfacc15 : 0xef4444;
+    for (let i = 0; i < this.lightLamps.length; i++) this.lightLamps[i].color.setHex(lampHex);
     this.populate(dt, player);
     for (const car of this.cars) {
       if (!car.active) continue;
@@ -329,13 +456,16 @@ export class OpenWorldTraffic {
   private acquire(kind: EcuadorVehicleKind): TrafficCar {
     const spare = this.cars.find((c) => !c.active && c.kind === kind);
     if (spare) return spare;
-    const { root, headlights } = buildEcuadorVehicleMesh(kind);
-    headlights.color.setHex(this.nightFactor > 0.35 ? 0xfef08a : 0xd6d3d1);
+    const { root, headlights, beams } = buildEcuadorVehicleMesh(kind);
+    const dark = this.nightFactor > 0.35;
+    headlights.color.setHex(dark ? 0xfef08a : 0xd6d3d1);
+    beams.visible = dark;
     this.group.add(root);
     const car: TrafficCar = {
       kind,
       root,
       headlights,
+      beams,
       active: false,
       road: 0,
       vertex: 0,
@@ -413,6 +543,20 @@ export class OpenWorldTraffic {
       }
     }
 
+    // Stop at red traffic lights near major Ecuadorian intersections
+    if (!blocked && this.isRedLight()) {
+      for (let i = 0; i < TRAFFIC_INTERSECTIONS.length; i++) {
+        const [ix, iz] = TRAFFIC_INTERSECTIONS[i];
+        const rx = ix - car.x;
+        const rz = iz - car.z;
+        const rfwd = rx * fx + rz * fz;
+        if (rfwd > 3 && rfwd < 11 && Math.abs(rx * fz - rz * fx) < 6) {
+          blocked = true;
+          break;
+        }
+      }
+    }
+
     if (blocked) {
       car.speed = Math.max(0, car.speed - 18 * dt);
       if (forwardDot > 0 && forwardDot < 10.5 && sideDist < 2.4 && car.honkCooldown <= 0) {
@@ -421,7 +565,7 @@ export class OpenWorldTraffic {
         streetVoiceEngine.speakCategory('driver', undefined, { x: car.x, z: car.z }, { x: player.x, z: player.z }, playerYaw, 2000);
       }
     } else {
-      car.speed = Math.min(car.maxSpeed, car.speed + 6.5 * dt);
+      car.speed = Math.min(car.maxSpeed * this.speedMult, car.speed + 6.5 * this.speedMult * dt);
     }
 
     // Light crash detection if player rams a traffic car fast

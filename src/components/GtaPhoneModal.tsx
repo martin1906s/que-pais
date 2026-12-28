@@ -1,11 +1,41 @@
-import { Camera, Car, Clock, MapPin, Navigation, Radio, Smartphone, X } from 'lucide-react';
-import { useState } from 'react';
+import {
+  Bike,
+  Bus,
+  Camera,
+  Car,
+  Clock,
+  Flag,
+  Flame,
+  Footprints,
+  Gauge,
+  Hash,
+  MapPin,
+  Navigation,
+  Package,
+  PartyPopper,
+  Plane,
+  Radio,
+  Ship,
+  Smartphone,
+  Sparkles,
+  Square,
+  Truck,
+  Video,
+  X,
+  Zap,
+  type LucideIcon,
+} from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { clipRecorder, type ClipRecorderState } from '../game/clipRecorder';
+import type { EcuadorEventKind } from '../game/engine/openWorldAttractions';
+import { SECRET_CODES } from '../game/engine/openWorldChaos';
 import { WORLD_VENUES } from '../game/engine/openWorldLayout';
 import type { EcuadorVehicleKind } from '../game/engine/openWorldTraffic';
 import { RADIO_STATIONS, type RadioStationId } from '../game/radio';
 import type { HudSnapshot, VenueTheme } from '../game/types';
 
 export type GtaVehicleChoice = 'foot' | 'bike' | 'kart' | EcuadorVehicleKind;
+export type StreetGigKind = 'taxi' | 'delivery' | 'race' | 'bus_route' | 'photo_quest';
 
 interface GtaPhoneModalProps {
   open: boolean;
@@ -14,12 +44,14 @@ interface GtaPhoneModalProps {
   onFastTravel: (venue: VenueTheme) => void;
   onSelectVehicle: (vehicle: GtaVehicleChoice) => void;
   onSelectRadio: (station: RadioStationId) => void;
-  onStartGig: (kind: 'taxi' | 'delivery') => void;
+  onStartGig: (kind: StreetGigKind) => void;
+  onSelectEvent?: (event: EcuadorEventKind) => void;
+  onSecretCode?: (code: string) => void;
   onCycleTime: () => void;
   onOpenPhoto: () => void;
 }
 
-type Tab = 'home' | 'gps' | 'radio' | 'cars' | 'gigs';
+type Tab = 'home' | 'gps' | 'radio' | 'cars' | 'gigs' | 'events' | 'codes';
 
 export function GtaPhoneModal({
   open,
@@ -29,10 +61,16 @@ export function GtaPhoneModal({
   onSelectVehicle,
   onSelectRadio,
   onStartGig,
+  onSelectEvent,
+  onSecretCode,
   onCycleTime,
   onOpenPhoto,
 }: GtaPhoneModalProps) {
   const [tab, setTab] = useState<Tab>('home');
+  const [dial, setDial] = useState('');
+  const [clipState, setClipState] = useState<ClipRecorderState>(() => clipRecorder.getState());
+
+  useEffect(() => clipRecorder.subscribe(setClipState), []);
 
   if (!open) return null;
 
@@ -136,8 +174,165 @@ export function GtaPhoneModal({
                   <Camera className="w-5 h-5 text-fuchsia-300" />
                   <span className="text-[11px] font-bold">Selfie</span>
                 </button>
+                <button
+                  type="button"
+                  onClick={() => setTab('events')}
+                  className="col-span-2 flex items-center justify-center gap-1.5 py-2 rounded-2xl bg-gradient-to-r from-amber-500/20 via-rose-500/20 to-purple-500/20 border border-amber-400/40 hover:brightness-125 text-xs font-black text-amber-200"
+                >
+                  <PartyPopper className="w-4 h-4 text-amber-300" />
+                  <span>Eventos</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setTab('codes')}
+                  className="col-span-1 flex items-center justify-center gap-1 py-2 rounded-2xl bg-rose-500/20 border border-rose-400/40 hover:bg-rose-500/30 text-xs font-black text-rose-200"
+                >
+                  <Hash className="w-3.5 h-3.5" />
+                  <span>593</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    clipRecorder.toggle();
+                    onClose();
+                  }}
+                  className={`col-span-3 flex items-center justify-center gap-2 py-2 rounded-2xl border text-xs font-black ${
+                    clipState.recording
+                      ? 'bg-rose-600/35 border-rose-400 text-rose-200 animate-pulse'
+                      : 'bg-sky-500/20 border-sky-400/40 hover:bg-sky-500/30 text-sky-200'
+                  }`}
+                >
+                  {clipState.recording ? (
+                    <>
+                      <Square className="w-3.5 h-3.5 fill-current" />
+                      <span>Detener Clip ({clipState.remainingSec}s)</span>
+                    </>
+                  ) : (
+                    <>
+                      <Video className="w-4 h-4" />
+                      <span>Grabar Clip 15s</span>
+                    </>
+                  )}
+                </button>
               </div>
             </>
+          )}
+
+          {tab === 'codes' && (
+            <div className="space-y-2">
+              <div className="text-xs font-bold text-rose-300 uppercase flex items-center gap-1.5">
+                <Hash className="w-3.5 h-3.5" /> Códigos Secretos 593
+              </div>
+              <div className="flex items-center justify-between px-3 py-2 rounded-xl bg-slate-900 border border-white/15 font-mono-num text-base font-black tracking-widest text-amber-300">
+                <span>{dial || '593_'}</span>
+                <button
+                  type="button"
+                  onClick={() => setDial('')}
+                  className="text-[11px] text-white/60 hover:text-white"
+                >
+                  Borrar
+                </button>
+              </div>
+              <div className="grid grid-cols-3 gap-1.5">
+                {['1', '2', '3', '4', '5', '6', '7', '8', '9', '593', '0', 'OK'].map((k) => (
+                  <button
+                    key={k}
+                    type="button"
+                    onClick={() => {
+                      if (k === 'OK') {
+                        if (dial) {
+                          onSecretCode?.(dial);
+                          setDial('');
+                          onClose();
+                        }
+                      } else if (k === '593') {
+                        setDial('593');
+                      } else if (dial.length < 6) {
+                        setDial((prev) => prev + k);
+                      }
+                    }}
+                    className={`py-2 rounded-xl text-xs font-black border ${
+                      k === 'OK'
+                        ? 'bg-emerald-500/30 border-emerald-400 text-emerald-200'
+                        : 'bg-white/10 border-white/15 hover:bg-white/20'
+                    }`}
+                  >
+                    {k}
+                  </button>
+                ))}
+              </div>
+              <div className="space-y-1 pt-1">
+                {Object.entries(SECRET_CODES).map(([code, info]) => (
+                  <button
+                    key={code}
+                    type="button"
+                    onClick={() => {
+                      onSecretCode?.(code);
+                      onClose();
+                    }}
+                    className="w-full text-left px-2.5 py-1.5 rounded-lg bg-white/5 border border-white/10 hover:bg-white/15 flex items-center justify-between text-[11px]"
+                  >
+                    <span className="font-bold text-white">{info.name}</span>
+                    <span className="font-mono-num text-amber-300 font-black">{code}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {tab === 'events' && (
+            <div className="space-y-2">
+              <div className="text-xs font-bold text-amber-300 uppercase">Calendario Ecuatoriano</div>
+              <button
+                type="button"
+                onClick={() => {
+                  onSelectEvent?.('carnaval');
+                  onClose();
+                }}
+                className="w-full text-left px-3 py-2 rounded-xl bg-purple-500/20 border border-purple-400/40 hover:bg-purple-500/30"
+              >
+                <div className="text-xs font-bold text-purple-300 flex items-center gap-1.5">
+                  <Sparkles className="w-3.5 h-3.5" /> Carnaval (Sin Chapa)
+                </div>
+                <div className="text-[10px] text-white/75">Espuma y fiesta en las plazas</div>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  onSelectEvent?.('ano_viejo');
+                  onClose();
+                }}
+                className="w-full text-left px-3 py-2 rounded-xl bg-orange-500/20 border border-orange-400/40 hover:bg-orange-500/30"
+              >
+                <div className="text-xs font-bold text-orange-300 flex items-center gap-1.5">
+                  <Flame className="w-3.5 h-3.5" /> Noche de Año Viejo
+                </div>
+                <div className="text-[10px] text-white/75">Quema monigotes en Quito, Guayaquil y Cuenca</div>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  onSelectEvent?.('apagon');
+                  onClose();
+                }}
+                className="w-full text-left px-3 py-2 rounded-xl bg-slate-700/40 border border-amber-400/40 hover:bg-slate-700/60"
+              >
+                <div className="text-xs font-bold text-amber-300 flex items-center gap-1.5">
+                  <Zap className="w-3.5 h-3.5" /> Apagón Nacional (45s)
+                </div>
+                <div className="text-[10px] text-white/75">Se va la luz en todo el país</div>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  onSelectEvent?.('none');
+                  onClose();
+                }}
+                className="w-full text-center px-3 py-1.5 rounded-xl bg-white/10 text-xs font-bold"
+              >
+                Volver a día normal
+              </button>
+            </div>
           )}
 
           {tab === 'gps' && (
@@ -172,15 +367,17 @@ export function GtaPhoneModal({
               <div className="text-xs font-bold text-amber-300 uppercase">Pedir Vehículo / Taxi</div>
               {(
                 [
-                  ['taxi', '🚕 Taxi Amarillo', 'Rápido en ciudad y carretera'],
-                  ['pickup', '🛻 Camioneta 4x4', 'Ideal para Sierra y Amazonía'],
-                  ['bus', '🚌 Bus Interprovincial', 'Clásico de cooperativa'],
-                  ['moto', '🏍️ Moto Urbana', 'Ágil para escapar del tráfico'],
-                  ['bike', '🚲 Bicicleta de Ruta', 'Al estilo Richard Carapaz'],
-                  ['kart', '🏎️ Coche de Madera', 'Leyenda de las bajadas de Quito'],
-                  ['foot', '🚶 Bajarse a pie', 'Caminar y conversar'],
-                ] as Array<[GtaVehicleChoice, string, string]>
-              ).map(([id, title, sub]) => (
+                  ['taxi', Car, 'Taxi Amarillo', 'Rápido en ciudad y carretera'],
+                  ['pickup', Truck, 'Camioneta 4x4', 'Ideal para Sierra y Amazonía'],
+                  ['bus', Bus, 'Bus Interprovincial', 'Clásico de cooperativa'],
+                  ['helicopter', Plane, 'Helicóptero Tricolor', 'Vuela sobre todo Ecuador + Poncho-Ala'],
+                  ['boat', Ship, 'Lancha Rápida', 'Navega por el Guayas y Galápagos'],
+                  ['moto', Gauge, 'Moto Urbana', 'Ágil para escapar del tráfico'],
+                  ['bike', Bike, 'Bicicleta de Ruta', 'Al estilo Richard Carapaz'],
+                  ['kart', Flag, 'Coche de Madera', 'Leyenda de las bajadas de Quito'],
+                  ['foot', Footprints, 'Bajarse a pie', 'Caminar y conversar'],
+                ] as Array<[GtaVehicleChoice, LucideIcon, string, string]>
+              ).map(([id, Icon, title, sub]) => (
                 <button
                   key={id}
                   type="button"
@@ -188,14 +385,17 @@ export function GtaPhoneModal({
                     onSelectVehicle(id);
                     onClose();
                   }}
-                  className={`w-full text-left px-3 py-2 rounded-xl border transition ${
+                  className={`w-full text-left px-3 py-2 rounded-xl border transition flex items-center gap-2.5 ${
                     hud.freeRoamVehicle === id
                       ? 'bg-amber-400/25 border-amber-300'
                       : 'bg-white/5 border-white/10 hover:bg-white/15'
                   }`}
                 >
-                  <div className="text-xs font-bold">{title}</div>
-                  <div className="text-[10px] text-white/65">{sub}</div>
+                  <Icon className="w-4 h-4 text-amber-300 shrink-0" />
+                  <div className="min-w-0">
+                    <div className="text-xs font-bold">{title}</div>
+                    <div className="text-[10px] text-white/65">{sub}</div>
+                  </div>
                 </button>
               ))}
             </div>
@@ -238,9 +438,11 @@ export function GtaPhoneModal({
                 }}
                 className="w-full text-left px-3 py-2.5 rounded-xl bg-amber-500/15 border border-amber-400/40 hover:bg-amber-500/25"
               >
-                <div className="text-xs font-bold text-amber-300">🚕 Carrera de Taxi (+$45)</div>
+                <div className="text-xs font-bold text-amber-300 flex items-center gap-1.5">
+                  <Car className="w-3.5 h-3.5" /> Carrera de Taxi (+$45)
+                </div>
                 <div className="text-[11px] text-white/80">
-                  Lleva a un pasajero hasta el destino marcado antes de que se acabe el tiempo.
+                  Lleva a un pasajero hasta el destino marcado.
                 </div>
               </button>
               <button
@@ -251,9 +453,56 @@ export function GtaPhoneModal({
                 }}
                 className="w-full text-left px-3 py-2.5 rounded-xl bg-emerald-500/15 border border-emerald-400/40 hover:bg-emerald-500/25"
               >
-                <div className="text-xs font-bold text-emerald-300">📦 Delivery de Encebollado (+$35)</div>
+                <div className="text-xs font-bold text-emerald-300 flex items-center gap-1.5">
+                  <Package className="w-3.5 h-3.5" /> Delivery de Encebollado (+$35)
+                </div>
                 <div className="text-[11px] text-white/80">
-                  Entrega el pedido calientito en el punto indicado en bici, moto o a pie.
+                  Entrega el pedido en el punto indicado.
+                </div>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  onStartGig('race');
+                  onClose();
+                }}
+                className="w-full text-left px-3 py-2.5 rounded-xl bg-orange-500/15 border border-orange-400/40 hover:bg-orange-500/25"
+              >
+                <div className="text-xs font-bold text-orange-300 flex items-center gap-1.5">
+                  <Flag className="w-3.5 h-3.5" /> Pique Callejero (+$65)
+                </div>
+                <div className="text-[11px] text-white/80">
+                  Sigue la baliza GPS hasta la meta.
+                </div>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  onStartGig('bus_route');
+                  onClose();
+                }}
+                className="w-full text-left px-3 py-2.5 rounded-xl bg-sky-500/15 border border-sky-400/40 hover:bg-sky-500/25"
+              >
+                <div className="text-xs font-bold text-sky-300 flex items-center gap-1.5">
+                  <Bus className="w-3.5 h-3.5" /> Ruta de Bus (+$75)
+                </div>
+                <div className="text-[11px] text-white/80">
+                  Recoge pasajeros en 2 paradas consecutivas.
+                </div>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  onStartGig('photo_quest');
+                  onClose();
+                }}
+                className="w-full text-left px-3 py-2.5 rounded-xl bg-fuchsia-500/15 border border-fuchsia-400/40 hover:bg-fuchsia-500/25"
+              >
+                <div className="text-xs font-bold text-fuchsia-300 flex items-center gap-1.5">
+                  <Camera className="w-3.5 h-3.5" /> Reto Fotográfico (+$50)
+                </div>
+                <div className="text-[11px] text-white/80">
+                  Llega al punto GPS y toma una postal.
                 </div>
               </button>
             </div>

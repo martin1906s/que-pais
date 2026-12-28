@@ -6,8 +6,13 @@ import { cancelVenueLandmark, LANDMARK_STEP, mountVenueLandmarkSteps, type Build
 import { LandmarkNpcs } from './landmarkNpcs';
 import { batchStatic } from './openWorldBatch';
 import { CAUSEWAY, coastX, ISLAND, WORLD_BOUNDS, WORLD_VENUES, type WorldRegion, type WorldVenue } from './openWorldLayout';
+import { OpenWorldAttractions } from './openWorldAttractions';
+import { OpenWorldChaos } from './openWorldChaos';
+import { OpenWorldGps } from './openWorldGps';
 import { OpenWorldPeople } from './openWorldPeople';
 import { createSilhouette, WorldFauna } from './openWorldScenery';
+import { OpenWorldSky } from './openWorldSky';
+import { OpenWorldStallsAndLights } from './openWorldStalls';
 import { baseHeight, rectDistance, SEA_LEVEL, terrainHeight, WorldTerrain } from './openWorldTerrain';
 import { OpenWorldTraffic } from './openWorldTraffic';
 import { OpenWorldWanted } from './openWorldWanted';
@@ -41,6 +46,7 @@ export interface OpenWorldDeps {
   onBusted?: (finePlatica: number) => void;
   onEscaped?: (bonusPlatica: number) => void;
   onTrafficHorn?: (x: number, z: number) => void;
+  onStreetGoal?: () => void;
 }
 
 interface Mounted {
@@ -158,6 +164,11 @@ export class OpenWorld {
   private group = new THREE.Group();
   private terrain = new WorldTerrain();
   private fauna = new WorldFauna();
+  readonly sky = new OpenWorldSky();
+  readonly gps = new OpenWorldGps();
+  readonly stalls: OpenWorldStallsAndLights;
+  readonly attractions: OpenWorldAttractions;
+  readonly chaos: OpenWorldChaos;
   readonly people: OpenWorldPeople;
   readonly traffic: OpenWorldTraffic;
   readonly wanted: OpenWorldWanted;
@@ -209,7 +220,10 @@ export class OpenWorld {
         this.wanted.addHeat(heat, reason);
       },
     });
-    this.group.add(this.terrain.group, this.fauna.group, this.people.group, this.traffic.group, this.wanted.group);
+    this.stalls = new OpenWorldStallsAndLights((x, z) => terrainHeight(x, z));
+    this.attractions = new OpenWorldAttractions((x, z) => terrainHeight(x, z));
+    this.chaos = new OpenWorldChaos((x, z) => terrainHeight(x, z));
+    this.group.add(this.sky.group, this.gps.group, this.stalls.group, this.attractions.group, this.chaos.group, this.terrain.group, this.fauna.group, this.people.group, this.traffic.group, this.wanted.group);
     deps.scene.add(this.group);
     cancelVenueLandmark();
   }
@@ -218,10 +232,10 @@ export class OpenWorld {
     return baseHeight(0);
   }
 
-  update(dt: number, elapsed: number, player: THREE.Vector3, playerYaw = 0, playerSpeed = 0): void {
+  update(dt: number, elapsed: number, player: THREE.Vector3, playerYaw = 0, playerSpeed = 0, vx = 0, vz = 0): void {
     this.frame++;
     this.deps.plaza.setOpenWorld(player);
-    this.terrain.update(player.x, player.z, this.boost ? BOOST_BUDGET_MS / 2 : FRAME_BUDGET_MS / 2);
+    this.terrain.update(player.x, player.z, this.boost ? BOOST_BUDGET_MS / 2 : FRAME_BUDGET_MS / 2, vx, vz);
     this.fauna.update(player.x, player.z, elapsed);
 
     const near: { slot: Slot; rank: number }[] = [];
@@ -249,6 +263,8 @@ export class OpenWorld {
       this.people.update(dt, elapsed, player, playerYaw);
       this.traffic.update(dt, player, playerYaw, playerSpeed);
       this.wanted.update(dt, elapsed, player, playerYaw, playerSpeed);
+      this.gps.update(player.x, player.y, player.z, elapsed, terrainHeight);
+      this.attractions.update(dt, elapsed, player.x, player.z, vx, vz, this.deps.onStreetGoal);
     }
     if (this.boost && !this.job && !this.terrain.busy) {
       this.boost = false;
@@ -522,6 +538,11 @@ export class OpenWorld {
     this.job = null;
     this.resolveReady();
     for (const slot of this.slots) this.unmount(slot);
+    this.sky.dispose();
+    this.gps.dispose();
+    this.stalls.dispose();
+    this.attractions.dispose();
+    this.chaos.dispose();
     this.terrain.dispose();
     this.fauna.dispose();
     this.people.dispose();

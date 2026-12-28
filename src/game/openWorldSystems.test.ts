@@ -3,8 +3,16 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
 import * as THREE from 'three';
+import { ambientDrivingAudio } from './ambientDrivingAudio';
+import { clipRecorder } from './clipRecorder';
+import { EMOTE_WHEEL_OPTIONS } from '../components/EmoteWheelModal';
+import { GLIDER_RAMPS, OpenWorldAttractions } from './engine/openWorldAttractions';
+import { MEGA_RAMPS, OpenWorldChaos, SECRET_CODES } from './engine/openWorldChaos';
 import { evaluateDayNight } from './engine/openWorldDayNight';
-import { buildEcuadorVehicleMesh, getVehicleDisplayName, OpenWorldTraffic } from './engine/openWorldTraffic';
+import { OpenWorldGps } from './engine/openWorldGps';
+import { OpenWorldSky } from './engine/openWorldSky';
+import { OpenWorldStallsAndLights, STREET_STALLS } from './engine/openWorldStalls';
+import { buildEcuadorVehicleMesh, getVehicleDisplayName, OpenWorldTraffic, TRAFFIC_INTERSECTIONS } from './engine/openWorldTraffic';
 import { OpenWorldWanted } from './engine/openWorldWanted';
 import { ecuadorRadio, RADIO_STATIONS } from './radio';
 import { getVoiceLineById, pickVoiceLine, VOICE_CATALOG } from './voiceCatalog';
@@ -103,4 +111,96 @@ test('Ecuadorian traffic builds all 4 vehicle archetypes and updates cleanly', (
 test('Infinito button on TitleScreen launches Free Roam (paseo libre), not wave chapter', () => {
   const appSrc = readFileSync(join(process.cwd(), 'src', 'App.tsx'), 'utf8');
   assert.ok(appSrc.includes('onStartEndless={handleStartFreeRoam}'));
+});
+
+test('OpenWorldSky renders dome + stars at night and disposes cleanly', () => {
+  const sky = new OpenWorldSky();
+  const horizon = new THREE.Color(0x0d1834);
+  sky.update(10, 20, 23, 1.0, horizon, false);
+  assert.equal(sky.group.position.x, 10);
+  assert.equal(sky.group.position.z, 20);
+  sky.update(10, 20, 12, 0.0, horizon, false);
+  sky.dispose();
+});
+
+test('OpenWorldGps, street huecas/workshops, traffic lights, and driving audio work cleanly', () => {
+  const gps = new OpenWorldGps();
+  gps.setTarget(120, -40);
+  gps.update(0, 0, 0, 1.5, () => 0);
+  gps.clear();
+  gps.dispose();
+
+  assert.ok(STREET_STALLS.some((s) => s.kind === 'food'));
+  assert.ok(STREET_STALLS.some((s) => s.kind === 'workshop'));
+  const stalls = new OpenWorldStallsAndLights(() => 0);
+  stalls.setNightFactor(0.9);
+  assert.equal(stalls.findNearbyStall(-16, 24)?.id, 'quito_hornado');
+  stalls.dispose();
+
+  assert.ok(TRAFFIC_INTERSECTIONS.length >= 5);
+  ambientDrivingAudio.update({
+    vehicle: 'taxi',
+    speedMps: 18,
+    drifting: true,
+    wantedStars: 2,
+    region: 'sierra',
+    raining: false,
+    elapsed: 3.2,
+  });
+  ambientDrivingAudio.stop();
+});
+
+test('Ecuadorian attractions (Chiva, Train, Equator, Swing, Gliders, Monigotes, Market) and 8-emote wheel work cleanly', () => {
+  assert.equal(EMOTE_WHEEL_OPTIONS.length, 8);
+  assert.equal(GLIDER_RAMPS.length, 3);
+
+  const attr = new OpenWorldAttractions(() => 0);
+  attr.update(0.2, 2.0, 90, -310, 8, 8);
+  assert.equal(attr.isNearEquator(20, -592), true);
+  assert.equal(attr.findPrompt(20, -592)?.kind, 'equator_egg');
+  assert.equal(attr.findPrompt(214, 938)?.kind, 'swing');
+  assert.equal(attr.findPrompt(18, 24)?.kind, 'market');
+  assert.equal(attr.burnMonigote('monigote_quito'), true);
+  assert.equal(attr.burnMonigote('monigote_quito'), false);
+  attr.resetMonigotes();
+  assert.equal(attr.burnMonigote('monigote_quito'), true);
+  attr.dispose();
+
+  ecuadorRadio.setStation('noticias_fm');
+  ecuadorRadio.announceLiveEvent('¡La Chiva Fiestera recorre Quito!');
+  assert.equal(ecuadorRadio.getState().nowPlaying, '¡La Chiva Fiestera recorre Quito!');
+});
+
+test('OpenWorldChaos secret codes, EcuTok viral live, Mega-Ramps, Legends, Eruption, and Billboards work cleanly', () => {
+  assert.equal(MEGA_RAMPS.length, 4);
+  assert.ok(SECRET_CODES['5931']);
+
+  const chaos = new OpenWorldChaos(() => 0);
+  assert.equal(chaos.applySecretCode('5931').ok, true);
+  assert.equal(chaos.cheats.lunarGravity, true);
+  assert.equal(chaos.applySecretCode('5932').ok, true);
+  assert.equal(chaos.cheats.crazyTraffic, true);
+  assert.equal(chaos.applySecretCode('5935').ok, true);
+  assert.ok(chaos.disasterTimer > 0);
+  assert.equal(chaos.getViralState().live, true);
+
+  assert.equal(chaos.hijackBillboard('billboard_quito', 'Martin'), true);
+  assert.equal(chaos.findPrompt(0, -24, 12)?.kind, 'billboard');
+  assert.equal(chaos.findPrompt(10, -12, 1.5)?.kind, 'cantuna');
+  assert.ok(chaos.checkMegaRamp(-90, -90, 18) !== null);
+  chaos.startDanceDuel(0, 0, 0);
+  chaos.update(0.2, 2.0, 0, 0, 1.0);
+
+  assert.equal(chaos.applySecretCode('5930').ok, true);
+  assert.equal(chaos.cheats.lunarGravity, false);
+  chaos.dispose();
+});
+
+test('Helicopter, Speedboat, and ClipRecorder initialize cleanly', () => {
+  const heli = buildEcuadorVehicleMesh('helicopter');
+  assert.ok(heli.root.getObjectByName('HELI_ROTOR') !== undefined);
+  const boat = buildEcuadorVehicleMesh('boat');
+  assert.ok(boat.root.children.length > 4);
+  assert.equal(clipRecorder.getState().recording, false);
+  assert.equal(clipRecorder.getState().remainingSec, 15);
 });

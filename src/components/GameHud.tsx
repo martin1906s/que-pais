@@ -1,5 +1,36 @@
-import { Clock, Coins, Eye, Flag, Flame, Pause, Radio, Shield, Smartphone, Smile, Star, Swords, Target, Users, Zap } from 'lucide-react';
+import {
+  Angry,
+  Bike,
+  Bus,
+  Car,
+  Clock,
+  Coins,
+  Eye,
+  Flag,
+  Flame,
+  Gauge,
+  Hand,
+  MapPin,
+  Pause,
+  Plane,
+  Radio,
+  Shield,
+  Ship,
+  Smartphone,
+  Smile,
+  Square,
+  Star,
+  Swords,
+  Target,
+  Truck,
+  Users,
+  Video,
+  Wrench,
+  X,
+  Zap,
+} from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { clipRecorder, type ClipRecorderState } from '../game/clipRecorder';
 import { isTouchDevice } from '../game/native';
 import type { RadioStationId } from '../game/radio';
 import { computeAdjustedActionCost } from '../game/rules';
@@ -7,7 +38,9 @@ import { getPlayerUpgradeModifiers } from '../game/skinsAndShop';
 import type { HudSnapshot, PostcardPose, QuickEmoteId, ShopUpgradeId, VenueTheme } from '../game/types';
 import { CalloutBanner } from './CalloutBanner';
 import { CutsceneOverlay } from './CutsceneOverlay';
-import { GtaPhoneModal, type GtaVehicleChoice } from './GtaPhoneModal';
+import { EmoteWheelModal } from './EmoteWheelModal';
+import { GtaPhoneModal, type GtaVehicleChoice, type StreetGigKind } from './GtaPhoneModal';
+import type { EcuadorEventKind } from '../game/engine/openWorldAttractions';
 import { TouchControls } from './TouchControls';
 import { VehicleControls } from './VehicleControls';
 import { WorldMap } from './WorldMap';
@@ -27,7 +60,13 @@ interface GameHudProps {
   onNextRadio?: () => void;
   onSelectRadio?: (station: RadioStationId) => void;
   onCycleTime?: () => void;
-  onStartGig?: (kind: 'taxi' | 'delivery') => void;
+  onStartGig?: (kind: StreetGigKind) => void;
+  onUseStall?: () => void;
+  onUseAttraction?: () => void;
+  onUseChaos?: () => void;
+  onSelectEvent?: (event: EcuadorEventKind) => void;
+  onSecretCode?: (code: string) => void;
+  onPhotoTaken?: () => void;
   onVehicleInput: (kind: 'gas' | 'brake', held: boolean) => void;
   onVehicleHorn: () => void;
   onExitVehicle: () => void;
@@ -170,6 +209,12 @@ export function GameHud({
   onSelectRadio,
   onCycleTime,
   onStartGig,
+  onUseStall,
+  onUseAttraction,
+  onUseChaos,
+  onSelectEvent,
+  onSecretCode,
+  onPhotoTaken,
   onVehicleInput,
   onVehicleHorn,
   onExitVehicle,
@@ -198,7 +243,11 @@ export function GameHud({
   const lookPointerRef = useRef<{ id: number; x: number; y: number } | null>(null);
   const [photoMode, setPhotoMode] = useState(false);
   const [phoneOpen, setPhoneOpen] = useState(false);
+  const [emoteWheelOpen, setEmoteWheelOpen] = useState(false);
+  const [clipState, setClipState] = useState<ClipRecorderState>(() => clipRecorder.getState());
   const [introToastEra, setIntroToastEra] = useState<number | null>(null);
+
+  useEffect(() => clipRecorder.subscribe(setClipState), []);
   const [briefingLeaving, setBriefingLeaving] = useState(false);
   const leaveTimer = useRef<number | null>(null);
 
@@ -220,12 +269,8 @@ export function GameHud({
     if (photoRequest > 0) setPhotoMode(true);
   }, [photoRequest]);
 
-  const emoteIdxRef = useRef(0);
   const handleTapEmote = () => {
-    const order: QuickEmoteId[] = ['saludo', 'baile', 'bandera'];
-    const emote = order[emoteIdxRef.current % order.length];
-    emoteIdxRef.current += 1;
-    onQuickEmote?.(emote);
+    setEmoteWheelOpen((prev) => !prev);
   };
 
   useEffect(() => {
@@ -480,14 +525,14 @@ export function GameHud({
               <span className="hud-briefing-text">{hud.missionSummary}</span>
               <span className="hud-briefing-hint" aria-hidden="true">Toca para empezar ▸</span>
             </button>
-          ) : (
+          ) : !hud.isFreeRoam ? (
             <div className="hud-objective max-w-full">
               <span className="hud-objective-icon" aria-hidden="true">
                 <Target className="w-3.5 h-3.5" />
               </span>
               <span className="line-clamp-2">{liveHint}</span>
             </div>
-          )}
+          ) : null}
 
           <div className="flex items-center gap-1.5 flex-wrap justify-center">
             {hud.isFreeRoam && (
@@ -496,21 +541,30 @@ export function GameHud({
                   <button
                     type="button"
                     onClick={onCycleTime}
-                    className="pointer-events-auto floating-glass px-2.5 py-1 rounded-full text-[11px] font-mono-num font-bold text-slate-100 border-white/25"
-                    title="Toca para cambiar la hora"
+                    className="pointer-events-auto floating-glass px-2.5 py-1 rounded-full text-[11px] font-mono-num font-bold text-slate-100 border-white/25 flex items-center gap-1"
+                    title="Cambiar hora"
                   >
-                    🕒 {hud.timeOfDay.clockText} · {hud.timeOfDay.weatherText}
+                    <Clock className="w-3 h-3 text-sky-300" />
+                    <span>{hud.timeOfDay.clockText}</span>
                   </button>
                 )}
                 {hud.wanted && hud.wanted.stars > 0 && (
                   <div
-                    className={`floating-glass px-3 py-1 rounded-full text-[12px] font-black tracking-wider border-rose-500/80 bg-rose-950/80 text-amber-300 ${
+                    className={`floating-glass px-2.5 py-1 rounded-full border-rose-500/80 bg-rose-950/80 flex items-center gap-0.5 ${
                       hud.wanted.escaping ? 'animate-pulse' : ''
                     }`}
                     aria-label={`Nivel de relajo: ${hud.wanted.stars} estrellas`}
                   >
-                    {'★'.repeat(hud.wanted.stars)}
-                    {'☆'.repeat(Math.max(0, 3 - hud.wanted.stars))} CHAPA
+                    {[0, 1, 2].map((i) => (
+                      <Star
+                        key={i}
+                        className={`w-3.5 h-3.5 ${
+                          i < (hud.wanted?.stars ?? 0)
+                            ? 'text-amber-300 fill-amber-300'
+                            : 'text-white/25'
+                        }`}
+                      />
+                    ))}
                   </div>
                 )}
                 {hud.radio && vehicle && (
@@ -521,47 +575,96 @@ export function GameHud({
                     style={{ color: hud.radio.color }}
                   >
                     <Radio className="w-3 h-3" />
-                    <span>{hud.radio.freq} · {hud.radio.nowPlaying}</span>
+                    <span>{hud.radio.freq}</span>
                   </button>
                 )}
-                {hud.activeGig && (
-                  <div className="floating-glass px-3 py-1 rounded-full text-[11px] font-black text-emerald-300 border-emerald-400/60">
-                    📍 {hud.activeGig.title} · {hud.activeGig.distanceM} m (+${hud.activeGig.reward})
+                {vehicle && (
+                  <div className="floating-glass px-2.5 py-1 rounded-full text-[11px] font-mono-num font-black text-white border-white/25 flex items-center gap-1.5">
+                    <Gauge className="w-3 h-3 text-amber-300" />
+                    <span className="text-amber-300">{hud.vehicleSpeedKmh ?? 0}</span>
+                    <span className="text-sky-300">M{hud.vehicleGear ?? 1}</span>
+                    {(hud.vehicleHealth ?? 100) < 95 && (
+                      <span
+                        className={`flex items-center gap-0.5 ${
+                          (hud.vehicleHealth ?? 100) < 55 ? 'text-rose-400' : 'text-emerald-300'
+                        }`}
+                      >
+                        <Wrench className="w-3 h-3" />
+                        {hud.vehicleHealth}%
+                      </span>
+                    )}
                   </div>
+                )}
+                {hud.activeGig && (
+                  <div className="floating-glass px-2.5 py-1 rounded-full text-[11px] font-black text-emerald-300 border-emerald-400/60 flex items-center gap-1">
+                    <MapPin className="w-3 h-3" />
+                    <span>{hud.activeGig.distanceM} m</span>
+                  </div>
+                )}
+                {hud.viral && hud.viral.live && (
+                  <div className="floating-glass px-2.5 py-1 rounded-full text-[11px] font-bold text-white border-rose-500/70 bg-rose-950/75 flex items-center gap-1.5 max-w-[260px]">
+                    <span className="px-1.5 py-0.5 rounded bg-rose-600 text-[9px] font-black uppercase">LIVE</span>
+                    <Eye className="w-3 h-3 text-rose-300 shrink-0" />
+                    <span className="font-mono-num text-amber-300 shrink-0">
+                      {hud.viral.views >= 1000 ? `${(hud.viral.views / 1000).toFixed(1)}k` : hud.viral.views}
+                    </span>
+                    <span className="truncate text-[10px] text-white/90">{hud.viral.comment}</span>
+                  </div>
+                )}
+                {hud.slowMoActive && (
+                  <div className="floating-glass px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-wider text-amber-300 border-amber-400/70">
+                    SLOW-MO
+                  </div>
+                )}
+                {clipState.recording && (
+                  <button
+                    type="button"
+                    onClick={() => clipRecorder.stop()}
+                    className="pointer-events-auto floating-glass px-2.5 py-1 rounded-full text-[11px] font-mono-num font-black text-rose-300 border-rose-500/80 bg-rose-950/80 flex items-center gap-1 animate-pulse"
+                    aria-label="Detener grabación"
+                  >
+                    <Video className="w-3 h-3" />
+                    <span>REC {clipState.remainingSec}s</span>
+                    <Square className="w-2.5 h-2.5 fill-current" />
+                  </button>
                 )}
                 <button
                   type="button"
                   onClick={onToggleFreeRoamVehicle}
-                  className="pointer-events-auto floating-glass px-3 py-1 rounded-full text-[12px] font-black text-amber-300 border-amber-400/60"
+                  className="pointer-events-auto floating-glass px-2.5 py-1 rounded-full text-amber-300 border-amber-400/60 flex items-center justify-center"
+                  aria-label="Cambiar vehículo"
                 >
-                  {hud.freeRoamVehicle === 'taxi'
-                    ? '🚕 Taxi (Cambiar)'
-                    : hud.freeRoamVehicle === 'pickup'
-                      ? '🛻 4x4 (Cambiar)'
-                      : hud.freeRoamVehicle === 'bus'
-                        ? '🚌 Bus (Cambiar)'
-                        : hud.freeRoamVehicle === 'moto'
-                          ? '🏍️ Moto (Cambiar)'
-                          : hud.freeRoamVehicle === 'bike'
-                            ? '🚲 Bici (Cambiar)'
-                            : hud.freeRoamVehicle === 'kart'
-                              ? '🏎️ Coche (Cambiar)'
-                              : '🚶 A pie · Vehículo'}
+                  {hud.freeRoamVehicle === 'pickup' ? (
+                    <Truck className="w-3.5 h-3.5" />
+                  ) : hud.freeRoamVehicle === 'bus' ? (
+                    <Bus className="w-3.5 h-3.5" />
+                  ) : hud.freeRoamVehicle === 'helicopter' ? (
+                    <Plane className="w-3.5 h-3.5" />
+                  ) : hud.freeRoamVehicle === 'boat' ? (
+                    <Ship className="w-3.5 h-3.5" />
+                  ) : hud.freeRoamVehicle === 'bike' ? (
+                    <Bike className="w-3.5 h-3.5" />
+                  ) : hud.freeRoamVehicle === 'moto' ? (
+                    <Gauge className="w-3.5 h-3.5" />
+                  ) : (
+                    <Car className="w-3.5 h-3.5" />
+                  )}
                 </button>
                 <button
                   type="button"
                   onClick={() => setPhoneOpen(true)}
-                  className="pointer-events-auto floating-glass px-3 py-1 rounded-full text-[12px] font-black text-emerald-300 border-emerald-400/60 flex items-center gap-1"
+                  className="pointer-events-auto floating-glass px-2.5 py-1 rounded-full text-emerald-300 border-emerald-400/60 flex items-center justify-center"
+                  aria-label="Abrir Celular"
                 >
                   <Smartphone className="w-3.5 h-3.5" />
-                  <span>Celular</span>
                 </button>
                 <button
                   type="button"
                   onClick={onExitFreeRoam}
-                  className="pointer-events-auto floating-glass px-3 py-1 rounded-full text-[12px] font-black text-sky-300 border-sky-400/60"
+                  className="pointer-events-auto floating-glass px-2.5 py-1 rounded-full text-sky-300 border-sky-400/60 flex items-center justify-center"
+                  aria-label="Salir"
                 >
-                  Salir
+                  <X className="w-3.5 h-3.5" />
                 </button>
               </>
             )}
@@ -728,15 +831,17 @@ export function GameHud({
           )}
         </div>
 
-        {/* Top-Right: sello del capítulo + pausa */}
+        {/* Top-Right: sello del capítulo (solo en capítulos) + emotes + pausa */}
         <div className="flex items-start gap-2 shrink-0">
-          <div className="hud-chapter" aria-label={`Año ${hud.yearLabel}. Objetivos ${hud.objectivesCollected} de ${hud.objectivesTotal}`}>
-            <span className="hud-chapter-year font-mono-num">{hud.yearLabel}</span>
-            <span className="hud-chapter-goals font-mono-num" data-testid="hud-objectives">
-              <Flag className="w-3.5 h-3.5" aria-hidden="true" />
-              {hud.objectivesCollected}/{hud.objectivesTotal}
-            </span>
-          </div>
+          {!hud.isFreeRoam && (
+            <div className="hud-chapter" aria-label={`Año ${hud.yearLabel}. Objetivos ${hud.objectivesCollected} de ${hud.objectivesTotal}`}>
+              <span className="hud-chapter-year font-mono-num">{hud.yearLabel}</span>
+              <span className="hud-chapter-goals font-mono-num" data-testid="hud-objectives">
+                <Flag className="w-3.5 h-3.5" aria-hidden="true" />
+                {hud.objectivesCollected}/{hud.objectivesTotal}
+              </span>
+            </div>
+          )}
           {/* Gesto rápido (saludo / baile / bandera): acción del juego, por eso queda a mano */}
           {!vehicle && (
             <button
@@ -766,9 +871,37 @@ export function GameHud({
             <button
               type="button"
               onClick={onBoardVehicle}
-              className="pointer-events-auto game-btn game-btn-emerald text-xs sm:text-sm px-4 py-1.5 shadow-xl"
+              className="pointer-events-auto game-btn game-btn-emerald text-xs sm:text-sm px-4 py-1.5 shadow-xl flex items-center gap-1.5"
             >
-              🚗 {hud.nearbyVehiclePrompt}
+              <Car className="w-4 h-4" />
+              <span>{hud.nearbyVehiclePrompt}</span>
+            </button>
+          )}
+          {hud.nearbyStallPrompt && onUseStall && (
+            <button
+              type="button"
+              onClick={onUseStall}
+              className="pointer-events-auto game-btn game-btn-blue text-xs sm:text-sm px-4 py-1.5 shadow-xl"
+            >
+              {hud.nearbyStallPrompt}
+            </button>
+          )}
+          {hud.nearbyAttractionPrompt && onUseAttraction && (
+            <button
+              type="button"
+              onClick={onUseAttraction}
+              className="pointer-events-auto game-btn game-btn-gold text-xs sm:text-sm px-4 py-1.5 shadow-xl"
+            >
+              {hud.nearbyAttractionPrompt}
+            </button>
+          )}
+          {hud.nearbyChaosPrompt && onUseChaos && (
+            <button
+              type="button"
+              onClick={onUseChaos}
+              className="pointer-events-auto game-btn game-btn-blue text-xs sm:text-sm px-4 py-1.5 shadow-xl"
+            >
+              {hud.nearbyChaosPrompt}
             </button>
           )}
           {hud.nearbyPrompt && !hud.timingGame?.active && (
@@ -785,16 +918,18 @@ export function GameHud({
               <button
                 type="button"
                 onClick={onGreetPed}
-                className="pointer-events-auto game-btn game-btn-emerald text-xs px-3 py-1.5 shadow-xl"
+                className="pointer-events-auto game-btn game-btn-emerald text-xs px-3 py-1.5 shadow-xl flex items-center gap-1"
               >
-                👋 Saludar
+                <Hand className="w-3.5 h-3.5" />
+                <span>Saludar</span>
               </button>
               <button
                 type="button"
                 onClick={onProvokePed}
-                className="pointer-events-auto game-btn game-btn-crimson text-xs px-3 py-1.5 shadow-xl"
+                className="pointer-events-auto game-btn game-btn-crimson text-xs px-3 py-1.5 shadow-xl flex items-center gap-1"
               >
-                😤 Cachondear
+                <Angry className="w-3.5 h-3.5" />
+                <span>Cachondear</span>
               </button>
             </>
           )}
@@ -918,10 +1053,21 @@ export function GameHud({
           onSelectVehicle={(v) => onSelectVehicle?.(v)}
           onSelectRadio={(st) => onSelectRadio?.(st)}
           onStartGig={(k) => onStartGig?.(k)}
+          onSelectEvent={(ev) => onSelectEvent?.(ev)}
+          onSecretCode={(code) => onSecretCode?.(code)}
           onCycleTime={() => onCycleTime?.()}
-          onOpenPhoto={() => setPhotoMode(true)}
+          onOpenPhoto={() => {
+            setPhotoMode(true);
+            onPhotoTaken?.();
+          }}
         />
       )}
+
+      <EmoteWheelModal
+        open={emoteWheelOpen}
+        onSelect={(em) => onQuickEmote?.(em)}
+        onClose={() => setEmoteWheelOpen(false)}
+      />
     </div>
   );
 }

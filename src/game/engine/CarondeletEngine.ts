@@ -3,10 +3,12 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { getLandmarkWalk, getPendingLandmark, landmarkLocalToWorld, LANDMARK_STEP, type LandmarkWalk } from './glbLandmarks';
 import { LandmarkNpcs } from './landmarkNpcs';
 import { OpenWorld } from './openWorld';
+import type { EcuadorEventKind } from './openWorldAttractions';
 import { evaluateDayNight } from './openWorldDayNight';
 import { WORLD_VENUES } from './openWorldLayout';
 import { buildEcuadorVehicleMesh, getVehicleDisplayName, type EcuadorVehicleKind } from './openWorldTraffic';
 import { WaterFx } from './waterFx';
+import { ambientDrivingAudio } from '../ambientDrivingAudio';
 import { ecuadorRadio, type RadioStationId } from '../radio';
 import { streetVoiceEngine } from '../voiceEngine';
 import { SWIM_FROM, VENUE_SURFACE, VENUE_WATER, venueWaterDepth, WADE_FROM } from '../water';
@@ -459,9 +461,26 @@ export class CarondeletEngine {
   private gliding = false;
   private glidePonchoRig: GlidePonchoRig3D | null = null;
   private freeRoamVehicle: 'foot' | 'bike' | 'kart' | EcuadorVehicleKind = 'foot';
+  private playerVehicleBeams: THREE.Group | null = null;
+  private vehicleHealth = 100;
   private openWorldHour = 10.5;
+  private activeEcuadorEvent: EcuadorEventKind = 'none';
+  private ecuadorEventTimer = 0;
+  private partyPulse = 0;
+  private bargainTries = 0;
   private dayNightSummary: { hour: number; clockText: string; label: string; weatherText: string; raining: boolean } | null = null;
-  private activeGig: { kind: 'taxi' | 'delivery'; title: string; targetName: string; tx: number; tz: number; reward: number } | null = null;
+  private activeGig: {
+    kind: 'taxi' | 'delivery' | 'race' | 'bus_route' | 'photo_quest';
+    title: string;
+    targetName: string;
+    tx: number;
+    tz: number;
+    reward: number;
+    stopsLeft: number;
+  } | null = null;
+  private smoothedFrameMs = 16.6;
+  private currentDpr = 1.25;
+  private drsCooldown = 0;
   private driveSpeed = 0;
   private driveHeading = 0;
   private driveCamBlend = 0;
@@ -906,9 +925,19 @@ export class CarondeletEngine {
     this.glidePonchoRig = poncho;
   }
 
-  /** A4 — Cycle mount (Foot -> Taxi -> Moto -> Bike -> Kart) during Free Roam */
+  /** A4 — Cycle mount (Foot -> Taxi -> Moto -> Pickup -> Bus -> Helicopter -> Boat -> Bike -> Kart) */
   public toggleFreeRoamVehicle(): void {
-    const order: Array<'foot' | 'bike' | 'kart' | EcuadorVehicleKind> = ['foot', 'taxi', 'moto', 'pickup', 'bus', 'bike', 'kart'];
+    const order: Array<'foot' | 'bike' | 'kart' | EcuadorVehicleKind> = [
+      'foot',
+      'taxi',
+      'moto',
+      'pickup',
+      'bus',
+      'helicopter',
+      'boat',
+      'bike',
+      'kart',
+    ];
     const idx = order.indexOf(this.freeRoamVehicle);
     this.mountFreeRoamVehicle(order[(idx + 1) % order.length]);
   }
@@ -945,13 +974,13 @@ export class CarondeletEngine {
 
   public nextRadioStation(): void {
     const st = ecuadorRadio.nextStation();
-    this.showCallout(`📻 ${st.freq} · ${st.stationName}`, st.color);
+    this.showCallout(`${st.freq} · ${st.stationName}`, st.color);
     this.emitHud(true);
   }
 
   public setRadioStation(id: RadioStationId): void {
     const st = ecuadorRadio.setStation(id);
-    this.showCallout(`📻 ${st.freq} · ${st.stationName}`, st.color);
+    this.showCallout(`${st.freq} · ${st.stationName}`, st.color);
     this.emitHud(true);
   }
 
@@ -959,12 +988,12 @@ export class CarondeletEngine {
     this.openWorldHour = (this.openWorldHour + 4) % 24;
     if (this.openWorld) {
       const dn = evaluateDayNight(this.openWorldHour, this.openWorld.regionAt(this.px, this.pz), this.elapsed);
-      this.showCallout(`🕒 ${dn.clockText} · ${dn.label}`, '#38BDF8');
+      this.showCallout(`${dn.clockText} · ${dn.label}`, '#38BDF8');
     }
     this.emitHud(true);
   }
 
-  public startStreetGig(kind: 'taxi' | 'delivery'): void {
+  public startStreetGig(kind: 'taxi' | 'delivery' | 'race' | 'bus_route' | 'photo_quest'): void {
     if (!this.openWorld || !this.isFreeRoam || this.phase !== 'playing') return;
     const candidates = WORLD_VENUES.filter((v) => {
       const d = Math.hypot(v.x - this.px, v.z - this.pz);
@@ -972,26 +1001,235 @@ export class CarondeletEngine {
     });
     const pool = candidates.length > 0 ? candidates : WORLD_VENUES.filter((v) => Math.hypot(v.x - this.px, v.z - this.pz) > 60);
     const target = pool[Math.floor(Math.random() * pool.length)] ?? WORLD_VENUES[1];
-    const reward = kind === 'taxi' ? 45 : 35;
+    const rewardMap = { taxi: 45, delivery: 35, race: 65, bus_route: 75, photo_quest: 50 };
+    const prefixMap = {
+      taxi: 'Carrera a',
+      delivery: 'Delivery a',
+      race: 'Pique hasta',
+      bus_route: 'Parada 1/2:',
+      photo_quest: 'Foto en',
+    };
+    const reward = rewardMap[kind];
     this.activeGig = {
       kind,
-      title: kind === 'taxi' ? `Carrera a ${target.name}` : `Delivery a ${target.name}`,
+      title: `${prefixMap[kind]} ${target.name}`,
       targetName: target.name,
       tx: target.x,
       tz: target.z,
       reward,
+      stopsLeft: kind === 'bus_route' ? 2 : 1,
     };
-    if (kind === 'taxi' && this.freeRoamVehicle === 'foot') {
-      this.mountFreeRoamVehicle('taxi');
-    } else if (kind === 'delivery' && this.freeRoamVehicle === 'foot') {
-      this.mountFreeRoamVehicle('moto');
-    }
-    this.showCallout(`📍 ${this.activeGig.title.toUpperCase()} (+$${reward})`, '#10B981');
+    const colorMap = { taxi: 0xfacc15, delivery: 0x10b981, race: 0xf97316, bus_route: 0x38bdf8, photo_quest: 0xe879f9 };
+    this.openWorld.gps.setTarget(target.x, target.z, colorMap[kind]);
+    if (kind === 'taxi' && this.freeRoamVehicle === 'foot') this.mountFreeRoamVehicle('taxi');
+    else if (kind === 'delivery' && this.freeRoamVehicle === 'foot') this.mountFreeRoamVehicle('moto');
+    else if (kind === 'race' && this.freeRoamVehicle === 'foot') this.mountFreeRoamVehicle('kart');
+    else if (kind === 'bus_route' && this.freeRoamVehicle !== 'bus') this.mountFreeRoamVehicle('bus');
+    this.showCallout(`${this.activeGig.title.toUpperCase()} (+$${reward})`, '#10B981');
     this.emitHud(true);
   }
 
+  public useNearbyStall(): void {
+    if (!this.openWorld || !this.isFreeRoam || this.phase !== 'playing') return;
+    const stall = this.openWorld.stalls.findNearbyStall(this.px, this.pz);
+    if (!stall) return;
+    if (this.walletPlatica < stall.cost) {
+      this.showCallout(`NECESITAS $${stall.cost} PARA ${stall.name.toUpperCase()}`, '#EF4444');
+      return;
+    }
+    this.walletPlatica -= stall.cost;
+    this.callbacks.onWalletChange(-stall.cost);
+    if (stall.kind === 'food') {
+      this.stats.hp = this.stats.maxHp;
+      this.speedBoostTimer = Math.max(this.speedBoostTimer, 14);
+      this.audio.playPickup();
+      this.spawnParticleBurst(this.px, this.py + 1.4, this.pz, 18, [0x10b981, 0xfacc15], 3.8);
+      this.showCallout(`¡QUÉ RICO ${stall.dishOrService.toUpperCase()}! VIDA + TURBO`, '#10B981');
+    } else {
+      this.vehicleHealth = 100;
+      if (this.playerBike) {
+        const paint = [0xfacc15, 0x0ea5e9, 0x10b981, 0xf97316, 0xec4899][Math.floor(Math.random() * 5)];
+        this.playerBike.traverse((o) => {
+          const m = o as THREE.Mesh;
+          if (m.isMesh && m.material instanceof THREE.MeshLambertMaterial && m.geometry instanceof THREE.BoxGeometry) {
+            if (m.position.y < 1.1 && m.position.y > 0.4) m.material.color.setHex(paint);
+          }
+        });
+      }
+      this.audio.playKartHorn();
+      this.spawnParticleBurst(this.px, this.py + 1.2, this.pz, 20, [0x38bdf8, 0xfacc15], 4.2);
+      this.showCallout('¡VEHÍCULO REPARADO Y PINTADO!', '#38BDF8');
+    }
+    this.emitHud(true);
+  }
+
+  public applySecretCode(code: string): { ok: boolean; title: string } {
+    if (!this.openWorld) return { ok: false, title: 'Disponible solo en Modo Libre' };
+    const res = this.openWorld.chaos.applySecretCode(code);
+    this.openWorld.traffic.setSpeedMultiplier(this.openWorld.chaos.cheats.crazyTraffic ? 2.2 : 1);
+    if (res.ok) {
+      this.audio.playPickup();
+      if (code.replace(/\D/g, '') === '5935') {
+        ecuadorRadio.announceLiveEvent('¡Alerta sísmica! Reportan caída de ceniza y rocas cerca del Cotopaxi.');
+      }
+      this.showCallout(res.title, '#FACC15');
+    } else {
+      this.audio.playOnomatopoeia('chuta');
+      this.showCallout(res.title, '#EF4444');
+    }
+    this.emitHud(true);
+    return res;
+  }
+
+  public triggerChaosAction(playerName = ''): void {
+    if (!this.openWorld || !this.isFreeRoam || this.phase !== 'playing') return;
+    const prompt = this.openWorld.chaos.findPrompt(this.px, this.pz, this.openWorldHour);
+    if (!prompt) return;
+    if (prompt.kind === 'billboard') {
+      if (this.openWorld.chaos.hijackBillboard(prompt.id, playerName)) {
+        this.openWorld.people.notifyEmote(this.px, this.pz);
+        this.audio.playStadiumHorn();
+        this.spawnParticleBurst(this.px, this.py + 3, this.pz, 28, [0x38bdf8, 0xfacc15, 0xec4899], 5.5);
+        ecuadorRadio.announceLiveEvent('¡Hackearon las pantallas gigantes del centro! Todo el barrio está mirando.');
+        this.showCallout('PANTALLA GIGANTE TOMADA EN VIVO', '#38BDF8');
+      }
+    } else if (prompt.kind === 'cantuna') {
+      this.walletPlatica += 85;
+      this.callbacks.onWalletChange(85);
+      this.openWorld.chaos.addViralViews(8500);
+      this.audio.playPickup();
+      this.spawnParticleBurst(this.px, this.py + 1.5, this.pz, 24, [0xf97316, 0xfacc15], 4.5);
+      this.showCallout('TRATO DE CANTUÑA CUMPLIDO +$85', '#F97316');
+    }
+    this.emitHud(true);
+  }
+
+  public setEcuadorEvent(kind: EcuadorEventKind): void {
+    this.activeEcuadorEvent = kind;
+    this.ecuadorEventTimer = kind === 'none' ? 0 : 45;
+    if (kind === 'apagon') {
+      this.blackoutDark = true;
+      this.audio.playOnomatopoeia('apagon');
+      ecuadorRadio.announceLiveEvent('¡Última hora! Apagón nacional de 45 segundos en todo el Ecuador.');
+      this.showCallout('¡APAGÓN NACIONAL!', '#FACC15');
+    } else if (kind === 'carnaval') {
+      this.blackoutDark = false;
+      this.openWorld?.wanted.clear();
+      this.audio.playOnomatopoeia('aplauso');
+      ecuadorRadio.announceLiveEvent('¡Arranca el Carnaval! Espuma y alegría en las plazas del país.');
+      this.showCallout('¡CARNAVAL EN ECUADOR!', '#A855F7');
+    } else if (kind === 'ano_viejo') {
+      this.blackoutDark = false;
+      this.openWorldHour = 23.2;
+      this.openWorld?.attractions.resetMonigotes();
+      this.audio.playStadiumHorn();
+      ecuadorRadio.announceLiveEvent('¡Noche de Año Viejo! Quema los monigotes en Quito, Guayaquil y Cuenca.');
+      this.showCallout('¡QUEMA DE AÑOS VIEJOS!', '#F97316');
+    } else {
+      this.blackoutDark = false;
+      this.showCallout('Día normal en Ecuador', '#38BDF8');
+    }
+    this.emitHud(true);
+  }
+
+  public triggerNearbyAttraction(): void {
+    if (!this.openWorld || !this.isFreeRoam || this.phase !== 'playing') return;
+    const prompt = this.openWorld.attractions.findPrompt(this.px, this.pz);
+    if (!prompt) return;
+
+    if (prompt.kind === 'chiva') {
+      if (this.freeRoamVehicle !== 'foot') this.exitFreeRoamVehicle();
+      this.px = this.openWorld.attractions.chivaX;
+      this.pz = this.openWorld.attractions.chivaZ;
+      this.py = this.openWorld.attractions.chivaY + 2.8;
+      this.triggerQuickEmote('baile');
+      ecuadorRadio.announceLiveEvent('¡La Chiva Fiestera recorre Quito a todo volumen!');
+      this.showCallout('¡ARRIBA EN LA CHIVA!', '#FACC15');
+    } else if (prompt.kind === 'equator_egg') {
+      const won = Math.random() < 0.7;
+      if (won) {
+        this.walletPlatica += 30;
+        this.callbacks.onWalletChange(30);
+        this.audio.playPickup();
+        this.spawnParticleBurst(this.px, this.py + 1.5, this.pz, 20, [0xfacc15, 0x38bdf8], 3.8);
+        this.showCallout('¡HUEVO EQUILIBRADO EN 0°0\'0"! +$30', '#FACC15');
+      } else {
+        this.audio.playOnomatopoeia('chuta');
+        this.showCallout('¡Casi! Intenta otra vez', '#F97316');
+      }
+    } else if (prompt.kind === 'swing') {
+      this.pvy = 13.5;
+      this.grounded = false;
+      this.gliding = true;
+      this.audio.playOnomatopoeia('aplauso');
+      this.spawnParticleBurst(this.px, this.py + 2, this.pz, 18, [0x38bdf8, 0x10b981], 4.2);
+      this.showCallout('¡COLUMPIO DEL FIN DEL MUNDO!', '#38BDF8');
+    } else if (prompt.kind === 'glider') {
+      if (this.freeRoamVehicle !== 'foot') this.exitFreeRoamVehicle();
+      this.pvy = 15.5;
+      this.pvx = Math.sin(this.pFacing) * 16;
+      this.pvz = Math.cos(this.pFacing) * 16;
+      this.grounded = false;
+      this.gliding = true;
+      this.audio.playPickup();
+      this.spawnParticleBurst(this.px, this.py + 1.8, this.pz, 22, [0xf97316, 0xfacc15], 4.5);
+      this.showCallout('¡VUELO EN PONCHO-ALA!', '#F97316');
+    } else if (prompt.kind === 'monigote') {
+      if (this.openWorld.attractions.burnMonigote(prompt.id)) {
+        this.walletPlatica += 100;
+        this.callbacks.onWalletChange(100);
+        this.pvy = 10.5;
+        this.grounded = false;
+        this.audio.playOnomatopoeia('boom');
+        this.spawnParticleBurst(this.px, this.py + 2.2, this.pz, 36, [0xf97316, 0xfacc15, 0xef4444], 6.0);
+        ecuadorRadio.announceLiveEvent('¡Fuegos artificiales! Acaban de quemar un Año Viejo gigante.');
+        this.showCallout('¡FELIZ AÑO NUEVO! +$100', '#F97316');
+      }
+    } else if (prompt.kind === 'market') {
+      this.bargainTries++;
+      if (this.bargainTries % 3 !== 0) {
+        this.walletPlatica += 20;
+        this.callbacks.onWalletChange(20);
+        this.audio.playPickup();
+        this.showCallout('¡TE DIERON LA YAPA! +$20', '#10B981');
+      } else {
+        this.audio.playOnomatopoeia('chuta');
+        this.showCallout('«¡No pues caserito, así no sale ni el costo!»', '#EF4444');
+      }
+    }
+    this.emitHud(true);
+  }
+
+  public notifyPhotoTaken(): void {
+    if (!this.openWorld || !this.activeGig || this.activeGig.kind !== 'photo_quest') return;
+    const dist = Math.hypot(this.activeGig.tx - this.px, this.activeGig.tz - this.pz);
+    if (dist < 42) {
+      const reward = this.activeGig.reward;
+      const targetName = this.activeGig.targetName;
+      this.activeGig = null;
+      this.openWorld.gps.clear();
+      this.walletPlatica += reward;
+      this.stats.platica += reward;
+      this.callbacks.onWalletChange(reward);
+      this.audio.playPickup();
+      this.showCallout(`¡POSTAL PERFECTA EN ${targetName.toUpperCase()}! +$${reward}`, '#E879F9');
+      this.emitHud(true);
+    }
+  }
+
   public exitFreeRoamVehicle(): void {
-    if (this.freeRoamVehicle !== 'foot') this.mountFreeRoamVehicle('foot');
+    if (this.freeRoamVehicle === 'foot') return;
+    const wasAirborneHeli =
+      this.freeRoamVehicle === 'helicopter' &&
+      this.openWorld &&
+      this.py > this.openWorld.groundY(this.px, this.pz, this.py) + 3.5;
+    this.mountFreeRoamVehicle('foot');
+    if (wasAirborneHeli) {
+      this.grounded = false;
+      this.gliding = true;
+      this.pvy = -1.5;
+      this.showCallout('SALTO EN PONCHO-ALA DESDE EL HELICÓPTERO', '#F97316');
+    }
   }
 
   public setVehicleInput(kind: 'gas' | 'brake', held: boolean): void {
@@ -1019,11 +1257,13 @@ export class CarondeletEngine {
       this.eraActorsGroup.remove(this.playerBike);
       this.playerBike = null;
     }
+    this.playerVehicleBeams = null;
     this.driveSpeed = 0;
     this.driveHeading = this.pFacing;
     this.vehicleGas = false;
     this.vehicleBrake = false;
     this.dashTimer = 0;
+    this.vehicleHealth = 100;
     this.freeRoamVehicle = next;
     if (next === 'bike') {
       const bike = createRoadBikeMesh(0xec4899);
@@ -1039,13 +1279,25 @@ export class CarondeletEngine {
       this.eraActorsGroup.add(kart);
       this.playerBike = kart;
       this.showCallout(`¡COCHE DE MADERA #${this.kartDorsalNumber}!`, '#FACC15');
-    } else if (next === 'taxi' || next === 'bus' || next === 'pickup' || next === 'moto') {
-      const { root } = buildEcuadorVehicleMesh(next);
-      root.position.set(this.px, 0, this.pz);
+    } else if (
+      next === 'taxi' ||
+      next === 'bus' ||
+      next === 'pickup' ||
+      next === 'moto' ||
+      next === 'helicopter' ||
+      next === 'boat'
+    ) {
+      const { root, beams } = buildEcuadorVehicleMesh(next);
+      root.position.set(this.px, this.py, this.pz);
       root.rotation.y = this.pFacing;
       this.eraActorsGroup.add(root);
       this.playerBike = root;
-      this.showCallout(`¡AL VOLANTE: ${getVehicleDisplayName(next).toUpperCase()}!`, '#FACC15');
+      this.playerVehicleBeams = beams;
+      if (next === 'helicopter') {
+        this.py += 1.5;
+        this.grounded = false;
+      }
+      this.showCallout(`AL VOLANTE: ${getVehicleDisplayName(next).toUpperCase()}`, '#FACC15');
     } else {
       this.showCallout('A PIE · PASEO LIBRE', '#38BDF8');
     }
@@ -1343,6 +1595,32 @@ export class CarondeletEngine {
       }
       return;
     }
+    // Rooftop Parkour wall-vault in Open World (climb ledges & jump between colonial roofs)
+    if (this.openWorld && !this.isDriving()) {
+      const fx = Math.sin(this.pFacing);
+      const fz = Math.cos(this.pFacing);
+      const ahead = this.openWorld.move(this.px, this.pz, this.py, this.px + fx * 1.1, this.pz + fz * 1.1, 0.5);
+      const blockedAhead = Math.hypot(ahead.x - this.px, ahead.z - this.pz) < 0.35;
+      if (blockedAhead) {
+        const boost = this.openWorld.chaos.cheats.lunarGravity || this.openWorld.chaos.cheats.superLaunch ? 1.35 : 1;
+        this.pvy = 12.2 * boost;
+        this.pvx = fx * 7.5;
+        this.pvz = fz * 7.5;
+        this.grounded = false;
+        this.audio.playPickup();
+        this.spawnParticleBurst(this.px, this.py + 0.6, this.pz, 12, [0x38bdf8, 0xfacc15], 3.4);
+        this.showCallout('PARKOUR', '#38BDF8');
+        void hapticTap('medium');
+        return;
+      }
+      if (this.grounded && this.openWorld.attractions.isNearEquator(this.px, this.pz)) {
+        this.pvy = Math.max(this.pvy, 11.4);
+        this.grounded = false;
+        this.audio.playPickup();
+        void hapticTap('light');
+        return;
+      }
+    }
     this.justPressed.add('Space');
     void hapticTap('light');
   }
@@ -1533,6 +1811,7 @@ export class CarondeletEngine {
   }
 
   private openFreeWorld(): void {
+    this.setDialogue(null);
     this.clearEraActors();
     this.camera.far = 1500;
     this.camera.updateProjectionMatrix();
@@ -1554,6 +1833,10 @@ export class CarondeletEngine {
         this.emitHud(true);
       },
       onWantedChange: (stars, reason) => {
+        if (reason?.includes('Choque')) {
+          this.vehicleHealth = Math.max(20, this.vehicleHealth - 18);
+          this.spawnParticleBurst(this.px, this.py + 0.9, this.pz, 14, [0xf97316, 0x94a3b8], 3.8);
+        }
         this.audio.playOnomatopoeia('sirena');
         this.showCallout(`★`.repeat(stars) + ` ${reason ?? '¡TE BUSCA EL CHAPA!'}`, '#EF4444');
         this.emitHud(true);
@@ -1570,11 +1853,20 @@ export class CarondeletEngine {
         this.walletPlatica += bonusPlatica;
         this.callbacks.onWalletChange(bonusPlatica);
         this.audio.playPickup();
+        ecuadorRadio.announceLiveEvent('Reportan a un conductor escapando de los agentes por las calles del Ecuador.');
         this.showCallout(`¡ESCAPASTE DEL CHAPA! +$${bonusPlatica}`, '#10B981');
         this.emitHud(true);
       },
       onTrafficHorn: () => {
         this.audio.playKartHorn();
+      },
+      onStreetGoal: () => {
+        this.walletPlatica += 25;
+        this.callbacks.onWalletChange(25);
+        this.audio.playStadiumHorn();
+        this.spawnParticleBurst(this.px, this.py + 2, this.pz, 24, [0xfacc15, 0x1d4ed8, 0xdc2626], 5.0);
+        this.showCallout('¡GOOOL DE CASCARITA! +$25', '#22C55E');
+        this.emitHud(true);
       },
     });
     this.openWorld = openWorld;
@@ -1590,8 +1882,10 @@ export class CarondeletEngine {
     this.activeGig = null;
     this.dayNightSummary = null;
     ecuadorRadio.stop();
+    ambientDrivingAudio.stop();
     streetVoiceEngine.stopAll();
     this.camera.far = 240;
+    this.camera.fov = 46;
     this.camera.updateProjectionMatrix();
   }
 
@@ -1801,6 +2095,16 @@ export class CarondeletEngine {
     this.quickEmote = emote;
     this.quickEmoteTimer = 2.6;
     this.openWorld?.people.notifyEmote(this.px, this.pz);
+    if (
+      this.openWorld &&
+      (emote === 'baile' || emote === 'marimba' || emote === 'salsa' || emote === 'diablada') &&
+      this.openWorld.people.hasNearbyPed()
+    ) {
+      this.openWorld.chaos.startDanceDuel(this.px, this.py, this.pz);
+      this.walletPlatica += 35;
+      this.callbacks.onWalletChange(35);
+      this.showCallout('DUELO DE BAILE GANADO +$35', '#EC4899');
+    }
     if (this.handFlagMesh) {
       this.handFlagMesh.parent?.remove(this.handFlagMesh);
       this.handFlagMesh = null;
@@ -1810,17 +2114,37 @@ export class CarondeletEngine {
       flag.position.set(0.02, -0.48, 0.14);
       this.playerRig.rightArm.add(flag);
       this.handFlagMesh = flag;
-      this.spawnParticleBurst(this.px, 2.0, this.pz, 18, [0xfacc15, 0x1d4ed8, 0xdc2626], 4.5);
+      this.spawnParticleBurst(this.px, this.py + 2.0, this.pz, 18, [0xfacc15, 0x1d4ed8, 0xdc2626], 4.5);
       this.audio.playStadiumHorn();
       this.showCallout('¡VIVA EL ECUADOR!', '#FACC15');
     } else if (emote === 'baile') {
-      this.spawnParticleBurst(this.px, 1.5, this.pz, 14, [0xfacc15, 0xec4899, 0x22c55e], 3.6);
+      this.spawnParticleBurst(this.px, this.py + 1.5, this.pz, 14, [0xfacc15, 0xec4899, 0x22c55e], 3.6);
       this.audio.playOnomatopoeia('aplauso');
-      this.showCallout('¡A BAILAR, VECI!', '#F472B6');
-    } else {
-      this.spawnParticleBurst(this.px, 1.8, this.pz, 10, [0x38bdf8, 0xfacc15], 3.0);
+      this.showCallout('¡SANJUANITO!', '#F472B6');
+    } else if (emote === 'marimba') {
+      this.spawnParticleBurst(this.px, this.py + 1.5, this.pz, 16, [0x10b981, 0xfacc15], 3.8);
+      this.audio.playOnomatopoeia('aplauso');
+      this.showCallout('¡MARIMBA!', '#10B981');
+    } else if (emote === 'salsa') {
+      this.spawnParticleBurst(this.px, this.py + 1.5, this.pz, 16, [0xf97316, 0xfacc15], 4.0);
       this.audio.playPickup();
-      this.showCallout('¡ELE, QUÉ MÁS VECI!', '#38BDF8');
+      this.showCallout('¡SALSA CHOKE!', '#F97316');
+    } else if (emote === 'diablada') {
+      this.spawnParticleBurst(this.px, this.py + 1.8, this.pz, 18, [0xef4444, 0xfacc15], 4.4);
+      this.audio.playOnomatopoeia('boom');
+      this.showCallout('¡DIABLADA!', '#EF4444');
+    } else if (emote === 'gol') {
+      this.spawnParticleBurst(this.px, this.py + 2.0, this.pz, 20, [0x22c55e, 0xfacc15], 4.6);
+      this.audio.playStadiumHorn();
+      this.showCallout('¡GOOOOL!', '#22C55E');
+    } else if (emote === 'carioca') {
+      this.spawnParticleBurst(this.px, this.py + 1.6, this.pz, 24, [0xffffff, 0xbae6fd, 0xa855f7], 5.2);
+      this.audio.playPickup();
+      this.showCallout('¡CARNAVAL!', '#A855F7');
+    } else {
+      this.spawnParticleBurst(this.px, this.py + 1.8, this.pz, 10, [0x38bdf8, 0xfacc15], 3.0);
+      this.audio.playPickup();
+      this.showCallout('¡QUÉ MÁS VECI!', '#38BDF8');
     }
     void hapticTap('light');
     // 1.2 Street Photographer snaps a photo when you perform an emote!
@@ -3220,6 +3544,7 @@ export class CarondeletEngine {
     historicalAudio.setMuted(next);
     streetVoiceEngine.setMuted(next);
     ecuadorRadio.setMuted(next);
+    ambientDrivingAudio.setMuted(next);
     return next;
   }
 
@@ -4552,8 +4877,66 @@ export class CarondeletEngine {
     this.followSun();
     this.placeLandmarkTargets(era.venue);
     if (this.openWorld) {
+      // Cinematic Slow-Motion on Mega-Ramp stunts
+      if (this.slowMoTimer > 0) {
+        this.slowMoTimer = Math.max(0, this.slowMoTimer - dt);
+        dt *= 0.38;
+      }
       const pSpeed = Math.hypot(this.pvx, this.pvz);
-      this.openWorld.update(dt, this.elapsed, _v1.set(this.px, this.py, this.pz), this.pFacing, pSpeed);
+      this.openWorld.update(dt, this.elapsed, _v1.set(this.px, this.py, this.pz), this.pFacing, pSpeed, this.pvx, this.pvz);
+      this.openWorld.chaos.update(dt, this.elapsed, this.px, this.pz, this.openWorldHour, {
+        onDamaScare: () => {
+          this.walletPlatica += 40;
+          this.callbacks.onWalletChange(40);
+          this.openWorld?.people.notifyCommotion(this.px, this.pz, 18);
+          this.audio.playOnomatopoeia('sirena');
+          this.showCallout('SOBREVIVISTE A LA DAMA TAPADA +$40', '#38BDF8');
+          this.emitHud(true);
+        },
+        onDisasterSurvive: () => {
+          this.walletPlatica += 120;
+          this.callbacks.onWalletChange(120);
+          this.audio.playPickup();
+          this.showCallout('SOBREVIVISTE A LA ERUPCIÓN +$120', '#10B981');
+          this.emitHud(true);
+        },
+      });
+
+      // Mega-Ramp slow-motion stunt launch
+      if (this.isDriving()) {
+        const ramp = this.openWorld.chaos.checkMegaRamp(this.px, this.pz, pSpeed);
+        if (ramp) {
+          const boost = this.openWorld.chaos.cheats.lunarGravity || this.openWorld.chaos.cheats.superLaunch ? 1.45 : 1;
+          this.pvy = 16.5 * boost;
+          this.grounded = false;
+          this.slowMoTimer = 2.0;
+          this.walletPlatica += 40;
+          this.callbacks.onWalletChange(40);
+          this.audio.playStadiumHorn();
+          this.spawnParticleBurst(this.px, this.py + 1.2, this.pz, 26, [0xfacc15, 0xf97316, 0x38bdf8], 5.5);
+          this.showCallout(`VUELO DEL CÓNDOR · ${ramp.name.toUpperCase()} +$40`, '#FACC15');
+          this.emitHud(true);
+        }
+      }
+
+      // Party Mode (5934): keep nearby crowd dancing
+      if (this.openWorld.chaos.cheats.partyMode) {
+        this.partyPulse -= dt;
+        if (this.partyPulse <= 0) {
+          this.partyPulse = 2.4;
+          this.openWorld.people.notifyEmote(this.px, this.pz);
+        }
+      }
+
+      // Lunar Gravity (5931): soft floating air-time
+      if (this.openWorld.chaos.cheats.lunarGravity && !this.grounded && this.pvy < 0) {
+        this.pvy *= Math.exp(-2.4 * dt);
+      }
+
+      // Earthquake camera tremor during Cotopaxi Eruption
+      if (this.openWorld.chaos.disasterTimer > 0) {
+        this.cameraTrauma = Math.max(this.cameraTrauma, 0.45);
+      }
 
       // Progressive Day/Night cycle & regional weather in Open World
       this.openWorldHour = (this.openWorldHour + dt / 25) % 24;
@@ -4567,26 +4950,162 @@ export class CarondeletEngine {
         raining: dn.raining,
       };
       this.isRaining = dn.raining;
-      this.scene.background = dn.skyColor;
-      (this.scene.fog as THREE.FogExp2).color.copy(dn.fogColor);
-      this.keyLight.intensity = dn.sunIntensity;
-      this.hemiLight.intensity = dn.hemiIntensity;
-      this.openWorld.traffic.setNightFactor(dn.nightFactor);
+      if (this.scene.background instanceof THREE.Color) {
+        this.scene.background.copy(dn.skyColor);
+      } else {
+        this.scene.background = dn.skyColor.clone();
+      }
+      const fog = this.scene.fog as THREE.FogExp2;
+      fog.color.copy(dn.fogColor);
+      const targetFog =
+        (region === 'amazonia' ? 0.0027 : region === 'costa' || region === 'galapagos' ? 0.0017 : 0.0022) +
+        (dn.raining ? 0.00045 : 0);
+      fog.density += (targetFog - fog.density) * Math.min(1, dt * 2);
+      // Ride moving Andean Train or Chiva roof when standing on top
+      const plat = this.openWorld.attractions.ridePlatformDelta(this.px, this.py, this.pz);
+      if (plat && !this.isDriving()) {
+        this.px += plat.dx * dt;
+        this.pz += plat.dz * dt;
+        this.py = plat.y;
+        this.grounded = true;
+      }
+
+      // Active Ecuador calendar event countdown (Apagón / Carnaval / Año Viejo)
+      if (this.ecuadorEventTimer > 0) {
+        this.ecuadorEventTimer -= dt;
+        if (this.ecuadorEventTimer <= 0) {
+          this.activeEcuadorEvent = 'none';
+          this.blackoutDark = false;
+        }
+      }
+      const isApagon = this.activeEcuadorEvent === 'apagon';
+      this.keyLight.intensity = isApagon ? 0.08 : dn.sunIntensity;
+      this.hemiLight.intensity = isApagon ? 0.14 : dn.hemiIntensity;
+      this.openWorld.sky.update(this.px, this.pz, dn.hour, isApagon ? 1 : dn.nightFactor, dn.fogColor, dn.raining);
+      this.openWorld.stalls.setNightFactor(isApagon ? 0 : dn.nightFactor);
+      this.openWorld.traffic.setNightFactor(isApagon ? 1 : dn.nightFactor);
+      if (this.playerVehicleBeams) {
+        this.playerVehicleBeams.visible = dn.nightFactor > 0.35;
+      }
+
+      // Procedural engine RPM, drift screech, Chapa siren & regional ambient audio
+      ambientDrivingAudio.update({
+        vehicle: this.freeRoamVehicle,
+        speedMps: pSpeed,
+        drifting: this.isDriving() && (this.vehicleBrake || this.keysHeld.has('Space')),
+        wantedStars: this.openWorld.wanted.getStars(),
+        region,
+        raining: dn.raining,
+        elapsed: this.elapsed,
+      });
+
+      // Spin Helicopter rotor & handle vertical flight + Boat water wake
+      if (this.freeRoamVehicle === 'helicopter' && this.playerBike) {
+        const rotor = this.playerBike.getObjectByName('HELI_ROTOR');
+        if (rotor) rotor.rotation.y += dt * 22;
+        const ascend = this.vehicleGas || this.keysHeld.has('Space') || this.keysHeld.has('ShiftLeft');
+        const descend = this.vehicleBrake || this.keysHeld.has('ControlLeft');
+        const ground = this.openWorld.groundY(this.px, this.pz, this.py);
+        const climb = ascend ? 14 : descend ? -12 : 0;
+        this.py = clamp(this.py + climb * dt, ground + 0.5, ground + 95);
+        this.pvy = 0;
+        this.grounded = this.py <= ground + 0.7;
+      } else if (this.freeRoamVehicle === 'boat') {
+        const waterY = this.openWorld.waterAt(this.px, this.pz);
+        if (waterY !== null) {
+          this.py = waterY - 0.12;
+          this.grounded = true;
+          if (pSpeed > 5 && Math.random() < 0.65) {
+            this.spawnParticleBurst(
+              this.px - Math.sin(this.driveHeading) * 2.4,
+              waterY + 0.1,
+              this.pz - Math.cos(this.driveHeading) * 2.4,
+              2,
+              [0xffffff, 0xbae6fd],
+              2.2,
+            );
+          }
+        }
+      }
+      // Road dust / rain splash / damaged hood smoke while driving
+      if (this.isDriving() && this.freeRoamVehicle !== 'helicopter' && this.freeRoamVehicle !== 'boat' && this.grounded) {
+        if (pSpeed > 11 && Math.random() < (dn.raining ? 0.45 : 0.25)) {
+          this.spawnParticleBurst(
+            this.px - Math.sin(this.driveHeading) * 1.4,
+            this.py + 0.18,
+            this.pz - Math.cos(this.driveHeading) * 1.4,
+            1,
+            dn.raining ? [0xbae6fd, 0xe0f2fe] : [0xd6c7a9, 0xa89f8d],
+            1.6,
+          );
+        }
+        if (this.vehicleHealth < 55 && Math.random() < 0.28) {
+          this.spawnParticleBurst(
+            this.px + Math.sin(this.driveHeading) * 1.2,
+            this.py + 1.05,
+            this.pz + Math.cos(this.driveHeading) * 1.2,
+            1,
+            [0x475569, 0x94a3b8],
+            1.2,
+          );
+        }
+      }
+
+      // Dynamic FOV for crisp speed sensation while driving (zero GPU cost)
+      const targetFov = this.isDriving() ? 46 + clamp((pSpeed - 6) * 0.55, 0, 12) : 46;
+      if (Math.abs(this.camera.fov - targetFov) > 0.05) {
+        this.camera.fov += (targetFov - this.camera.fov) * Math.min(1, dt * 5);
+        this.camera.updateProjectionMatrix();
+      }
+
+      // Adaptive Resolution Scaling (DRS) to prevent frame drops at high speed
+      this.smoothedFrameMs += (dt * 1000 - this.smoothedFrameMs) * 0.08;
+      this.drsCooldown -= dt;
+      if (!this.isSoftwareGl && this.drsCooldown <= 0) {
+        const maxDpr = Math.min(window.devicePixelRatio || 1, 1.5);
+        if (this.smoothedFrameMs > 25 && this.currentDpr > 0.85) {
+          this.currentDpr = Math.max(0.85, Math.round((this.currentDpr - 0.15) * 100) / 100);
+          this.renderer.setPixelRatio(this.currentDpr);
+          this.drsCooldown = 2.0;
+        } else if (this.smoothedFrameMs < 15.5 && this.currentDpr < maxDpr) {
+          this.currentDpr = Math.min(maxDpr, Math.round((this.currentDpr + 0.1) * 100) / 100);
+          this.renderer.setPixelRatio(this.currentDpr);
+          this.drsCooldown = 3.0;
+        }
+      }
 
       // Street Gig (Encargo) arrival check
-      if (this.activeGig) {
+      if (this.activeGig && this.activeGig.kind !== 'photo_quest') {
         const distGig = Math.hypot(this.activeGig.tx - this.px, this.activeGig.tz - this.pz);
         if (distGig < 26) {
-          const reward = this.activeGig.reward;
-          const targetName = this.activeGig.targetName;
-          this.activeGig = null;
-          this.walletPlatica += reward;
-          this.stats.platica += reward;
-          this.callbacks.onWalletChange(reward);
-          this.audio.playPickup();
-          this.spawnParticleBurst(this.px, this.py + 1.5, this.pz, 22, [0x10b981, 0xfacc15], 4.5);
-          this.showCallout(`¡ENCARGO COMPLETADO EN ${targetName.toUpperCase()}! +$${reward}`, '#10B981');
-          this.emitHud(true);
+          if (this.activeGig.kind === 'bus_route' && this.activeGig.stopsLeft > 1) {
+            const nextStop =
+              WORLD_VENUES.find((v) => {
+                const d = Math.hypot(v.x - this.px, v.z - this.pz);
+                return d > 160 && d < 900;
+              }) ?? WORLD_VENUES[0];
+            this.activeGig.stopsLeft = 1;
+            this.activeGig.tx = nextStop.x;
+            this.activeGig.tz = nextStop.z;
+            this.activeGig.targetName = nextStop.name;
+            this.activeGig.title = `Parada 2/2: ${nextStop.name}`;
+            this.openWorld.gps.setTarget(nextStop.x, nextStop.z, 0x38bdf8);
+            this.audio.playPickup();
+            this.showCallout(`PASAJEROS ARRIBA · SIGUIENTE: ${nextStop.name.toUpperCase()}`, '#38BDF8');
+            this.emitHud(true);
+          } else {
+            const reward = this.activeGig.reward;
+            const targetName = this.activeGig.targetName;
+            this.activeGig = null;
+            this.openWorld.gps.clear();
+            this.walletPlatica += reward;
+            this.stats.platica += reward;
+            this.callbacks.onWalletChange(reward);
+            this.audio.playPickup();
+            this.spawnParticleBurst(this.px, this.py + 1.5, this.pz, 22, [0x10b981, 0xfacc15], 4.5);
+            this.showCallout(`¡ENCARGO COMPLETADO EN ${targetName.toUpperCase()}! +$${reward}`, '#10B981');
+            this.emitHud(true);
+          }
         }
       }
     } else {
@@ -5079,9 +5598,9 @@ export class CarondeletEngine {
         wading,
         inAir: !this.grounded && !swimming,
         dashing: this.dashTimer > 0,
-        cheering: pose === 'saludo' || pose === 'guitarra' || emote === 'saludo' || emote === 'bandera',
-        celebratingGoal: pose === 'gol',
-        dancing: pose === 'baile' || emote === 'baile',
+        cheering: pose === 'saludo' || pose === 'guitarra' || emote === 'saludo' || emote === 'bandera' || emote === 'carioca',
+        celebratingGoal: pose === 'gol' || emote === 'gol' || emote === 'diablada',
+        dancing: pose === 'baile' || emote === 'baile' || emote === 'marimba' || emote === 'salsa',
         baseScale: 1.05,
       });
     }
@@ -5144,7 +5663,21 @@ export class CarondeletEngine {
     const v = this.freeRoamVehicle;
     const isCarLike = v === 'kart' || v === 'taxi' || v === 'pickup' || v === 'bus';
     const speedMult =
-      v === 'moto' ? 4.5 : v === 'taxi' ? 4.3 : v === 'pickup' ? 3.9 : v === 'bus' ? 3.2 : v === 'kart' ? 3.6 : 2.4;
+      v === 'helicopter'
+        ? 5.6
+        : v === 'boat'
+          ? 4.4
+          : v === 'moto'
+            ? 4.5
+            : v === 'taxi'
+              ? 4.3
+              : v === 'pickup'
+                ? 3.9
+                : v === 'bus'
+                  ? 3.2
+                  : v === 'kart'
+                    ? 3.6
+                    : 2.4;
     const turbo = this.vehicleGas || this.keysHeld.has('ShiftLeft') || this.keysHeld.has('ShiftRight');
     const brake = this.vehicleBrake || this.keysHeld.has('Space');
     const steering = len > 0.05;
@@ -5171,8 +5704,15 @@ export class CarondeletEngine {
 
   private moveVehicle(dt: number): { x: number; z: number } {
     const world = this.openWorld!;
+    if (this.freeRoamVehicle === 'helicopter') {
+      const nx = clamp(this.px + this.pvx * dt, -1620, 880);
+      const nz = clamp(this.pz + this.pvz * dt, -820, 1420);
+      return { x: nx, z: nz };
+    }
+    world.dry = this.freeRoamVehicle !== 'boat';
     const intended = Math.hypot(this.pvx, this.pvz) * dt;
-    const steps = Math.max(1, Math.ceil(intended / 0.25));
+    const stepSize = this.driveSpeed > 15 ? 0.65 : 0.35;
+    const steps = Math.min(5, Math.max(1, Math.ceil(intended / stepSize)));
     const h = dt / steps;
     let x = this.px;
     let z = this.pz;
@@ -7721,6 +8261,11 @@ export class CarondeletEngine {
       isEndless: this.isEndless,
       isFreeRoam: this.isFreeRoam,
       freeRoamVehicle: this.freeRoamVehicle,
+      vehicleSpeedKmh: this.isDriving() ? Math.round(Math.hypot(this.pvx, this.pvz) * 3.6) : 0,
+      vehicleGear: this.isDriving()
+        ? Math.min(5, Math.max(1, Math.floor((Math.hypot(this.pvx, this.pvz) * 3.6) / 22) + 1))
+        : 0,
+      vehicleHealth: Math.round(this.vehicleHealth),
       wanted: this.openWorld ? this.openWorld.wanted.snapshot() : null,
       radio: this.isFreeRoam ? ecuadorRadio.getState() : null,
       timeOfDay: this.dayNightSummary,
@@ -7732,12 +8277,29 @@ export class CarondeletEngine {
               return found ? `Subirse a ${found.label} (F)` : null;
             })()
           : null,
+      nearbyStallPrompt: this.openWorld
+        ? (() => {
+            const stall = this.openWorld.stalls.findNearbyStall(this.px, this.pz);
+            return stall ? `${stall.dishOrService} ($${stall.cost})` : null;
+          })()
+        : null,
+      nearbyAttractionPrompt: this.openWorld
+        ? (this.openWorld.attractions.findPrompt(this.px, this.pz)?.label ?? null)
+        : null,
+      nearbyChaosPrompt: this.openWorld
+        ? (this.openWorld.chaos.findPrompt(this.px, this.pz, this.openWorldHour)?.label ?? null)
+        : null,
+      activeEcuadorEvent: this.activeEcuadorEvent,
+      viral: this.openWorld ? this.openWorld.chaos.getViralState() : null,
+      disasterActive: Boolean(this.openWorld && this.openWorld.chaos.disasterTimer > 0),
+      slowMoActive: this.slowMoTimer > 0,
       activeGig: this.activeGig
         ? {
             title: this.activeGig.title,
             targetName: this.activeGig.targetName,
             distanceM: Math.round(Math.hypot(this.activeGig.tx - this.px, this.activeGig.tz - this.pz)),
             reward: this.activeGig.reward,
+            kind: this.activeGig.kind,
           }
         : null,
       nearBall: this.nearBall,
@@ -7781,7 +8343,16 @@ export class CarondeletEngine {
         return this.isRaining ? 'Sierra · Llovizna Andina' : 'Sierra · Aire Andino';
       })(),
       postcardPose: this.postcardPose,
-      openWorld: this.openWorld ? { ...this.openWorld.snapshot(this.px, this.pz), x: this.px, z: this.pz, facing: this.pFacing } : null,
+      openWorld: this.openWorld
+        ? {
+            ...this.openWorld.snapshot(this.px, this.pz),
+            x: this.px,
+            z: this.pz,
+            facing: this.pFacing,
+            gigTarget: this.activeGig ? { x: this.activeGig.tx, z: this.activeGig.tz } : null,
+            chapaUnits: this.openWorld.wanted.getUnitPositions(),
+          }
+        : null,
       minimap:
         !this.openWorld && this.phase === 'playing' && !this.activeDialogue && !this.cutscene
           ? {
