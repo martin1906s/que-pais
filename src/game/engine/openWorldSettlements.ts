@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { BuildSteps } from './glbLandmarks';
 import { CAUSEWAY, ISLAND, WORLD_ROADS, WORLD_VENUES, coastX, type WorldRegion } from './openWorldLayout';
+import { METRO_STATIONS } from './openWorldTransit';
 import { ROAD_HALF, TOWN_ZONES, surfaceAt, townAt, type TownStyle, type TownZone } from './openWorldZones';
 
 export interface Block {
@@ -312,7 +313,8 @@ const inside = (site: Site, x: number, z: number): boolean => x >= site.x0 && x 
 const taken = (plots: Plot[], x: number, z: number, r: number): boolean => plots.some((p) => Math.hypot(p.x - x, p.z - z) < p.r + r);
 
 const inVenue = (x: number, z: number, grow: number): boolean =>
-  WORLD_VENUES.some((v) => Math.abs(x - v.x) < v.halfX + grow && z > v.z + v.zMin - grow && z < v.z + v.zMax + grow);
+  WORLD_VENUES.some((v) => Math.abs(x - v.x) < v.halfX + grow && z > v.z + v.zMin - grow && z < v.z + v.zMax + grow) ||
+  METRO_STATIONS.some((st) => Math.hypot(x - st.x, z - st.z) < 16 + grow);
 
 const onCauseway = (x: number, z: number, grow: number): boolean =>
   x > CAUSEWAY.minX - grow && x < CAUSEWAY.maxX + grow && Math.abs(z - CAUSEWAY.z) < CAUSEWAY.halfWidth + grow;

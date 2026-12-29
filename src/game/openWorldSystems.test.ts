@@ -251,7 +251,12 @@ test('Metro de Quito (subterranean), Articulated Trolebus corridor, Panamericana
   }
   assert.ok(roadDistance(TECNICAR_GARAGE_POS.x, TECNICAR_GARAGE_POS.z) >= 10.0, 'TecniCar garage sits in road');
   const transit = new OpenWorldTransit(() => 0);
-  assert.equal(transit.findPrompt(-34, 18)?.kind, 'metro');
+  assert.equal(transit.findPrompt(-34, 18)?.kind, 'metro_enter');
+  const plat = transit.enterMetroStation('san_francisco');
+  assert.ok(plat !== null, 'enterMetroStation should return underground platform spawn');
+  assert.ok(plat!.y < -8.0, 'underground platform should sit at subterranean depth');
+  assert.ok(transit.metroPlatformStandAt('san_francisco', plat!.x, plat!.z) !== null);
+  assert.equal(transit.findPrompt(plat!.x, plat!.z, 'san_francisco')?.kind, 'metro');
   const next = transit.boardMetroAt('san_francisco');
   assert.equal(next.id, 'la_carolina');
   assert.equal(transit.metroY, METRO_TUNNEL_DEPTH);

@@ -40,7 +40,7 @@ const MAX_MOUNTED = LOW_POWER ? 3 : 4;
 const KEEP_BONUS = 30;
 const NPC_RANGE = 24;
 const FRAME_BUDGET_MS = 4;
-const BOOST_BUDGET_MS = 40;
+const BOOST_BUDGET_MS = 120;
 const BLOCK_CELL = 0.4;
 const REVEAL_PER_FRAME = 3;
 const VISITED_KEY = 'carondelet_openworld_visited';
@@ -206,6 +206,7 @@ export class OpenWorld {
   private current: VenueTheme | null = 'carondelet';
   private disposed = false;
   dry = false;
+  activeMetroStationId: string | null = null;
   private boost = true;
   private frame = 0;
   private lastPlayerX = 0;
@@ -338,6 +339,18 @@ export class OpenWorld {
     }
     if (this.boost && !this.job && !this.terrain.busy) {
       this.boost = false;
+      // Warm up all dynamic world layers once before revealing the scene so nothing pops in late
+      this.people.update(0.016, elapsed, player, playerYaw, inMotorVehicle, raining);
+      this.traffic.update(0.016, player, playerYaw, playerSpeed);
+      this.wanted.update(0.016, elapsed, player, playerYaw, playerSpeed);
+      this.gps.update(player.x, player.y, player.z, elapsed, terrainHeight);
+      this.attractions.update(0.016, elapsed, player.x, player.z, vx, vz, this.deps.onStreetGoal);
+      this.transit.update(0.016, elapsed, player.x, player.z, playerSpeed, this.deps.onTollSmash, player.y);
+      this.lore.update(0.016, elapsed);
+      this.birds.update(0.016, elapsed, player.x, player.y, player.z, playerSpeed, false);
+      this.lastPlayerX = player.x;
+      this.lastPlayerZ = player.z;
+      this.destructibles.update(0.016, player.x, player.y, player.z, vx, vz, inMotorVehicle, this.onDestructibleHit);
       this.resolveReady();
     }
   }
@@ -448,9 +461,14 @@ export class OpenWorld {
       npcs,
       decorVisible: true,
     };
-    while (hidden.length) {
-      for (const o of hidden.splice(0, REVEAL_PER_FRAME)) o.visible = true;
-      yield 'wait';
+    if (this.boost) {
+      for (const o of hidden) o.visible = true;
+      hidden.length = 0;
+    } else {
+      while (hidden.length) {
+        for (const o of hidden.splice(0, REVEAL_PER_FRAME)) o.visible = true;
+        yield 'wait';
+      }
     }
     slot.silhouette.visible = false;
     slot.mounted = mounted;
@@ -481,7 +499,12 @@ export class OpenWorld {
       npcGroup.traverse((o) => {
         const mesh = o as THREE.Mesh;
         if (!mesh.isMesh) return;
-        if (mesh.geometry !== mounted.decor.floorGeometry && mesh.geometry !== mounted.decor.curbGeometry) {
+        if (
+          mesh.geometry &&
+          !mesh.geometry.userData?.sharedAsset &&
+          mesh.geometry !== mounted.decor.floorGeometry &&
+          mesh.geometry !== mounted.decor.curbGeometry
+        ) {
           mesh.geometry.dispose();
         }
         if ((mesh as THREE.InstancedMesh).isInstancedMesh) (mesh as THREE.InstancedMesh).dispose();
@@ -510,6 +533,9 @@ export class OpenWorld {
   }
 
   standAt(x: number, z: number, fromY: number, reach: number): number | null {
+    if (this.activeMetroStationId) {
+      return this.transit.metroPlatformStandAt(this.activeMetroStationId, x, z);
+    }
     if (x < WORLD_BOUNDS.minX || x > WORLD_BOUNDS.maxX || z < WORLD_BOUNDS.minZ || z > WORLD_BOUNDS.maxZ) return null;
     const slot = this.slotAt(x, z);
     const ground = terrainHeight(x, z);
@@ -574,6 +600,10 @@ export class OpenWorld {
   }
 
   cameraFloor(x: number, z: number): number {
+    if (this.activeMetroStationId) {
+      const floor = this.transit.metroPlatformStandAt(this.activeMetroStationId, x, z);
+      return (floor ?? terrainHeight(x, z) - 8.65) + 0.55;
+    }
     return terrainHeight(x, z) + 0.6;
   }
 

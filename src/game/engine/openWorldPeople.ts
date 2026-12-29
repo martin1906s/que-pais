@@ -149,6 +149,7 @@ function getUmbrellaAssets(): UmbrellaAssets {
       const merged = mergeGeometries([handleBase, shaftBase, canopy, tipBase], false);
       canopy.dispose();
       if (!merged) throw new Error('Failed to merge umbrella geometry');
+      merged.userData.sharedAsset = true;
       return merged;
     });
 
@@ -157,13 +158,16 @@ function getUmbrellaAssets(): UmbrellaAssets {
     tipBase.dispose();
     canopyTemplate.dispose();
 
+    const umbrellaMat = new THREE.MeshStandardMaterial({
+      vertexColors: true,
+      roughness: 0.55,
+      side: THREE.DoubleSide,
+    });
+    umbrellaMat.userData.sharedAsset = true;
+
     sharedUmbrellaAssets = {
       geometries,
-      material: new THREE.MeshStandardMaterial({
-        vertexColors: true,
-        roughness: 0.55,
-        side: THREE.DoubleSide,
-      }),
+      material: umbrellaMat,
     };
   }
   return sharedUmbrellaAssets;

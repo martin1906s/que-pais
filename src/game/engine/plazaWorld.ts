@@ -144,9 +144,9 @@ export function buildPlazaWorld(
       color: 0x135a7a,
       bumpMap: waterBump,
       bumpScale: 0.16,
-      roughness: 0.1,
-      metalness: 0.72,
-      envMapIntensity: 1.35,
+      roughness: 0.12,
+      metalness: 0.65,
+      envMapIntensity: 1.4,
     }),
     stucco: new THREE.MeshStandardMaterial({
       color: 0xffffff,
@@ -233,6 +233,11 @@ export function buildPlazaWorld(
       emissiveIntensity: 1.35,
     }),
   };
+
+  // Protect shared plaza materials from disposal when venues switch or unmount
+  for (const mat of Object.values(mats)) {
+    mat.userData.sharedAsset = true;
+  }
 
   // The cobble scan is a dark, muddy grey-brown: lift it toward sunlit andesite.
   mats.cobble.color.setRGB(1.2, 1.18, 1.16);

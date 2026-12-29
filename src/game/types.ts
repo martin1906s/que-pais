@@ -26,6 +26,8 @@ export type MissionMode =
 
 export type CameraMode = 'free' | 'first';
 
+export type VehicleGear = 'R' | 1 | 2 | 3 | 4;
+
 export type EnemyArchetype = 'pipon' | 'troll' | 'contraloria';
 
 export type PortraitId =
@@ -401,7 +403,7 @@ export interface HudSnapshot {
   } | null;
   freeRoamVehicle?: 'foot' | 'bike' | 'kart' | 'taxi' | 'bus' | 'pickup' | 'moto' | 'helicopter' | 'boat';
   vehicleSpeedKmh?: number;
-  vehicleGear?: number;
+  vehicleGear?: VehicleGear;
   vehicleHealth?: number;
   wanted?: { stars: number; escaping: boolean; reason: string | null } | null;
   radio?: { stationId: string; stationName: string; freq: string; nowPlaying: string; color: string } | null;

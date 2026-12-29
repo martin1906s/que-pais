@@ -50,6 +50,7 @@ export interface AnimatedCharacterRig {
 }
 
 const SHADOW_GEO = new THREE.PlaneGeometry(1.1, 1.1);
+SHADOW_GEO.userData.sharedAsset = true;
 
 let _weave: THREE.CanvasTexture | null = null;
 let _straw: THREE.CanvasTexture | null = null;
@@ -207,7 +208,11 @@ const sharedSlotMaterials = new Map<Slot, THREE.MeshStandardMaterial>();
 
 function sharedSlotMaterial(slot: Slot): THREE.MeshStandardMaterial {
   let mat = sharedSlotMaterials.get(slot);
-  if (!mat) sharedSlotMaterials.set(slot, (mat = createSlotMaterial(slot, false)));
+  if (!mat) {
+    mat = createSlotMaterial(slot, false);
+    mat.userData.sharedAsset = true;
+    sharedSlotMaterials.set(slot, mat);
+  }
   return mat;
 }
 

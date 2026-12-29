@@ -32,6 +32,10 @@ function loadHdVehiclesPack(): Promise<THREE.Object3D | null> {
   return hdVehiclesCache;
 }
 
+export function preloadHdVehicles(): Promise<unknown> {
+  return loadHdVehiclesPack();
+}
+
 function disposeNonSharedObjects(objects: readonly THREE.Object3D[]): void {
   const geos = new Set<THREE.BufferGeometry>();
   const mats = new Set<THREE.Material>();
@@ -52,12 +56,15 @@ function disposeNonSharedObjects(objects: readonly THREE.Object3D[]): void {
   for (const m of mats) m.dispose();
 }
 
-const HD_VEHICLE_NODE_MAP: Partial<Record<EcuadorVehicleKind | 'kart', string>> = {
+const HD_VEHICLE_NODE_MAP: Partial<Record<EcuadorVehicleKind | 'kart' | 'bike', string>> = {
   taxi: 'TaxiQuito_HD',
   pickup: 'Camioneta4x4_HD',
   bus: 'ChivaRumbera_HD',
   helicopter: 'HelicopteroTricolor_HD',
   kart: 'CocheMadera_HD',
+  moto: 'MotoEcuatoriana_HD',
+  boat: 'LanchaCostera_HD',
+  bike: 'BicicletaUrbana_HD',
 };
 
 /**
@@ -118,7 +125,7 @@ function mountHdVehicleModel(root: THREE.Group, src: THREE.Object3D): void {
   }
 }
 
-function attachHdVehicleAsync(root: THREE.Group, kind: EcuadorVehicleKind | 'kart', isPolice: boolean): void {
+function attachHdVehicleAsync(root: THREE.Group, kind: EcuadorVehicleKind | 'kart' | 'bike', isPolice: boolean): void {
   if (isPolice) return;
   const nodeName = HD_VEHICLE_NODE_MAP[kind];
   if (!nodeName) return;
@@ -277,12 +284,12 @@ export function getVehicleDisplayName(kind: EcuadorVehicleKind): string {
  * Builds a lightweight, stylized 3D Ecuadorian vehicle mesh with night headlights.
  */
 export function buildEcuadorVehicleMesh(
-  kind: EcuadorVehicleKind | 'kart',
+  kind: EcuadorVehicleKind | 'kart' | 'bike',
   isPolice = false,
   useHd = false,
 ): { root: THREE.Group; headlights: THREE.MeshBasicMaterial; beams: THREE.Group } {
   const root = new THREE.Group();
-  root.userData.kind = kind === 'moto' ? 'bike' : 'kart';
+  root.userData.kind = kind === 'moto' || kind === 'bike' ? 'bike' : 'kart';
   const wheelMeshes: THREE.Mesh[] = [];
   root.userData.wheels = wheelMeshes;
   const headlights = new THREE.MeshBasicMaterial({ color: 0xfef08a });
@@ -386,6 +393,27 @@ export function buildEcuadorVehicleMesh(
     motor.position.set(0, 0.62, -2.75);
     root.add(hull, bow, stripe, windshield, motor);
     addBeam(0, 0.85, 3.9, 10, 2.0);
+    if (useHd) attachHdVehicleAsync(root, 'boat', isPolice);
+    return { root, headlights, beams };
+  }
+
+  if (kind === 'bike') {
+    const frameMat = paint(0x0d9488);
+    const frame = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.42, 1.05), frameMat);
+    frame.position.set(0, 0.62, 0);
+    const handlebar = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.05, 0.06), darkMat);
+    handlebar.position.set(0, 0.98, 0.40);
+    const saddle = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.06, 0.24), darkMat);
+    saddle.position.set(0, 0.96, -0.22);
+    const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.06, 0.05), headlights);
+    lamp.position.set(0, 1.00, 0.44);
+    const tail = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.05, 0.04), tailMat);
+    tail.position.set(0, 0.74, -0.72);
+    root.add(frame, handlebar, saddle, lamp, tail);
+    addWheel(0, 0.35, 0.54, 0.35, 0.06);
+    addWheel(0, 0.35, -0.54, 0.35, 0.06);
+    addBeam(0, 0.96, 0.48, 4.8, 0.85);
+    if (useHd) attachHdVehicleAsync(root, 'bike', isPolice);
     return { root, headlights, beams };
   }
 
@@ -403,6 +431,7 @@ export function buildEcuadorVehicleMesh(
     addWheel(0, 0.34, 0.58, 0.32, 0.16);
     addWheel(0, 0.34, -0.58, 0.32, 0.16);
     addBeam(0, 0.86, 0.82, 6.2, 1.1);
+    if (useHd) attachHdVehicleAsync(root, 'moto', isPolice);
     return { root, headlights, beams };
   }
 

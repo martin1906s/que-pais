@@ -27,6 +27,15 @@ function loadOne(loader: GLTFLoader, url: string): Promise<THREE.Object3D | null
       url,
       (gltf) => {
         gltf.scene.updateMatrixWorld(true);
+        gltf.scene.traverse((o) => {
+          const m = o as THREE.Mesh;
+          if (!m.isMesh) return;
+          if (m.geometry) m.geometry.userData.sharedAsset = true;
+          const mats = Array.isArray(m.material) ? m.material : [m.material];
+          for (const mat of mats) {
+            if (mat) mat.userData.sharedAsset = true;
+          }
+        });
         resolve(gltf.scene);
       },
       undefined,
@@ -155,7 +164,10 @@ function buildPaletteMaterials(
         ...(emissive ? { emissive, emissiveIntensity } : {}),
       });
     }
-    if (!uniqueForFlash) sharedMatPool.set(key, mat);
+    if (!uniqueForFlash) {
+      mat.userData.sharedAsset = true;
+      sharedMatPool.set(key, mat);
+    }
     return mat;
   };
 
