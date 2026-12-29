@@ -721,6 +721,8 @@ export function GameHud({
 
           {hud.isFreeRoam && !hud.photoMode && (
             <>
+              {/* Música (pastilla desplegable) y barra de acciones en una sola fila */}
+              <div className="hud-topbar">
               <NowPlayingCard radio={vehicle ? hud.radio : null} onNextRadio={onNextRadio} />
               <div className="hud-dock pointer-events-auto" role="toolbar" aria-label="Acciones del mundo abierto">
                 {hud.timeOfDay && (
@@ -823,6 +825,7 @@ export function GameHud({
                 >
                   <StopSign />
                 </button>
+              </div>
               </div>
             </>
           )}

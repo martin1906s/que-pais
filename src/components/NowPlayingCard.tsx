@@ -1,4 +1,4 @@
-import { ChevronUp, Pause, Play, SkipForward } from 'lucide-react';
+import { ChevronDown, Pause, Play, SkipForward } from 'lucide-react';
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { ECUADOR_TRACKS, historicalAudio, type AudioPlaybackState } from '../game/historicalAudio';
 import type { HudSnapshot } from '../game/types';
@@ -17,9 +17,9 @@ const AUTO_CLOSE_MS = 6000;
 const PEEK_MS = 3500;
 
 /**
- * "Sonando ahora" plegable: empieza como una pastilla pequeña (disco + canción) y al
- * tocarla se despliega con la emisora y el botón de pausa / cambiar emisora.
- * Cuando cambia la canción se asoma abierta un momento y se vuelve a encoger.
+ * "Sonando ahora" desplegable: una pastilla pequeña (disco + ecualizador) que va junto a
+ * la barra de arriba; al tocarla cae debajo una tarjeta con la canción, la emisora y el
+ * botón de pausa / cambiar emisora. Cuando cambia la canción se asoma sola un momento.
  */
 export function NowPlayingCard({ radio, onNextRadio }: NowPlayingCardProps) {
   const [audio, setAudio] = useState<AudioPlaybackState>(() => historicalAudio.getState());
@@ -77,67 +77,49 @@ export function NowPlayingCard({ radio, onNextRadio }: NowPlayingCardProps) {
       className={`now-playing pointer-events-auto ${playing ? 'is-playing' : ''} ${open ? 'is-open' : ''}`}
       style={{ '--np-accent': accent } as CSSProperties}
     >
+      {/* Pastilla: disco + ecualizador (+ título corto en pantallas anchas) */}
       <button
         type="button"
-        className="now-playing-toggle"
+        className="now-playing-pill"
         onClick={toggle}
         aria-expanded={open}
-        aria-label={`${playing ? 'Sonando' : 'En pausa'}: ${title}. ${open ? 'Encoger' : 'Ver más'}`}
+        aria-label={`${playing ? 'Sonando' : 'En pausa'}: ${title}. ${open ? 'Cerrar' : 'Ver canción'}`}
       >
         <span className="now-playing-disc" aria-hidden="true">
           <span className="now-playing-disc-label" />
         </span>
-
-        {/* Pastilla encogida: ecualizador + título corto */}
-        <span className="now-playing-fold is-mini" aria-hidden="true">
-          <span className="now-playing-fold-inner">
-            <span className="now-playing-mini">
-              <span className="now-playing-eq">
-                <i /><i /><i /><i />
-              </span>
-              <span className="now-playing-mini-title">{title}</span>
-            </span>
-          </span>
+        <span className="now-playing-eq" aria-hidden="true">
+          <i /><i /><i /><i />
         </span>
-
-        {/* Desplegada: emisora / género completos */}
-        <span className="now-playing-fold is-full" aria-hidden="true">
-          <span className="now-playing-fold-inner">
-            <span className="now-playing-body">
-              <span className="now-playing-kicker">
-                <span className="now-playing-eq">
-                  <i /><i /><i /><i />
-                </span>
-                {onRadio ? 'En la radio' : playing ? 'Sonando ahora' : 'En pausa'}
-                <ChevronUp className="now-playing-chev" />
-              </span>
-              <span key={title} className="now-playing-title">{title}</span>
-              <span className="now-playing-sub">{subtitle}</span>
-            </span>
-          </span>
-        </span>
+        <span className="now-playing-mini-title" aria-hidden="true">{title}</span>
+        <ChevronDown className="now-playing-chev" aria-hidden="true" />
       </button>
 
-      <span className="now-playing-fold is-full is-action">
-        <span className="now-playing-fold-inner">
-          <button
-            type="button"
-            onClick={action}
-            tabIndex={open ? 0 : -1}
-            aria-hidden={!open}
-            className="now-playing-action"
-            aria-label={onRadio ? 'Cambiar de emisora' : playing ? 'Pausar música' : 'Reanudar música'}
-          >
-            {onRadio ? (
-              <SkipForward className="w-4 h-4" />
-            ) : playing ? (
-              <Pause className="w-4 h-4" />
-            ) : (
-              <Play className="w-4 h-4" />
-            )}
-          </button>
+      {/* Desplegable: canción completa, emisora y botón de acción */}
+      <div className="now-playing-drop" aria-hidden={!open}>
+        <span className="now-playing-body">
+          <span className="now-playing-kicker">
+            {onRadio ? 'En la radio' : playing ? 'Sonando ahora' : 'En pausa'}
+          </span>
+          <span key={title} className="now-playing-title">{title}</span>
+          <span className="now-playing-sub">{subtitle}</span>
         </span>
-      </span>
+        <button
+          type="button"
+          onClick={action}
+          tabIndex={open ? 0 : -1}
+          className="now-playing-action"
+          aria-label={onRadio ? 'Cambiar de emisora' : playing ? 'Pausar música' : 'Reanudar música'}
+        >
+          {onRadio ? (
+            <SkipForward className="w-4 h-4" />
+          ) : playing ? (
+            <Pause className="w-4 h-4" />
+          ) : (
+            <Play className="w-4 h-4" />
+          )}
+        </button>
+      </div>
     </div>
   );
 }
