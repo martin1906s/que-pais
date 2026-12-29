@@ -1,6 +1,7 @@
-import { ChevronDown, Pause, Play, SkipForward } from 'lucide-react';
+import { Pause, Play, Radio, SkipBack, SkipForward } from 'lucide-react';
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { ECUADOR_TRACKS, historicalAudio, type AudioPlaybackState } from '../game/historicalAudio';
+import { ecuadorRadio } from '../game/radio';
 import type { HudSnapshot } from '../game/types';
 import { SHELL_COLOR } from './CassettePlayer';
 import { uiTick } from './ui';
@@ -9,6 +10,8 @@ interface NowPlayingCardProps {
   /** Radio del vehículo; `null` cuando el jugador va a pie. */
   radio: HudSnapshot['radio'];
   onNextRadio?: () => void;
+  /** Canción siguiente (1) o anterior (-1) de la emisora. */
+  onSkip?: (step: 1 | -1) => void;
 }
 
 /** Tiempo que la tarjeta queda abierta sin tocarla antes de volver a encogerse. */
@@ -21,7 +24,7 @@ const PEEK_MS = 3500;
  * la barra de arriba; al tocarla cae debajo una tarjeta con la canción, la emisora y el
  * botón de pausa / cambiar emisora. Cuando cambia la canción se asoma sola un momento.
  */
-export function NowPlayingCard({ radio, onNextRadio }: NowPlayingCardProps) {
+export function NowPlayingCard({ radio, onNextRadio, onSkip }: NowPlayingCardProps) {
   const [audio, setAudio] = useState<AudioPlaybackState>(() => historicalAudio.getState());
   useEffect(() => historicalAudio.subscribe(setAudio), []);
   const [open, setOpen] = useState(false);
@@ -31,7 +34,11 @@ export function NowPlayingCard({ radio, onNextRadio }: NowPlayingCardProps) {
   const track = ECUADOR_TRACKS.find((t) => t.id === audio.currentTrackId) ?? ECUADOR_TRACKS[0];
   // Éxitos (MP3) y Noticias traen su propio texto; las emisoras sintetizadas tocan
   // pistas del repertorio, así que su título sale del reproductor.
-  const radioOwnsTitle = onRadio && (radio.stationId === 'exitos_fm' || radio.stationId === 'noticias_fm');
+  // Sin MP3 cargados, Éxitos suena con el repertorio: se muestra la canción y no el lema.
+  const radioOwnsTitle =
+    onRadio &&
+    (radio.stationId === 'noticias_fm' ||
+      (radio.stationId === 'exitos_fm' && ecuadorRadio.getLicensedSongs().length > 0));
   const title = radioOwnsTitle ? radio.nowPlaying : track.shortLabel ?? track.title;
   const subtitle = onRadio ? `${radio.freq} · ${radio.stationName}` : track.genre;
   const accent = onRadio ? radio.color : SHELL_COLOR[track.id];
@@ -65,6 +72,13 @@ export function NowPlayingCard({ radio, onNextRadio }: NowPlayingCardProps) {
     else window.clearTimeout(closeTimer.current);
   };
 
+  const skip = (step: 1 | -1) => {
+    uiTick();
+    if (onRadio) onSkip?.(step);
+    else historicalAudio.skipTrack(step);
+    if (open) scheduleClose(AUTO_CLOSE_MS);
+  };
+
   const action = () => {
     uiTick();
     if (onRadio) onNextRadio?.();
@@ -77,23 +91,33 @@ export function NowPlayingCard({ radio, onNextRadio }: NowPlayingCardProps) {
       className={`now-playing pointer-events-auto ${playing ? 'is-playing' : ''} ${open ? 'is-open' : ''}`}
       style={{ '--np-accent': accent } as CSSProperties}
     >
-      {/* Pastilla: disco + ecualizador (+ título corto en pantallas anchas) */}
-      <button
-        type="button"
-        className="now-playing-pill"
-        onClick={toggle}
-        aria-expanded={open}
-        aria-label={`${playing ? 'Sonando' : 'En pausa'}: ${title}. ${open ? 'Cerrar' : 'Ver canción'}`}
-      >
-        <span className="now-playing-disc" aria-hidden="true">
-          <span className="now-playing-disc-label" />
-        </span>
-        <span className="now-playing-eq" aria-hidden="true">
-          <i /><i /><i /><i />
-        </span>
-        <span className="now-playing-mini-title" aria-hidden="true">{title}</span>
-        <ChevronDown className="now-playing-chev" aria-hidden="true" />
-      </button>
+      {/* Pastilla: anterior · disco (abre la tarjeta) · siguiente */}
+      <div className="now-playing-pill">
+        <button type="button" className="now-playing-skip" onClick={() => skip(-1)} aria-label="Canción anterior">
+          <SkipBack aria-hidden="true" />
+        </button>
+        <button
+          type="button"
+          className="now-playing-toggle"
+          onClick={toggle}
+          aria-expanded={open}
+          aria-label={`${playing ? 'Sonando' : 'En pausa'}: ${title}. ${open ? 'Cerrar' : 'Ver canción'}`}
+        >
+          <span className="now-playing-disc" aria-hidden="true">
+            <span className="now-playing-disc-label" />
+          </span>
+          {/* Ecualizador y título solo caben en pantallas anchas */}
+          <span className="now-playing-wide" aria-hidden="true">
+            <span className="now-playing-eq">
+              <i /><i /><i /><i />
+            </span>
+            <span className="now-playing-mini-title">{title}</span>
+          </span>
+        </button>
+        <button type="button" className="now-playing-skip" onClick={() => skip(1)} aria-label="Canción siguiente">
+          <SkipForward aria-hidden="true" />
+        </button>
+      </div>
 
       {/* Desplegable: canción completa, emisora y botón de acción */}
       <div className="now-playing-drop" aria-hidden={!open}>
@@ -112,7 +136,7 @@ export function NowPlayingCard({ radio, onNextRadio }: NowPlayingCardProps) {
           aria-label={onRadio ? 'Cambiar de emisora' : playing ? 'Pausar música' : 'Reanudar música'}
         >
           {onRadio ? (
-            <SkipForward className="w-4 h-4" />
+            <Radio className="w-4 h-4 !fill-none" />
           ) : playing ? (
             <Pause className="w-4 h-4" />
           ) : (

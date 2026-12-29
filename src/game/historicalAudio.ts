@@ -13,6 +13,7 @@ import {
   type TrackScore,
   type VoiceStyle,
 } from './musicScores';
+import { getVolumes, onVolumeChange } from './volume';
 
 export type { EcuadorTrackId };
 
@@ -428,6 +429,12 @@ class HistoricalAudioController {
   };
 
   constructor() {
+    onVolumeChange(({ music }) => {
+      if (!this.ctx || !this.masterGain) return;
+      const now = this.ctx.currentTime;
+      this.masterGain.gain.cancelScheduledValues(now);
+      this.masterGain.gain.setTargetAtTime(MUSIC_GAIN * music, now, 0.02);
+    });
     // Detener audio inmediatamente si la app/pestaña pasa a segundo plano o se cierra
     if (typeof document !== 'undefined') {
       document.addEventListener('visibilitychange', () => {
@@ -495,9 +502,15 @@ class HistoricalAudioController {
   }
 
   public nextTrack(): void {
-    const idx = ECUADOR_TRACKS.findIndex((t) => t.id === this.state.currentTrackId);
-    const next = ECUADOR_TRACKS[(idx + 1) % ECUADOR_TRACKS.length];
-    this.playTrack(next.id);
+    this.skipTrack(1);
+  }
+
+  /** Canción siguiente (1) o anterior (-1); da la vuelta al llegar a un extremo. */
+  public skipTrack(step: 1 | -1, list: readonly EcuadorTrackId[] = ECUADOR_TRACKS.map((t) => t.id)): void {
+    const idx = list.indexOf(this.state.currentTrackId);
+    // Si la actual no está en la lista, «siguiente» empieza por la primera y «anterior» por la última.
+    const from = idx >= 0 ? idx : step === 1 ? -1 : 0;
+    this.playTrack(list[(from + step + list.length) % list.length]);
   }
 
   public stopAnthem(): void {
@@ -1011,7 +1024,7 @@ class HistoricalAudioController {
 
       const master = ctx.createGain();
       master.gain.setValueAtTime(0.0001, ctx.currentTime);
-      master.gain.linearRampToValueAtTime(MUSIC_GAIN, ctx.currentTime + (crossfading ? CROSSFADE_SEC : 0.05));
+      master.gain.linearRampToValueAtTime(Math.max(0.0001, MUSIC_GAIN * getVolumes().music), ctx.currentTime + (crossfading ? CROSSFADE_SEC : 0.05));
       if (typeof ctx.createDynamicsCompressor === 'function') {
         const comp = ctx.createDynamicsCompressor();
         comp.threshold.setValueAtTime(-14, ctx.currentTime);
@@ -1075,6 +1088,7 @@ class HistoricalAudioController {
     this.stopNarration();
     try {
       const utter = new SpeechSynthesisUtterance(clean);
+      utter.volume = getVolumes().sfx;
       const voice = this.pickSpanishVoice();
       if (voice) {
         utter.voice = voice;

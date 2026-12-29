@@ -81,6 +81,7 @@ interface GameHudProps {
   onGreetPed?: () => void;
   onProvokePed?: () => void;
   onNextRadio?: () => void;
+  onSkipRadioSong?: (step: 1 | -1) => void;
   onSelectRadio?: (station: RadioStationId) => void;
   onCycleTime?: () => void;
   onStartGig?: (kind: StreetGigKind) => void;
@@ -247,6 +248,7 @@ export function GameHud({
   onGreetPed,
   onProvokePed,
   onNextRadio,
+  onSkipRadioSong,
   onSelectRadio,
   onCycleTime,
   onStartGig,
@@ -723,13 +725,13 @@ export function GameHud({
             <>
               {/* Música (pastilla desplegable) y barra de acciones en una sola fila */}
               <div className="hud-topbar">
-              <NowPlayingCard radio={vehicle ? hud.radio : null} onNextRadio={onNextRadio} />
+              <NowPlayingCard radio={vehicle ? hud.radio : null} onNextRadio={onNextRadio} onSkip={onSkipRadioSong} />
               <div className="hud-dock pointer-events-auto" role="toolbar" aria-label="Acciones del mundo abierto">
                 {hud.timeOfDay && (
                   <button
                     type="button"
                     onClick={onCycleTime}
-                    className="hud-dock-btn"
+                    className="hud-dock-btn is-clock"
                     style={{ '--dock-accent': '#38bdf8' } as CSSProperties}
                     title="Cambiar hora"
                     aria-label={`Hora ${hud.timeOfDay.clockText}. Cambiar hora`}
@@ -783,7 +785,7 @@ export function GameHud({
                   <button
                     type="button"
                     onClick={onToggleFreeRoamVehicle}
-                    className={`hud-dock-btn is-icon ${vehicle ? 'is-on' : ''}`}
+                    className={`hud-dock-btn is-icon is-board ${vehicle ? 'is-on' : ''}`}
                     style={{ '--dock-accent': '#fb923c' } as CSSProperties}
                     title={vehicle ? 'Bajarse' : 'Subirse al vehículo'}
                     aria-label={vehicle ? 'Bajarse del vehículo' : 'Subirse al vehículo'}

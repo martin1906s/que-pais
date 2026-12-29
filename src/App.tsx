@@ -48,6 +48,7 @@ import type {
   VehicleGear,
   VenueTheme,
 } from './game/types';
+import { setVolumes } from './game/volume';
 
 function createInitialHud(save: SaveProgress): HudSnapshot {
   const era = ERAS[0];
@@ -176,6 +177,7 @@ export default function App() {
     setSave(updated);
     persistSaveProgress(updated);
     setHapticsEnabled(updated.hapticsEnabled);
+    setVolumes({ music: updated.musicVolume, sfx: updated.sfxVolume });
     engineRef.current?.setFpSensitivity(updated.fpSensitivity);
     engineRef.current?.setComfort({
       shakeStrength: updated.shakeStrength,
@@ -353,6 +355,7 @@ export default function App() {
     engine.setPet(initial.selectedPetId);
     engine.setArcadeCustomization(initial.kartColor, initial.kartNumber, initial.ecuavoleyTeamName);
     setHapticsEnabled(initial.hapticsEnabled);
+    setVolumes({ music: initial.musicVolume, sfx: initial.sfxVolume });
 
     const params = new URLSearchParams(window.location.search);
     if (params.get('autostart') === '1') {
@@ -582,6 +585,10 @@ export default function App() {
 
   const handleNextRadio = useCallback(() => {
     engineRef.current?.nextRadioStation();
+  }, []);
+
+  const handleSkipRadioSong = useCallback((step: 1 | -1) => {
+    engineRef.current?.skipRadioSong(step);
   }, []);
 
   const handleSelectRadio = useCallback((station: 'exitos_fm' | 'pasillos_fm' | 'fiesta_fm' | 'costa_fm' | 'noticias_fm' | 'off') => {
@@ -844,6 +851,7 @@ export default function App() {
           onGreetPed={handleGreetPed}
           onProvokePed={handleProvokePed}
           onNextRadio={handleNextRadio}
+          onSkipRadioSong={handleSkipRadioSong}
           onSelectRadio={handleSelectRadio}
           onCycleTime={handleCycleTime}
           onStartGig={handleStartGig}

@@ -9,6 +9,9 @@ import {
   Utensils,
   Zap,
 } from 'lucide-react';
+import { uiTick } from './ui';
+import { CompassBase, SunKnob, SteeringArt, HandlebarArt } from './touchArt';
+import { TouchButton } from './ui/TouchButton';
 import type { HudSnapshot, VehicleGear } from '../game/types';
 import { VehicleControls } from './VehicleControls';
 
@@ -186,55 +189,36 @@ export function TouchControls({
           if (pointerIdRef.current === e.pointerId) resetStick();
         }}
         onContextMenu={(e) => e.preventDefault()}
-        className={`pointer-events-auto relative shrink-0 w-28 h-28 sm:w-32 sm:h-32 rounded-full border-2 flex items-center justify-center touch-none ${
-          active
-            ? 'bg-slate-900/55 border-amber-400/80'
-            : 'bg-slate-900/35 border-white/25'
+        className={`pointer-events-auto relative shrink-0 w-32 h-32 rounded-full flex items-center justify-center touch-none ${
+          active ? 'joy is-active' : 'joy'
         }`}
         aria-label="Joystick de movimiento"
       >
         {showTutorial && (
-          <span className="absolute -top-9 left-1/2 -translate-x-1/2 px-2.5 py-0.5 rounded-full bg-amber-400 text-slate-950 text-[12px] font-black whitespace-nowrap animate-bounce shadow-lg">
+          <span className="absolute -top-9 left-1/2 -translate-x-1/2 sticker px-2.5 py-0.5 text-[13px] font-headline uppercase tracking-wide whitespace-nowrap animate-bounce">
             Muévete aquí
           </span>
         )}
-        {/* Dynamic Steering Wheel (Cars/Heli/Boat), Handlebar (Bike/Moto), or Walk Joystick */}
+        {/* Volante o manubrio al manejar; brújula de la Mitad del Mundo a pie */}
         {isDrivingVehicle ? (
           <div
-            className={`w-24 h-24 sm:w-28 sm:h-28 rounded-full flex items-center justify-center pointer-events-none ${
+            className={`w-[118px] h-[118px] flex items-center justify-center pointer-events-none ${
               active ? '' : 'transition-transform duration-150 ease-out'
             }`}
             style={{ transform: `rotate(${wheelDeg}deg)` }}
           >
-            {hud.freeRoamVehicle === 'bike' || hud.freeRoamVehicle === 'moto' ? (
-              <svg viewBox="0 0 100 100" className="w-full h-full drop-shadow-lg" aria-hidden="true">
-                <path d="M10 48 Q30 34 50 42 Q70 34 90 48" fill="none" stroke="#e2e8f0" strokeWidth="9" strokeLinecap="round" />
-                <line x1="10" y1="48" x2="24" y2="41" stroke="#facc15" strokeWidth="11" strokeLinecap="round" />
-                <line x1="90" y1="48" x2="76" y2="41" stroke="#facc15" strokeWidth="11" strokeLinecap="round" />
-                <circle cx="50" cy="44" r="9" fill="#0f172a" stroke="#facc15" strokeWidth="3" />
-              </svg>
-            ) : (
-              <svg viewBox="0 0 100 100" className="w-full h-full drop-shadow-lg" aria-hidden="true">
-                <circle cx="50" cy="50" r="42" fill="none" stroke="#1e293b" strokeWidth="12" />
-                <circle cx="50" cy="50" r="42" fill="none" stroke={active ? '#facc15' : '#f8fafc'} strokeWidth="2.5" strokeDasharray="10 6" opacity={active ? '0.85' : '0.45'} />
-                <rect x="45" y="4" width="10" height="12" rx="3" fill="#facc15" />
-                <line x1="14" y1="52" x2="86" y2="52" stroke="#334155" strokeWidth="8" strokeLinecap="round" />
-                <line x1="50" y1="52" x2="50" y2="88" stroke="#334155" strokeWidth="8" strokeLinecap="round" />
-                <circle cx="50" cy="52" r="13" fill="#0f172a" stroke="#facc15" strokeWidth="3" />
-              </svg>
-            )}
+            {hud.freeRoamVehicle === 'bike' || hud.freeRoamVehicle === 'moto' ? <HandlebarArt /> : <SteeringArt />}
           </div>
         ) : (
-          <div
-            className={`w-12 h-12 sm:w-14 sm:h-14 rounded-full shadow-lg border-2 ${
-              active
-                ? 'bg-amber-400 border-amber-100'
-                : 'bg-white/80 border-white transition-transform duration-150 ease-out'
-            }`}
-            style={{
-              transform: `translate3d(${knob.x}px, ${knob.y}px, 0)`,
-            }}
-          />
+          <>
+            <CompassBase />
+            <div
+              className={`relative w-[60px] h-[60px] pointer-events-none ${active ? '' : 'transition-transform duration-150 ease-out'}`}
+              style={{ transform: `translate3d(${knob.x}px, ${knob.y}px, 0)` }}
+            >
+              <SunKnob />
+            </div>
+          </>
         )}
       </div>
 
@@ -254,221 +238,160 @@ export function TouchControls({
           />
         ) : isEcuavoley ? (
           /* BOTONES DEDICADOS DE ECUAVÓLEY 3v3: arco ergonómico sin solapamientos */
-          <div className="pointer-events-auto relative w-60 h-36">
-            <button
-              type="button"
-              onPointerDown={(e) => {
+          <div className="pointer-events-auto relative w-64 h-40">
+            <TouchButton icon={ArrowUp} caption="Saltar" tone="paper" size={60} className="!absolute left-4 top-0" aria-label="Saltar" onPointerDown={(e) => {
                 e.preventDefault();
                 e.stopPropagation();
+                uiTick();
                 onJump();
-              }}
-              className="touch-btn absolute left-4 top-0 w-14 h-14 border-white/60 text-white"
-              aria-label="Saltar"
-            >
-              <ArrowUp className="w-5 h-5" />
-              <span className="text-[8px] font-black uppercase leading-none">SALTAR</span>
-            </button>
-
-            <button
-              type="button"
-              onPointerDown={(e) => {
+              }} />
+            <TouchButton icon={Hand} caption="Alzar" tone="blue" size={64} className="!absolute left-0 bottom-0" aria-label="Alzar pase a compañero" onPointerDown={(e) => {
                 e.preventDefault();
                 e.stopPropagation();
+                uiTick();
                 onEcuavoleyAssist?.();
-              }}
-              className="touch-btn absolute left-0 bottom-1 w-[60px] h-[60px] bg-sky-600/90 border-sky-200 text-white"
-              aria-label="Alzar pase a compañero"
-            >
-              <Hand className="w-6 h-6" />
-              <span className="text-[9px] font-black uppercase leading-none mt-0.5">ALZAR</span>
-            </button>
-
-            <button
-              type="button"
-              onPointerDown={(e) => {
+              }} />
+            <TouchButton icon={Sparkles} caption="Colocar" tone="green" size={70} className="!absolute left-[82px] bottom-0" aria-label="Colocar bola" onPointerDown={(e) => {
                 e.preventDefault();
                 e.stopPropagation();
+                uiTick();
                 onEcuavoleyAttack?.(false);
-              }}
-              className="touch-btn absolute left-[84px] bottom-1 w-16 h-16 bg-emerald-500/90 border-emerald-100 text-slate-950"
-              aria-label="Colocar bola"
-            >
-              <Sparkles className="w-5 h-5" />
-              <span className="text-[9px] font-black uppercase leading-none mt-0.5">COLOCAR</span>
-            </button>
-
-            <button
-              type="button"
-              onPointerDown={(e) => {
+              }} />
+            <TouchButton icon={Zap} caption="Gancho" tone="yellow" size={88} className="!absolute right-0 bottom-3" aria-label="Gancho potente" onPointerDown={(e) => {
                 e.preventDefault();
                 e.stopPropagation();
+                uiTick();
                 onEcuavoleyAttack?.(true);
-              }}
-              className="touch-btn absolute right-0 bottom-3 w-[76px] h-[76px] border-[3px] bg-amber-400/95 border-amber-100 text-slate-950"
-              aria-label="Gancho potente"
-            >
-              <Zap className="w-7 h-7" />
-              <span className="text-[10px] font-black uppercase leading-none mt-0.5">GANCHO</span>
-            </button>
+              }} />
           </div>
         ) : isKart ? (
           /* BOTONES DEDICADOS DE COCHES DE MADERA: FRENO/DERRAPE, EMPUJE, TURBO */
-          <div className="pointer-events-auto relative w-48 h-32">
-            <button
-              type="button"
-              onPointerDown={(e) => {
+          <div className="pointer-events-auto relative w-56 h-36">
+            <TouchButton icon={Hand} caption="Freno" tone="blue" size={68} className="!absolute left-0 bottom-0" aria-label="Freno y derrape" onPointerDown={(e) => {
                 e.preventDefault();
                 e.stopPropagation();
+                uiTick();
                 onKartAction?.('brake');
-              }}
-              className="touch-btn absolute left-0 bottom-2 w-16 h-16 bg-sky-600/90 border-sky-200 text-white"
-              aria-label="Freno y derrape"
-            >
-              <Hand className="w-6 h-6" />
-              <span className="text-[9px] font-black uppercase leading-none mt-0.5">FRENO</span>
-            </button>
-
-            <button
-              type="button"
-              onPointerDown={(e) => {
+              }} />
+            <TouchButton icon={Flame} caption="Empuje" tone="red" size={68} className="!absolute left-[60px] top-0" aria-label="Empujar coche rival" onPointerDown={(e) => {
                 e.preventDefault();
                 e.stopPropagation();
+                uiTick();
                 onKartAction?.('shove');
-              }}
-              className="touch-btn absolute left-14 top-0 w-16 h-16 bg-rose-600/90 border-rose-200 text-white"
-              aria-label="Empujar coche rival"
-            >
-              <Flame className="w-6 h-6" />
-              <span className="text-[9px] font-black uppercase leading-none mt-0.5">EMPUJE</span>
-            </button>
-
-            <button
-              type="button"
-              onPointerDown={(e) => {
+              }} />
+            <TouchButton icon={Zap} caption="Turbo" tone="yellow" size={90} className="!absolute right-0 bottom-0" aria-label="Turbo de bajada" onPointerDown={(e) => {
                 e.preventDefault();
                 e.stopPropagation();
+                uiTick();
                 onKartAction?.('turbo');
-              }}
-              className="touch-btn absolute right-0 bottom-1 w-20 h-20 border-[3px] bg-amber-400/95 border-amber-100 text-slate-950"
-              aria-label="Turbo de bajada"
-            >
-              <Zap className="w-8 h-8" />
-              <span className="text-[10px] font-black uppercase leading-none mt-0.5">TURBO</span>
-            </button>
+              }} />
           </div>
         ) : (
         <>
         {!hud.isMemorial && hud.missionMode !== 'partido_gol_2001' && !isRace && !hud.isFreeRoam && (
-          <div className="pointer-events-auto flex items-center gap-1.5 pr-1">
+          <div className="pointer-events-auto flex items-center gap-2 pr-1">
             {ultReady && (
-              <button
-                type="button"
-                onPointerDown={(e) => {
-                  e.preventDefault();
-                  e.stopPropagation();
-                  onUltimate();
-                }}
-                className="touch-btn w-12 h-12 bg-amber-400/95 border-white text-slate-950 animate-pulse shadow-[0_0_20px_rgba(250,204,21,0.9)]"
-                aria-label="Furia Tricolor"
-              >
-                <Sparkles className="w-5 h-5" />
-                <span className="text-[8px] font-black leading-none">ULTI</span>
-              </button>
+              <TouchButton icon={Sparkles} caption="Furia" tone="yellow" size={56} pulse aria-label="Furia Tricolor" onPointerDown={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                uiTick();
+                onUltimate();
+              }} />
             )}
-            <button
-              type="button"
+            <TouchButton
+              icon={Users}
+              caption={<span className="font-mono-num">${marchCost}</span>}
+              tone="green"
+              size={52}
+              ready={canMarch ? 1 : Math.min(0.98, hud.marchReadyRatio)}
               disabled={!canMarch}
-              onPointerDown={(e) => {
-                e.preventDefault();
-                e.stopPropagation();
-                if (canMarch) onProtestAction(1);
-              }}
-              className={`touch-btn w-11 h-11 ${
-                canMarch ? 'border-emerald-400 text-emerald-300' : 'opacity-40'
-              }`}
               aria-label="Marcha"
-            >
-              <Users className="w-4 h-4" />
-              <span className="text-[11px] font-mono-num font-bold leading-none mt-0.5">
-                {marchCost}
-              </span>
-            </button>
-
-            <button
-              type="button"
+              onPointerDown={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                if (!canMarch) return;
+                uiTick();
+                onProtestAction(1);
+              }}
+            />
+            <TouchButton
+              icon={Flame}
+              caption={<span className="font-mono-num">${megaCost}</span>}
+              tone="red"
+              size={52}
+              ready={canMega ? 1 : Math.min(0.98, hud.megaReadyRatio)}
               disabled={!canMega}
-              onPointerDown={(e) => {
-                e.preventDefault();
-                e.stopPropagation();
-                if (canMega) onProtestAction(2);
-              }}
-              className={`touch-btn w-11 h-11 ${
-                canMega ? 'border-rose-400 text-rose-300' : 'opacity-40'
-              }`}
               aria-label="Cacerolazo"
-            >
-              <Flame className="w-4 h-4" />
-              <span className="text-[11px] font-mono-num font-bold leading-none mt-0.5">
-                {megaCost}
-              </span>
-            </button>
-
-            <button
-              type="button"
-              disabled={!canHeal}
               onPointerDown={(e) => {
                 e.preventDefault();
                 e.stopPropagation();
-                if (canHeal) onProtestAction(3);
+                if (!canMega) return;
+                uiTick();
+                onProtestAction(2);
               }}
-              className={`touch-btn w-11 h-11 ${
-                canHeal ? 'border-amber-400 text-amber-300' : 'opacity-40'
-              }`}
+            />
+            <TouchButton
+              icon={Utensils}
+              caption={<span className="font-mono-num">${healCost}</span>}
+              tone="orange"
+              size={52}
+              ready={canHeal ? 1 : Math.min(0.98, hud.healReadyRatio)}
+              disabled={!canHeal}
               aria-label="Encebollado"
-            >
-              <Utensils className="w-4 h-4" />
-              <span className="text-[11px] font-mono-num font-bold leading-none mt-0.5">
-                {healCost}
-              </span>
-            </button>
+              onPointerDown={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                if (!canHeal) return;
+                uiTick();
+                onProtestAction(3);
+              }}
+            />
           </div>
         )}
 
-        {/* Primary Action Cluster: Pique, Saltar, ACCIÓN */}
-        <div className="pointer-events-auto relative w-44 h-28 sm:w-48 sm:h-32">
-          <button
-            type="button"
-            onPointerDown={(e) => {
-              e.preventDefault();
-              e.stopPropagation();
-              onDash();
-            }}
-            className={`touch-btn absolute left-0 bottom-2 w-14 h-14 ${
-              hud.dashReadyRatio >= 0.99 ? 'border-sky-400 text-sky-300' : 'opacity-45'
-            }`}
+        {/* Acciones principales: Pique, Saltar y la grande de Acción */}
+        <div className="pointer-events-auto relative w-52 h-36">
+          <TouchButton
+            icon={Zap}
+            caption="Pique"
+            tone="orange"
+            size={62}
+            ready={hud.dashReadyRatio}
+            className="!absolute left-0 bottom-0"
             aria-label="Pique"
-          >
-            <Zap className="w-6 h-6" />
-          </button>
-
-          <button
-            type="button"
             onPointerDown={(e) => {
-              e.preventDefault();
-              e.stopPropagation();
-              onJump();
-            }}
-            className="touch-btn absolute left-11 top-0 w-14 h-14 border-white/50 text-white"
+                e.preventDefault();
+                e.stopPropagation();
+                uiTick();
+                onDash();
+              }}
+          />
+          <TouchButton
+            icon={ArrowUp}
+            caption="Saltar"
+            tone="paper"
+            size={62}
+            className="!absolute left-[52px] top-0"
             aria-label="Saltar"
-          >
-            <ArrowUp className="w-6 h-6" />
-          </button>
-
-          <button
-            type="button"
+            onPointerDown={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                uiTick();
+                onJump();
+              }}
+          />
+          <TouchButton
+            icon={hasPrompt ? Hand : Megaphone}
+            caption={hud.timingGame?.active ? '¡YA!' : isSoccerKick ? 'GOL' : isRace ? 'Ritmo' : hasPrompt ? 'Usar' : 'Voz'}
+            tone={isSoccerKick ? 'green' : hasPrompt ? 'yellow' : 'blue'}
+            size={94}
+            pulse={isSoccerKick || hasPrompt}
+            className="!absolute right-0 bottom-0"
+            aria-label="Acción"
             onPointerDown={(e) => {
               e.preventDefault();
               e.stopPropagation();
+              uiTick();
               onDismissTutorial?.();
               e.currentTarget.setPointerCapture(e.pointerId);
               onInteractHeld(true);
@@ -479,33 +402,13 @@ export function TouchControls({
             }}
             onPointerCancel={() => onInteractHeld(false)}
             onLostPointerCapture={() => onInteractHeld(false)}
-            className={`touch-btn absolute right-0 bottom-1 w-20 h-20 border-[3px] ${
-              isSoccerKick
-                ? 'bg-emerald-500/90 border-emerald-100 text-slate-950 scale-105'
-                : hasPrompt
-                  ? 'bg-amber-400/90 border-amber-100 text-slate-950 scale-105'
-                  : 'bg-blue-600/85 border-blue-200 text-white'
-            }`}
-            aria-label="Acción"
           >
             {showTutorial && (
-              <span className="absolute -top-9 right-0 px-2.5 py-0.5 rounded-full bg-amber-400 text-slate-950 text-[12px] font-black whitespace-nowrap animate-bounce shadow-lg">
+              <span className="absolute -top-9 right-0 sticker px-2.5 py-0.5 text-[13px] font-headline uppercase tracking-wide whitespace-nowrap animate-bounce">
                 Acción / Usar
               </span>
             )}
-            {hasPrompt ? <Hand className="w-8 h-8" /> : <Megaphone className="w-8 h-8" />}
-            <span className="text-[12px] font-black tracking-wider uppercase leading-none mt-0.5">
-              {hud.timingGame?.active
-                ? '¡YA!'
-                : isSoccerKick
-                  ? 'GOL'
-                : isRace
-                  ? 'RITMO'
-                  : hasPrompt
-                    ? 'USAR'
-                    : 'VOZ'}
-            </span>
-          </button>
+          </TouchButton>
         </div>
         </>
         )}

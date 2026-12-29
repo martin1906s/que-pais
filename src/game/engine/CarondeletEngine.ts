@@ -1013,6 +1013,11 @@ export class CarondeletEngine {
     this.emitHud(true);
   }
 
+  public skipRadioSong(step: 1 | -1): void {
+    ecuadorRadio.skipSong(step);
+    this.emitHud(true);
+  }
+
   public setRadioStation(id: RadioStationId): void {
     const st = ecuadorRadio.setStation(id);
     this.showCallout(`${st.freq} · ${st.stationName}`, st.color);
