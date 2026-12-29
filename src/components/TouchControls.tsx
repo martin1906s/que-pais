@@ -30,6 +30,7 @@ interface TouchControlsProps {
   onKartAction?: (kind: 'turbo' | 'brake' | 'shove') => void;
   onVehicleInput: (kind: 'gas' | 'brake', held: boolean) => void;
   onVehicleHorn: () => void;
+  onNextRadio?: () => void;
   onExitVehicle: () => void;
 }
 
@@ -54,12 +55,20 @@ export function TouchControls({
   onKartAction,
   onVehicleInput,
   onVehicleHorn,
+  onNextRadio,
   onExitVehicle,
 }: TouchControlsProps) {
   const baseRef = useRef<HTMLDivElement | null>(null);
   const pointerIdRef = useRef<number | null>(null);
+  const lastWheelAngleRef = useRef<number | null>(null);
+  const lastWheelXRef = useRef<number | null>(null);
+  const wheelDegRef = useRef(0);
   const [knob, setKnob] = useState({ x: 0, y: 0 });
+  const [wheelDeg, setWheelDeg] = useState(0);
   const [active, setActive] = useState(false);
+
+  const isDrivingVehicle = Boolean(hud.isFreeRoam && hud.freeRoamVehicle && hud.freeRoamVehicle !== 'foot');
+  const MAX_WHEEL_DEG = 135;
 
   useEffect(() => {
     if (!showTutorial || !onDismissTutorial) return;
@@ -75,7 +84,7 @@ export function TouchControls({
     };
   }, [onJoystick, onInteractHeld]);
 
-  const updateStick = (clientX: number, clientY: number) => {
+  const updateStick = (clientX: number, clientY: number, isDown = false) => {
     const el = baseRef.current;
     if (!el) return;
     const rect = el.getBoundingClientRect();
@@ -83,6 +92,38 @@ export function TouchControls({
     const cy = rect.top + rect.height / 2;
     const dx = clientX - cx;
     const dy = clientY - cy;
+
+    if (isDrivingVehicle) {
+      // True dual-mode touch steering wheel:
+      // 1) Rotating finger around the rim turns the wheel by real angular delta (Δθ)
+      // 2) Sliding finger left/right near the center also turns smoothly with zero dead-angle collapse
+      const dist = Math.hypot(dx, dy);
+      const angle = Math.atan2(dy, dx);
+      let nextDeg = wheelDegRef.current;
+      if (isDown) {
+        // Initial touch: gentle immediate nudge if tapping left/right edge, then track continuous rotation
+        nextDeg = Math.max(-MAX_WHEEL_DEG, Math.min(MAX_WHEEL_DEG, (dx / (rect.width * 0.48)) * 55));
+      } else if (dist >= 16 && lastWheelAngleRef.current !== null) {
+        let delta = angle - lastWheelAngleRef.current;
+        if (delta > Math.PI) delta -= Math.PI * 2;
+        if (delta < -Math.PI) delta += Math.PI * 2;
+        // 1.35x wheel ratio feels crisp for one-thumb mobile driving
+        nextDeg = Math.max(-MAX_WHEEL_DEG, Math.min(MAX_WHEEL_DEG, nextDeg + (delta * 180) / Math.PI * 1.35));
+      } else if (lastWheelXRef.current !== null) {
+        const moveDx = clientX - lastWheelXRef.current;
+        nextDeg = Math.max(-MAX_WHEEL_DEG, Math.min(MAX_WHEEL_DEG, nextDeg + moveDx * 2.2));
+      }
+      lastWheelAngleRef.current = angle;
+      lastWheelXRef.current = clientX;
+      wheelDegRef.current = nextDeg;
+      setWheelDeg(nextDeg);
+      const rawSteer = nextDeg / MAX_WHEEL_DEG; // -1 (left) .. +1 (right)
+      const absSteer = Math.abs(rawSteer);
+      const steer = absSteer < 0.04 ? 0 : Math.sign(rawSteer) * Math.pow((absSteer - 0.04) / 0.96, 1.15);
+      onJoystick(steer, 0);
+      return;
+    }
+
     const dist = Math.hypot(dx, dy);
     const clamped = Math.min(dist, MAX_RADIUS);
     const ux = dist > 0 ? dx / dist : 0;
@@ -95,8 +136,12 @@ export function TouchControls({
 
   const resetStick = () => {
     pointerIdRef.current = null;
+    lastWheelAngleRef.current = null;
+    lastWheelXRef.current = null;
+    wheelDegRef.current = 0;
     setActive(false);
     setKnob({ x: 0, y: 0 });
+    setWheelDeg(0);
     onJoystick(0, 0);
   };
 
@@ -122,12 +167,12 @@ export function TouchControls({
           pointerIdRef.current = e.pointerId;
           e.currentTarget.setPointerCapture(e.pointerId);
           setActive(true);
-          updateStick(e.clientX, e.clientY);
+          updateStick(e.clientX, e.clientY, true);
         }}
         onPointerMove={(e) => {
           if (pointerIdRef.current !== e.pointerId) return;
           e.preventDefault();
-          updateStick(e.clientX, e.clientY);
+          updateStick(e.clientX, e.clientY, false);
         }}
         onPointerUp={(e) => {
           if (pointerIdRef.current === e.pointerId) resetStick();
@@ -152,10 +197,12 @@ export function TouchControls({
           </span>
         )}
         {/* Dynamic Steering Wheel (Cars/Heli/Boat), Handlebar (Bike/Moto), or Walk Joystick */}
-        {hud.isFreeRoam && hud.freeRoamVehicle && hud.freeRoamVehicle !== 'foot' ? (
+        {isDrivingVehicle ? (
           <div
-            className="w-24 h-24 sm:w-28 sm:h-28 rounded-full flex items-center justify-center pointer-events-none transition-transform duration-75"
-            style={{ transform: `rotate(${knob.x * 1.45}deg)` }}
+            className={`w-24 h-24 sm:w-28 sm:h-28 rounded-full flex items-center justify-center pointer-events-none ${
+              active ? '' : 'transition-transform duration-150 ease-out'
+            }`}
+            style={{ transform: `rotate(${wheelDeg}deg)` }}
           >
             {hud.freeRoamVehicle === 'bike' || hud.freeRoamVehicle === 'moto' ? (
               <svg viewBox="0 0 100 100" className="w-full h-full drop-shadow-lg" aria-hidden="true">
@@ -166,9 +213,9 @@ export function TouchControls({
               </svg>
             ) : (
               <svg viewBox="0 0 100 100" className="w-full h-full drop-shadow-lg" aria-hidden="true">
-                <circle cx="50" cy="50" r="42" fill="none" stroke="#1e293b" strokeWidth="11" />
-                <circle cx="50" cy="50" r="42" fill="none" stroke="#f8fafc" strokeWidth="2" strokeDasharray="10 6" opacity="0.4" />
-                <rect x="46" y="6" width="8" height="10" rx="2" fill="#facc15" />
+                <circle cx="50" cy="50" r="42" fill="none" stroke="#1e293b" strokeWidth="12" />
+                <circle cx="50" cy="50" r="42" fill="none" stroke={active ? '#facc15' : '#f8fafc'} strokeWidth="2.5" strokeDasharray="10 6" opacity={active ? '0.85' : '0.45'} />
+                <rect x="45" y="4" width="10" height="12" rx="3" fill="#facc15" />
                 <line x1="14" y1="52" x2="86" y2="52" stroke="#334155" strokeWidth="8" strokeLinecap="round" />
                 <line x1="50" y1="52" x2="50" y2="88" stroke="#334155" strokeWidth="8" strokeLinecap="round" />
                 <circle cx="50" cy="52" r="13" fill="#0f172a" stroke="#facc15" strokeWidth="3" />
@@ -195,8 +242,10 @@ export function TouchControls({
           <VehicleControls
             vehicle={hud.freeRoamVehicle}
             touch
+            radioLabel={hud.radio?.freq}
             onInput={onVehicleInput}
             onHorn={onVehicleHorn}
+            onNextRadio={onNextRadio}
             onExit={onExitVehicle}
           />
         ) : isEcuavoley ? (

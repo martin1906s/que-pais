@@ -284,12 +284,44 @@ function torsoLoft(b: Builder, profile: Profile, color: Color | ((p: THREE.Vecto
   const fine: number[] = [];
   for (let i = 0; i < ys.length - 1; i++) fine.push(ys[i], (ys[i] + ys[i + 1]) / 2);
   fine.push(top);
+  const segs = 28;
   const rings = fine.map((y) => {
     const [rx, zf, zb] = sample(profile, hem < 0.95 && top > 1.2 ? Math.max(0.925, y) : y);
-    return ellipse(y, rx + grow, zf + grow, zb - grow, 24, 0, 0.88);
+    const ring = ellipse(y, rx + grow, zf + grow, zb - grow, segs, 0, 0.95);
+    // Subtle organic chest/shoulder/back contour & cloth drapery folds (breaks pure geometric cylinder look)
+    const waistBell = Math.exp(-Math.pow((y - 1.03) / 0.09, 2));
+    const chestBell = Math.exp(-Math.pow((y - 1.27) / 0.08, 2));
+    for (let j = 0; j < segs; j++) {
+      const p = ring[j];
+      const ang = (j / segs) * Math.PI * 2;
+      const front = Math.cos(ang);
+      const side = Math.abs(Math.sin(ang));
+      // Subtle vertical coat/shirt drapery folds near waist & lower hem
+      const fold = (Math.sin(ang * 5 + y * 9) * 0.0022 + Math.cos(ang * 3 - y * 6) * 0.0018) * (0.4 + 0.6 * waistBell);
+      p.x += Math.sin(ang) * fold;
+      p.z += Math.cos(ang) * fold;
+      // Subtle chest/pectoral fullness & back spine groove
+      if (front > 0.25 && chestBell > 0.1) {
+        p.z += chestBell * 0.006 * (1 - side * 0.65);
+      } else if (front < -0.55) {
+        p.z += 0.0045 * (1 - side) * (0.5 + 0.5 * chestBell);
+      }
+    }
+    return ring;
   });
-  rings.unshift(ellipse(hem + 0.012, 0.02, 0.02, -0.02, 24));
-  b.grid('cloth', rings, color, torsoWeight);
+  rings.unshift(ellipse(hem + 0.012, 0.02, 0.02, -0.02, segs));
+  // Baked subtle vertex AO (under collar, underarms, waist crease) for realistic fabric depth
+  const baseColor = typeof color === 'function' ? null : new THREE.Color(color);
+  const shadedColor = (p: THREE.Vector3): THREE.Color => {
+    const c = baseColor ? baseColor.clone() : new THREE.Color((color as (pt: THREE.Vector3) => Color)(p));
+    const underArmAo = Math.exp(-Math.pow((p.y - 1.32) / 0.06, 2)) * smooth(0.11, 0.18, Math.abs(p.x)) * 0.16;
+    const collarAo = smooth(1.41, 1.47, p.y) * 0.1;
+    const waistAo = Math.exp(-Math.pow((p.y - 1.01) / 0.045, 2)) * 0.08;
+    const hemAo = (1 - smooth(hem, hem + 0.06, p.y)) * 0.12;
+    const ao = 1 - Math.min(0.28, underArmAo + collarAo + waistAo + hemAo);
+    return c.multiplyScalar(ao);
+  };
+  b.grid('cloth', rings, shadedColor, torsoWeight);
 }
 
 function armWeight(s: -1 | 1): WeightFn {
@@ -317,13 +349,20 @@ const ARM: Array<[number, number, number]> = [
 
 function armLoft(b: Builder, s: -1 | 1, color: Color, grow: number, from: number, to: number, slot: Slot = 'cloth'): void {
   const rows = ARM.filter((r) => r[0] <= from + 0.001 && r[0] >= to - 0.001);
+  const base = new THREE.Color(color);
   b.grid(
     slot,
     rows.map(([y, r, x]) => {
       const rr = r + (y > 1.42 ? grow * 0.3 : grow);
-      return ellipse(y, rr, rr * 1.05, -rr * 1.05 - 0.008, 12, s * x);
+      // Subtle deltoid & forearm anatomical taper
+      const deltoid = Math.exp(-Math.pow((y - 1.37) / 0.055, 2)) * 0.004;
+      return ellipse(y, rr + deltoid, (rr + deltoid) * 1.06, -(rr + deltoid) * 1.04 - 0.008, 16, s * x, 0.96);
     }),
-    color,
+    (p) => {
+      const elbowAo = Math.exp(-Math.pow((p.y - 1.11) / 0.04, 2)) * 0.09;
+      const innerAo = smooth(0.22, 0.16, Math.abs(p.x)) * 0.09;
+      return base.clone().multiplyScalar(1 - elbowAo - innerAo);
+    },
     armWeight(s),
   );
 }
@@ -338,10 +377,19 @@ function legWeight(s: -1 | 1): WeightFn {
 }
 
 function legLoft(b: Builder, s: -1 | 1, color: Color, rows: Array<[number, number]>, slot: Slot = 'cloth'): void {
+  const base = new THREE.Color(color);
   b.grid(
     slot,
-    rows.map(([y, r]) => ellipse(y, r, r * 1.05, -r * 1.08, 14, s * (0.084 + (0.91 - y) * 0.016))),
-    color,
+    rows.map(([y, r]) => {
+      // Subtle calf fullness at back & knee definition
+      const calf = Math.exp(-Math.pow((y - 0.33) / 0.08, 2)) * 0.0045;
+      return ellipse(y, r, r * 1.05, -(r + calf) * 1.08, 18, s * (0.084 + (0.91 - y) * 0.016), 0.96);
+    }),
+    (p) => {
+      const kneeAo = Math.exp(-Math.pow((p.y - 0.49) / 0.05, 2)) * 0.08;
+      const innerAo = smooth(0.11, 0.04, Math.abs(p.x)) * 0.12;
+      return base.clone().multiplyScalar(1 - kneeAo - innerAo);
+    },
     legWeight(s),
   );
 }
@@ -436,7 +484,44 @@ const HEAD: Profile = [
 ];
 
 function headGeometry(b: Builder, color: Color | ((p: THREE.Vector3) => Color), slot: Slot): void {
-  b.grid(slot, HEAD.map(([y, rx, zf, zb]) => ellipse(y, rx, zf, zb, 24, 0, 0.9)), color, rigid('head'));
+  const segs = 32;
+  const rings = HEAD.map(([y, rx, zf, zb]) => {
+    const ring = ellipse(y, rx, zf, zb, segs, 0, 0.94);
+    for (let j = 0; j < segs; j++) {
+      const p = ring[j];
+      const ax = Math.abs(p.x);
+      // 1) Sculpted eye-socket recesses so eyes sit naturally inside the skull
+      if (p.z > 0.045) {
+        const socketX = Math.exp(-Math.pow((ax - 0.03) / 0.016, 2));
+        const socketY = Math.exp(-Math.pow((y - 1.61) / 0.014, 2));
+        p.z -= socketX * socketY * 0.0085;
+        // 2) Subtle brow ridge above eye sockets
+        const browY = Math.exp(-Math.pow((y - 1.632) / 0.011, 2));
+        const browX = Math.exp(-Math.pow(ax / 0.052, 2));
+        p.z += browX * browY * 0.0045;
+        // 3) Zygomatic cheekbone fullness
+        const cheekX = Math.exp(-Math.pow((ax - 0.046) / 0.018, 2));
+        const cheekY = Math.exp(-Math.pow((y - 1.584) / 0.016, 2));
+        p.x += Math.sign(p.x) * cheekX * cheekY * 0.0038;
+        p.z += cheekX * cheekY * 0.0042;
+        // 4) Defined chin projection & gentle jaw taper
+        const chinY = Math.exp(-Math.pow((y - 1.512) / 0.015, 2));
+        const chinX = Math.exp(-Math.pow(ax / 0.022, 2));
+        p.z += chinX * chinY * 0.0065;
+        // 5) Subtle temple narrowing above cheekbones
+        const templeY = Math.exp(-Math.pow((y - 1.635) / 0.018, 2));
+        const templeX = smooth(0.052, 0.074, ax);
+        p.x -= Math.sign(p.x) * templeX * templeY * 0.0035;
+      }
+      // Subtle jaw taper below ears
+      if (y >= 1.505 && y <= 1.565 && p.z > -0.02 && p.z < 0.055) {
+        const jawT = smooth(1.565, 1.515, y);
+        p.x *= 1 - jawT * 0.055;
+      }
+    }
+    return ring;
+  });
+  b.grid(slot, rings, color, rigid('head'));
 }
 
 interface Face {
@@ -448,31 +533,56 @@ interface Face {
 }
 
 function face(b: Builder, f: Face): void {
-  headGeometry(b, f.skin, 'skin');
+  const baseSkin = new THREE.Color(f.skin);
+  const blushTint = new THREE.Color(0xc95a52);
+  // Baked organic facial shading: subtle ambient occlusion in eye sockets & under chin + warm cheek/nose bloodflow
+  const faceSkinColor = (p: THREE.Vector3): THREE.Color => {
+    const c = baseSkin.clone();
+    const ax = Math.abs(p.x);
+    if (p.z > 0.04) {
+      const socketAo = Math.exp(-Math.pow((ax - 0.03) / 0.016, 2)) * Math.exp(-Math.pow((p.y - 1.61) / 0.014, 2)) * 0.14;
+      const chinShadow = (1 - smooth(1.495, 1.535, p.y)) * 0.14;
+      const cheekWarmth = Math.exp(-Math.pow((ax - 0.042) / 0.022, 2)) * Math.exp(-Math.pow((p.y - 1.582) / 0.018, 2)) * (f.feminine ? 0.16 : 0.1);
+      c.lerp(blushTint, cheekWarmth);
+      c.multiplyScalar(1 - socketAo - chinShadow);
+    } else if (p.y < 1.535) {
+      c.multiplyScalar(0.88);
+    }
+    return c;
+  };
+  headGeometry(b, faceSkinColor, 'skin');
   b.grid(
     'skin',
     ([[1.42, 0.056], [1.455, 0.046], [1.49, 0.043], [1.53, 0.043], [1.57, 0.045]] as const).map(([y, r]) =>
-      ellipse(y, r, r - 0.006, -r - 0.012, 14),
+      ellipse(y, r, r - 0.006, -r - 0.012, 18, 0, 0.96),
     ),
-    f.skin,
+    (p) => baseSkin.clone().multiplyScalar(0.86 + smooth(1.45, 1.54, p.y) * 0.1),
     (p) => (p.y < 1.49 ? ['chest', 'neck', smooth(1.42, 1.49, p.y)] : ['neck', 'head', smooth(1.5, 1.57, p.y)]),
   );
-  b.rod('skin', f.skin, 'head', V(0, 1.622, 0.082), V(0, 1.578, 0.101), 0.0065, 0.011, 8);
-  b.ball('skin', f.skin, 'head', [0, 1.576, 0.096], [0.012, 0.01, 0.012], 10);
+  // Nose bridge & tip with subtle warmth
+  const noseTipCol = baseSkin.clone().lerp(blushTint, 0.08);
+  b.rod('skin', f.skin, 'head', V(0, 1.622, 0.082), V(0, 1.578, 0.101), 0.0065, 0.011, 10);
+  b.ball('skin', noseTipCol, 'head', [0, 1.576, 0.096], [0.012, 0.01, 0.012], 12);
   for (const s of [-1, 1]) {
-    b.ball('skin', f.skin, 'head', [s * 0.011, 1.574, 0.091], [0.008, 0.007, 0.009], 6);
-    b.add('skin', new THREE.TorusGeometry(0.019, 0.007, 6, 12), f.skin, 'head', [s * 0.077, 1.598, -0.008], [0, s * 1.35, 0], [0.85, 1.3, 1]);
-    b.ball('skin', f.skin, 'head', [s * 0.074, 1.595, -0.008], [0.007, 0.022, 0.013], 8);
-    b.ball('gloss', 0xe9e4da, 'head', [s * 0.029, 1.61, 0.0785], [0.0125, 0.0068, 0.007], 10);
-    b.ball('gloss', 0x3b2416, 'head', [s * 0.029, 1.61, 0.0848], [0.0058, 0.0058, 0.0022], 8);
-    b.ball('gloss', 0x0a0706, 'head', [s * 0.029, 1.61, 0.0868], [0.0028, 0.0028, 0.001], 6);
-    b.add('skin', new THREE.TorusGeometry(0.013, 0.0033, 5, 10, Math.PI), f.skin, 'head', [s * 0.029, 1.61, 0.0832], [-0.1, 0, 0], [1, 0.62, 1]);
-    b.add('skin', new THREE.TorusGeometry(0.0125, 0.0022, 5, 10, Math.PI), f.skin, 'head', [s * 0.029, 1.61, 0.0828], [0.1, 0, Math.PI], [1, 0.55, 1]);
+    b.ball('skin', noseTipCol, 'head', [s * 0.011, 1.574, 0.091], [0.008, 0.007, 0.009], 8);
+    b.add('skin', new THREE.TorusGeometry(0.019, 0.007, 8, 14), noseTipCol, 'head', [s * 0.077, 1.598, -0.008], [0, s * 1.35, 0], [0.85, 1.3, 1]);
+    b.ball('skin', f.skin, 'head', [s * 0.074, 1.595, -0.008], [0.007, 0.022, 0.013], 10);
+    // Expressive eyes: sclera, warm brown iris, dark pupil, and bright specular catchlight glint!
+    b.ball('gloss', 0xf3efe8, 'head', [s * 0.029, 1.61, 0.0775], [0.0125, 0.007, 0.0072], 12);
+    b.ball('gloss', 0x3b2416, 'head', [s * 0.029, 1.61, 0.084], [0.006, 0.006, 0.0024], 10);
+    b.ball('gloss', 0x0a0706, 'head', [s * 0.029, 1.61, 0.086], [0.003, 0.003, 0.0012], 8);
+    // Corneal catchlight dot (makes eyes look genuinely alive!)
+    b.ball('gloss', 0xffffff, 'head', [s * 0.029 + 0.0024, 1.6122, 0.0868], [0.0015, 0.0015, 0.0008], 6);
+    // Upper lash rim & sculpted eyelids
+    b.add('skin', new THREE.TorusGeometry(0.013, 0.0033, 6, 12, Math.PI), f.skin, 'head', [s * 0.029, 1.61, 0.0825], [-0.1, 0, 0], [1, 0.62, 1]);
+    b.add('skin', new THREE.TorusGeometry(0.0132, 0.0014, 5, 12, Math.PI), f.hair, 'head', [s * 0.029, 1.6112, 0.0842], [-0.08, 0, 0], [1, 0.58, 1]);
+    b.add('skin', new THREE.TorusGeometry(0.0125, 0.0022, 6, 12, Math.PI), f.skin, 'head', [s * 0.029, 1.61, 0.0822], [0.1, 0, Math.PI], [1, 0.55, 1]);
     const tilt = f.angry ? 0.26 : -0.05;
-    b.add('skin', new THREE.CapsuleGeometry(f.feminine ? 0.0026 : 0.0038, 0.024, 2, 6), f.hair, 'head', [s * 0.03, 1.63, 0.0855], [0, s * 0.22, Math.PI / 2 + s * tilt]);
+    b.add('skin', new THREE.CapsuleGeometry(f.feminine ? 0.0026 : 0.0038, 0.024, 3, 8), f.hair, 'head', [s * 0.03, 1.63, 0.085], [0, s * 0.22, Math.PI / 2 + s * tilt]);
   }
-  b.add('skin', new THREE.CapsuleGeometry(0.0038, 0.024, 2, 8), f.lip, 'head', [0, 1.5455, 0.0855], [0, 0, Math.PI / 2], [1, 1, 0.8]);
-  b.add('skin', new THREE.CapsuleGeometry(0.0046, 0.018, 2, 8), f.lip, 'head', [0, 1.5365, 0.0848], [0, 0, Math.PI / 2], [1, 1, 0.8]);
+  const upperLip = new THREE.Color(f.lip).multiplyScalar(0.9);
+  b.add('skin', new THREE.CapsuleGeometry(0.0038, 0.024, 3, 10), upperLip, 'head', [0, 1.5455, 0.085], [0, 0, Math.PI / 2], [1, 1, 0.8]);
+  b.add('skin', new THREE.CapsuleGeometry(0.0046, 0.018, 3, 10), f.lip, 'head', [0, 1.5365, 0.0844], [0, 0, Math.PI / 2], [1, 1, 0.8]);
 }
 
 function hairShell(b: Builder, color: Color, grow: number, lineAt: (front: number) => number, cap = 1.732): void {
@@ -762,19 +872,48 @@ function poncho(b: Builder, coat: THREE.Color, accent: number, collar: number): 
     [1.3, 0.29, 0.14, -0.136, 0], [1.2, 0.315, 0.148, -0.143, 2], [1.14, 0.33, 0.153, -0.147, 0], [1.05, 0.352, 0.16, -0.153, 1],
     [1.0, 0.362, 0.163, -0.156, 2], [0.96, 0.37, 0.165, -0.158, 0], [0.9, 0.382, 0.168, -0.161, 0],
   ];
-  const tones = [coat, new THREE.Color(accent), coat.clone().multiplyScalar(0.55)];
-  const n = 32;
-  const rings = levels.map(([y, rx, zf, zb]) => ellipse(y, rx, zf, zb, n, 0, 0.82));
-  rings.slice(1).forEach((ring) => ring.forEach((p, j) => (p.z *= 1 + Math.sin((j / n) * Math.PI * 16) * 0.035)));
+  const accentCol = new THREE.Color(accent);
+  const darkCol = coat.clone().multiplyScalar(0.55);
+  const creamCol = new THREE.Color(0xf4efe4);
+  const tones = [coat, accentCol, darkCol];
+  const n = 36;
+  const rings = levels.map(([y, rx, zf, zb]) => ellipse(y, rx, zf, zb, n, 0, 0.88));
+  // Rich natural wool drape folds + subtle wave
+  rings.slice(1).forEach((ring, ri) => {
+    const waveAmp = 0.028 + ri * 0.004;
+    ring.forEach((p, j) => {
+      const wave = 1 + Math.sin((j / n) * Math.PI * 18) * waveAmp;
+      p.x *= 1 + (wave - 1) * 0.45;
+      p.z *= wave;
+    });
+  });
   rings.forEach((ring, i) => {
-    const drop = smooth(1.32, 0.9, levels[i][0]) * 0.13;
+    const drop = smooth(1.32, 0.9, levels[i][0]) * 0.135;
     ring.forEach((p, j) => (p.y -= drop * Math.cos((j / n) * Math.PI * 2) ** 4 - drop * 0.3));
   });
   for (let i = 0; i < levels.length - 1; i++) {
-    b.grid('cloth', [rings[i].map((p) => p.clone()), rings[i + 1].map((p) => p.clone())], tones[levels[i][4]], poncholWeight);
+    const bandType = levels[i][4];
+    const baseTone = tones[bandType];
+    // Woven Andean fretwork pattern on accent bands + subtle fold valley AO
+    b.grid(
+      'cloth',
+      [rings[i].map((p) => p.clone()), rings[i + 1].map((p) => p.clone())],
+      (p) => {
+        const ang = Math.atan2(p.x, p.z);
+        const foldShade = 0.91 + 0.09 * Math.sin(ang * 9);
+        if (bandType === 1) {
+          const weave = Math.sin(ang * 16) * Math.cos(p.y * 95);
+          if (weave > 0.35) return creamCol.clone().multiplyScalar(foldShade);
+          if (weave < -0.45) return darkCol.clone().multiplyScalar(foldShade);
+        }
+        return baseTone.clone().multiplyScalar(foldShade);
+      },
+      poncholWeight,
+    );
   }
-  fringe(b, rings[rings.length - 1], [accent, coat.getHex()], 0.065, poncholWeight);
-  b.add('cloth', new THREE.TorusGeometry(0.066, 0.015, 8, 20), collar, 'chest', [0, 1.482, -0.008], [Math.PI / 2 + 0.12, 0, 0], [1, 0.95, 1]);
+  fringe(b, rings[rings.length - 1], [accent, coat.getHex(), 0xf4efe4], 0.072, poncholWeight);
+  b.add('cloth', new THREE.TorusGeometry(0.068, 0.017, 10, 24), collar, 'chest', [0, 1.482, -0.008], [Math.PI / 2 + 0.12, 0, 0], [1, 0.95, 1]);
+  b.add('cloth', new THREE.TorusGeometry(0.072, 0.007, 6, 24), accent, 'chest', [0, 1.472, -0.008], [Math.PI / 2 + 0.12, 0, 0], [1, 0.95, 1]);
 }
 
 function skirtWeight(hem: number): WeightFn {
@@ -787,11 +926,13 @@ function skirtWeight(hem: number): WeightFn {
 }
 
 function skirt(b: Builder, color: Color, trim: number, hem: number, flare: number, pleat: number): void {
-  const n = 40;
+  const n = 44;
+  const baseCol = new THREE.Color(color);
+  const trimCol = new THREE.Color(trim);
   const ring = (y: number) => {
     const k = (1.02 - y) / (1.02 - hem);
     const r = 0.14 + Math.sqrt(Math.max(0, k)) * flare;
-    const out = ellipse(y, r, r * 0.8, -r * 0.86, n);
+    const out = ellipse(y, r, r * 0.82, -r * 0.86, n, 0, 0.96);
     out.forEach((p, j) => {
       const f = 1 + (j % 2 ? pleat : -pleat) * k;
       p.x *= f;
@@ -799,10 +940,17 @@ function skirt(b: Builder, color: Color, trim: number, hem: number, flare: numbe
     });
     return out;
   };
+  // Pleat valley ambient occlusion makes every accordion fold pop in 3D
+  const pleatShade = (base: THREE.Color) => (p: THREE.Vector3): THREE.Color => {
+    const ang = Math.atan2(p.x, p.z);
+    const valley = 0.85 + 0.15 * Math.cos(ang * (n * 0.5));
+    const waistAo = smooth(0.92, 1.02, p.y) * 0.12;
+    return base.clone().multiplyScalar(valley * (1 - waistAo));
+  };
   const ys = [1.02, 0.97, 0.9, 0.8, 0.68, 0.56, 0.45, hem + 0.09];
-  b.grid('cloth', ys.map(ring), color, skirtWeight(hem));
-  b.grid('cloth', [ring(hem + 0.09), ring(hem + 0.06)], trim, skirtWeight(hem));
-  b.grid('cloth', [ring(hem + 0.06), ring(hem)], color, skirtWeight(hem));
+  b.grid('cloth', ys.map(ring), pleatShade(baseCol), skirtWeight(hem));
+  b.grid('cloth', [ring(hem + 0.09), ring(hem + 0.06)], pleatShade(trimCol), skirtWeight(hem));
+  b.grid('cloth', [ring(hem + 0.06), ring(hem)], pleatShade(baseCol), skirtWeight(hem));
   b.grid('cloth', [ring(hem + 0.022), ring(hem + 0.01)].map((r) => r.map((p) => p.multiply(V(1.012, 1, 1.012)))), trim, skirtWeight(hem));
 }
 
@@ -1027,26 +1175,68 @@ export function getCharacterGeometry(look: CharacterLook, role: CharacterRole, s
     torsoLoft(b, profile, pants, 0, 0.835, 1.0);
     torsoLoft(b, profile, bodyColor, 0.011, hem);
     const shortSleeve = athlete;
+    const isFootballer = skinId === 'futbolista_2001';
+    const isCyclist = skinId === 'ciclista_rosa';
     for (const s of [-1, 1] as const) {
       armLoft(b, s, bodyColor, 0.009, 1.445, shortSleeve ? 1.16 : 0.9);
-      if (shortSleeve) armLoft(b, s, skin, 0, 1.16, 0.855, 'skin');
-      else {
+      if (shortSleeve) {
+        // Athletic sleeve cuff trim + exposed forearm
+        b.add('cloth', new THREE.TorusGeometry(0.047, 0.007, 6, 16), isFootballer ? 0x1546a0 : accent, rigid(`shoulder${sideOf(s)}`), [s * 0.208, 1.16, -0.004], [Math.PI / 2, 0, 0]);
+        armLoft(b, s, skin, 0, 1.16, 0.855, 'skin');
+        if (isCyclist) {
+          // Fingerless cycling glove cuff
+          b.add('leather', new THREE.TorusGeometry(0.028, 0.007, 6, 12), 0x14161c, rigid(`wrist${sideOf(s)}`), [s * 0.223, 0.845, 0.002], [Math.PI / 2, 0, 0]);
+        }
+      } else {
+        // Tailored jacket sleeve cuff + shirt cuff + 3 brass cuff buttons on suits
+        if (isSuit) {
+          b.add('cloth', new THREE.TorusGeometry(0.036, 0.006, 6, 14), coatDark, rigid(`elbow${sideOf(s)}`), [s * 0.219, 0.902, -0.004], [Math.PI / 2, 0, 0]);
+        }
         armLoft(b, s, isSuit ? shirt : bodyColor, 0.006, 0.9, 0.855);
-        if (isSuit) b.ball('metal', 0xe6b422, `elbow${sideOf(s)}`, [s * 0.254, 0.872, 0], [0.004, 0.006, 0.006], 6);
+        if (isSuit) {
+          for (let bi = 0; bi < 3; bi++) {
+            b.ball('metal', 0xe6b422, `elbow${sideOf(s)}`, [s * 0.252, 0.912 + bi * 0.015, -0.008], [0.0038, 0.0048, 0.0048], 6);
+          }
+        }
       }
-      legLoft(b, s, pants, TROUSERS);
+      if (isFootballer || isCyclist) {
+        // Authentic athletic shorts + bare knees/calves + tall socks (with tricolor band on La Tri)
+        legLoft(b, s, pants, [[0.94, 0.056], [0.87, 0.072], [0.76, 0.07], [0.62, 0.064], [0.56, 0.063]]);
+        b.add('cloth', new THREE.TorusGeometry(0.063, 0.006, 6, 16), isFootballer ? 0xf7c41f : accent, rigid(`hip${sideOf(s)}`), [s * 0.09, 0.565, -0.002], [Math.PI / 2, 0, 0]);
+        legLoft(b, s, skin, [[0.56, 0.049], [0.49, 0.046], [0.44, 0.043], [0.37, 0.05], [0.32, 0.046]], 'skin');
+        const sockCol = isFootballer ? 0xcc2929 : 0xf4f4f0;
+        legLoft(b, s, sockCol, [[0.32, 0.049], [0.24, 0.04], [0.16, 0.033], [0.09, 0.034], [0.06, 0.032]]);
+        if (isFootballer) {
+          b.add('cloth', new THREE.TorusGeometry(0.049, 0.007, 6, 14), 0xf7c41f, rigid(`knee${sideOf(s)}`), [s * 0.096, 0.312, -0.004], [Math.PI / 2, 0, 0]);
+        }
+      } else {
+        legLoft(b, s, pants, TROUSERS);
+        // Subtle tailored trouser ankle cuff hem above shoes
+        if (!boots) {
+          b.add('cloth', new THREE.TorusGeometry(0.053, 0.0055, 6, 16), dye(look.pantsColor, 0.78), rigid(`ankle${sideOf(s)}`), [s * 0.097, 0.088, -0.002], [Math.PI / 2, 0, 0]);
+        }
+      }
     }
     const front = 0.014;
     if (isSuit) {
+      // 3D tailored jacket collar wrapping around the back/sides of the neck
+      b.add('cloth', new THREE.TorusGeometry(0.062, 0.013, 8, 22, Math.PI * 1.45), coatDark, 'chest', [0, 1.466, -0.008], [Math.PI / 2 + 0.14, 0, Math.PI * 0.275]);
+      // Crisp shirt collar ring peeking out inside the jacket collar
+      b.add('cloth', new THREE.TorusGeometry(0.053, 0.009, 8, 20), shirt, 'chest', [0, 1.474, -0.006], [Math.PI / 2 + 0.1, 0, 0]);
+      // Subtle tailored jacket lower hem trim & center overlap seam
+      b.add('cloth', new THREE.TorusGeometry(0.156, 0.007, 6, 26), coatDark, 'pelvis', [0, 0.844, -0.005], [Math.PI / 2, 0, 0], [1, 0.72, 1]);
+      patch(b, profile, [[0.845, -0.005, 0.005], [1.0, -0.005, 0.005], [1.16, -0.005, 0.005]], front + 0.001, coatDark, torsoWeight, 'cloth', 3);
       patch(b, profile, [[1.17, -0.006, 0.006], [1.3, -0.038, 0.038], [1.39, -0.052, 0.052], [1.445, -0.046, 0.046], [1.466, -0.036, 0.036]], front, shirt, torsoWeight);
       for (const s of [-1, 1]) {
         patch(b, profile, [[1.14, s * 0.004, s * 0.016], [1.26, s * 0.028, s * 0.064], [1.345, s * 0.046, s * 0.102], [1.375, s * 0.05, s * 0.078], [1.395, s * 0.05, s * 0.106], [1.45, s * 0.042, s * 0.068], [1.468, s * 0.034, s * 0.05]], front + 0.006, coatDark, torsoWeight, 'cloth', 4);
         patch(b, profile, [[1.424, s * 0.006, s * 0.048], [1.452, s * 0.004, s * 0.046], [1.466, s * 0.022, s * 0.044]], front + 0.011, shirt, torsoWeight, 'cloth', 3);
-        patch(b, profile, [[0.985, s * 0.06, s * 0.122], [1.008, s * 0.06, s * 0.122]], 0.019, coatDark, torsoWeight);
+        // 3D raised hip pocket flap + dark shadow lip
+        patch(b, profile, [[0.985, s * 0.058, s * 0.125], [1.012, s * 0.058, s * 0.125]], 0.021, coatDark, torsoWeight);
+        patch(b, profile, [[0.976, s * 0.06, s * 0.123], [0.985, s * 0.06, s * 0.123]], 0.017, dye(look.coatColor, 0.4), torsoWeight);
       }
-      for (const y of [1.13, 1.055]) b.ball('gloss', 0x2a1a12, torsoWeight, [0.012, y, frontZ(profile, 0.012, y) + 0.015], [0.01, 0.01, 0.004], 10);
+      for (const y of [1.13, 1.055, 0.98]) b.ball('gloss', 0x2a1a12, torsoWeight, [0.012, y, frontZ(profile, 0.012, y) + 0.016], [0.01, 0.01, 0.0045], 10);
       patch(b, profile, [[1.292, -0.118, -0.064], [1.3, -0.118, -0.064]], front + 0.002, coatDark, torsoWeight);
-      patch(b, profile, [[1.3, -0.108, -0.078], [1.316, -0.1, -0.088]], front + 0.003, accent, torsoWeight);
+      patch(b, profile, [[1.3, -0.108, -0.078], [1.318, -0.1, -0.088]], front + 0.004, accent, torsoWeight);
       if (showScarf) {
         const scarf = look.scarfColor ?? accent;
         b.add('cloth', new THREE.TorusGeometry(0.058, 0.022, 10, 22), scarf, 'chest', [0, 1.468, -0.006], [Math.PI / 2 + 0.2, 0, 0]);
@@ -1058,36 +1248,47 @@ export function getCharacterGeometry(look: CharacterLook, role: CharacterRole, s
       }
     } else if (outfit === 'guayabera') {
       if (!athlete) {
+        // 3D Cuban open collar wrapping around neck
+        b.add('cloth', new THREE.TorusGeometry(0.058, 0.011, 8, 22, Math.PI * 1.45), coatDark, 'chest', [0, 1.468, -0.008], [Math.PI / 2 + 0.14, 0, Math.PI * 0.275]);
+        // Center placket & stitched alforza vertical pleat columns
+        patch(b, profile, [[0.865, -0.012, 0.012], [1.15, -0.012, 0.012], [1.43, -0.012, 0.012]], front + 0.002, dye(look.coatColor, 0.92), torsoWeight, 'cloth', 3);
         for (const s of [-1, 1]) {
-          patch(b, profile, [[0.87, s * 0.05, s * 0.064], [1.1, s * 0.05, s * 0.064], [1.3, s * 0.05, s * 0.064], [1.42, s * 0.05, s * 0.064]], front, accent, torsoWeight, 'cloth', 3);
+          // Double alforza vertical pleats
+          patch(b, profile, [[0.87, s * 0.044, s * 0.058], [1.1, s * 0.044, s * 0.058], [1.3, s * 0.044, s * 0.058], [1.42, s * 0.044, s * 0.058]], front + 0.002, accent, torsoWeight, 'cloth', 3);
+          patch(b, profile, [[0.87, s * 0.064, s * 0.074], [1.1, s * 0.064, s * 0.074], [1.3, s * 0.064, s * 0.074], [1.42, s * 0.064, s * 0.074]], front + 0.002, accent, torsoWeight, 'cloth', 3);
           for (const y of [1.3, 0.985]) {
-            patch(b, profile, [[y - 0.055, s * 0.07, s * 0.128], [y, s * 0.07, s * 0.128]], front, dye(look.coatColor, 0.86), torsoWeight);
-            patch(b, profile, [[y, s * 0.068, s * 0.13], [y + 0.012, s * 0.068, s * 0.13]], front + 0.004, coatDark, torsoWeight);
+            patch(b, profile, [[y - 0.055, s * 0.07, s * 0.128], [y, s * 0.07, s * 0.128]], front + 0.002, dye(look.coatColor, 0.86), torsoWeight);
+            patch(b, profile, [[y, s * 0.068, s * 0.13], [y + 0.014, s * 0.068, s * 0.13]], front + 0.006, coatDark, torsoWeight);
+            b.ball('gloss', 0xf4f1e8, torsoWeight, [s * 0.098, y - 0.005, frontZ(profile, s * 0.098, y) + 0.018], [0.0055, 0.0055, 0.003], 6);
           }
           patch(b, profile, [[1.405, s * 0.03, s * 0.08], [1.45, s * 0.006, s * 0.07], [1.47, s * 0.02, s * 0.05]], front + 0.006, coatDark, torsoWeight, 'cloth', 3);
         }
         for (let i = 0; i < 7; i++) {
           const y = 0.9 + i * 0.08;
-          b.ball('gloss', 0xf4f1e8, torsoWeight, [0, y, frontZ(profile, 0, y) + 0.014], [0.007, 0.007, 0.004], 8);
+          b.ball('gloss', 0xf4f1e8, torsoWeight, [0, y, frontZ(profile, 0, y) + 0.016], [0.007, 0.007, 0.004], 8);
         }
       } else if (skinId === 'futbolista_2001') {
-        b.add('cloth', new THREE.TorusGeometry(0.066, 0.013, 8, 20), 0x1546a0, 'chest', [0, 1.47, -0.006], [Math.PI / 2 + 0.2, 0, 0]);
-        [0xf7c41f, 0x1546a0, 0xcc2929].forEach((c, i) => patch(b, profile, [[1.19 - i * 0.026, -0.13, 0.13], [1.214 - i * 0.026, -0.13, 0.13]], front, c, torsoWeight, 'cloth', 11));
-        patch(b, profile, [[1.27, 0.045, 0.085], [1.33, 0.045, 0.085]], front, 0x1546a0, torsoWeight);
+        b.add('cloth', new THREE.TorusGeometry(0.066, 0.014, 8, 22), 0x1546a0, 'chest', [0, 1.47, -0.006], [Math.PI / 2 + 0.2, 0, 0]);
+        [0xf7c41f, 0x1546a0, 0xcc2929].forEach((c, i) => patch(b, profile, [[1.19 - i * 0.026, -0.13, 0.13], [1.214 - i * 0.026, -0.13, 0.13]], front + 0.001, c, torsoWeight, 'cloth', 11));
+        // FEF tricolor chest crest shield
+        b.ball('metal', 0xe6b422, 'chest', [0.065, 1.3, frontZ(profile, 0.065, 1.3) + 0.016], [0.022, 0.028, 0.005], 8);
+        b.ball('cloth', 0x1546a0, 'chest', [0.065, 1.3, frontZ(profile, 0.065, 1.3) + 0.019], [0.016, 0.02, 0.004], 8);
       } else {
-        patch(b, profile, [[0.9, -0.004, 0.004], [1.2, -0.004, 0.004], [1.46, -0.004, 0.004]], front, 0x14161c, torsoWeight, 'cloth', 3);
-        patch(b, profile, [[1.12, -0.12, 0.12], [1.17, -0.12, 0.12]], front + 0.001, accent, torsoWeight, 'cloth', 11);
+        // Aerodynamic cycling jersey collar, full front zipper & accent chest band
+        b.add('cloth', new THREE.TorusGeometry(0.06, 0.011, 8, 20), 0x14161c, 'chest', [0, 1.472, -0.006], [Math.PI / 2 + 0.12, 0, 0]);
+        patch(b, profile, [[0.9, -0.004, 0.004], [1.2, -0.004, 0.004], [1.46, -0.004, 0.004]], front + 0.002, 0x14161c, torsoWeight, 'cloth', 3);
+        patch(b, profile, [[1.12, -0.125, 0.125], [1.175, -0.125, 0.125]], front + 0.002, accent, torsoWeight, 'cloth', 11);
       }
     } else {
       poncho(b, coat, accent, shirt);
       if (look.hasScarf) b.add('cloth', new THREE.TorusGeometry(0.06, 0.022, 10, 22), look.scarfColor ?? accent, 'chest', [0, 1.49, -0.004], [Math.PI / 2 + 0.16, 0, 0]);
     }
-    if (outfit === 'poncho' || boots) {
-      b.grid('leather', [0.955, 0.995].map((y) => {
+    if (outfit === 'poncho' || boots || isSuit) {
+      b.grid('leather', [0.955, 0.992].map((y) => {
         const [rx, zf, zb] = sample(profile, y);
-        return ellipse(y, rx + 0.017, zf + 0.017, zb - 0.017, 24, 0, 0.9);
+        return ellipse(y, rx + 0.016, zf + 0.016, zb - 0.016, 26, 0, 0.94);
       }), 0x1a1210, torsoWeight);
-      b.box('metal', 0xe6b422, 'pelvis', [0, 0.975, frontZ(profile, 0, 0.975) + 0.019], [0.048, 0.034, 0.008]);
+      b.box('metal', 0xe6b422, 'pelvis', [0, 0.974, frontZ(profile, 0, 0.974) + 0.018], [0.044, 0.032, 0.008]);
     }
   }
 
@@ -1095,12 +1296,18 @@ export function getCharacterGeometry(look: CharacterLook, role: CharacterRole, s
     torsoLoft(b, profile, 0x1e222b, 0.026, 1.03, 1.4);
     for (const x of [-0.085, 0, 0.085]) b.box('cloth', 0x14161c, 'spineMid', [x, 1.11, frontZ(profile, x, 1.11) + 0.035], [0.062, 0.085, 0.026]);
     b.box('metal', 0xcbd5e1, 'chest', [-0.075, 1.32, frontZ(profile, 0.075, 1.32) + 0.03], [0.038, 0.028, 0.008]);
+    // Tactical shoulder epaulets
+    for (const s of [-1, 1] as const) {
+      b.box('metal', hatStyle === 'military_cap' ? 0xe6b422 : 0x94a3b8, `clavicle${sideOf(s)}`, [s * 0.145, 1.425, -0.006], [0.07, 0.012, 0.038], [0, 0, -s * 0.18]);
+    }
   }
   if (look.hasSash) sash(b, profile, outfit === 'poncho' ? 0.075 : 0.031);
   if (skinId === 'cientifico_galapagos') {
-    b.box('cloth', 0x6b5b3a, 'chest', [0, 1.22, -0.18], [0.24, 0.32, 0.13]);
-    b.box('cloth', 0x514429, 'chest', [0, 1.16, -0.255], [0.18, 0.13, 0.035]);
-    b.rod('cloth', 0x3f6212, 'chest', V(-0.13, 1.41, -0.18), V(0.13, 1.41, -0.18), 0.045, 0.045, 14);
+    // Rounded expedition backpack + sleeping roll + leather harness straps
+    b.ball('cloth', 0x6b5b3a, 'chest', [0, 1.22, -0.175], [0.125, 0.175, 0.072], 14);
+    b.ball('cloth', 0x514429, 'chest', [0, 1.16, -0.235], [0.095, 0.07, 0.034], 12);
+    b.rod('cloth', 0x3f6212, 'chest', V(-0.13, 1.41, -0.18), V(0.13, 1.41, -0.18), 0.044, 0.044, 16);
+    b.ball('metal', 0xd4a373, 'chest', [0, 1.24, -0.248], [0.018, 0.014, 0.006], 8);
     for (const s of [-1, 1]) patch(b, profile, [[1.08, s * 0.11, s * 0.132], [1.28, s * 0.1, s * 0.124], [1.43, s * 0.09, s * 0.115]], 0.027, 0x3b3220, torsoWeight, 'leather', 3);
   }
 

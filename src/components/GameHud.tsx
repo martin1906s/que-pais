@@ -36,7 +36,7 @@ import {
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { clipRecorder, type ClipRecorderState } from '../game/clipRecorder';
 import { isTouchDevice } from '../game/native';
 import type { RadioStationId } from '../game/radio';
@@ -53,6 +53,7 @@ import type { EcuadorEventKind } from '../game/engine/openWorldAttractions';
 import { TouchControls } from './TouchControls';
 import { VehicleControls } from './VehicleControls';
 import { WorldMap } from './WorldMap';
+import { useOverlay } from './ui/overlayStack';
 
 interface GameHudProps {
   hud: HudSnapshot;
@@ -97,6 +98,8 @@ interface GameHudProps {
   unlockedUpgrades: ShopUpgradeId[];
   /** Sube cada vez que el menú de pausa pide el modo foto. */
   photoRequest: number;
+  onConsumePhotoRequest?: () => void;
+  onClearInputs?: () => void;
   onPause: () => void;
   onInteract: () => void;
   onInteractHeld: (held: boolean) => void;
@@ -259,6 +262,8 @@ export function GameHud({
   onExitVehicle,
   unlockedUpgrades,
   photoRequest,
+  onConsumePhotoRequest,
+  onClearInputs,
   onPause,
   onInteract,
   onInteractHeld,
@@ -290,6 +295,86 @@ export function GameHud({
   const [vehicleWheelOpen, setVehicleWheelOpen] = useState(false);
   const [activeLoreCard, setActiveLoreCard] = useState<{ title: string; subtitle: string; fact: string } | null>(null);
   const [photoFilter, setPhotoFilter] = useState<'none' | 'andino' | 'neon' | 'retro'>('none');
+
+  const photoModeRef = useRef<HTMLDivElement | null>(null);
+  const photoProRef = useRef<HTMLDivElement | null>(null);
+  const phoneWrapRef = useRef<HTMLDivElement | null>(null);
+  const vehicleWheelWrapRef = useRef<HTMLDivElement | null>(null);
+  const emoteWheelWrapRef = useRef<HTMLDivElement | null>(null);
+  const loreCardRef = useRef<HTMLDivElement | null>(null);
+
+  const closePhotoMode = useCallback(() => {
+    setPhotoMode(false);
+    onSetPostcardPose?.(null);
+  }, [onSetPostcardPose]);
+
+  const closeAllHudModals = useCallback(() => {
+    setPhoneOpen(false);
+    setVehicleWheelOpen(false);
+    setEmoteWheelOpen(false);
+    setActiveLoreCard(null);
+    setPhotoMode((wasOpen) => {
+      if (wasOpen) onSetPostcardPose?.(null);
+      return false;
+    });
+  }, [onSetPostcardPose]);
+
+  const openPhone = useCallback(() => {
+    closeAllHudModals();
+    onClearInputs?.();
+    setPhoneOpen(true);
+  }, [closeAllHudModals, onClearInputs]);
+
+  const openVehicleWheel = useCallback(() => {
+    closeAllHudModals();
+    onClearInputs?.();
+    setVehicleWheelOpen(true);
+  }, [closeAllHudModals, onClearInputs]);
+
+  const openLoreCard = useCallback(
+    (card: { title: string; subtitle: string; fact: string } | null) => {
+      if (!card) {
+        setActiveLoreCard(null);
+        return;
+      }
+      closeAllHudModals();
+      onClearInputs?.();
+      setActiveLoreCard(card);
+    },
+    [closeAllHudModals, onClearInputs],
+  );
+
+  const openPhotoMode = useCallback(() => {
+    closeAllHudModals();
+    onClearInputs?.();
+    setPhotoMode(true);
+  }, [closeAllHudModals, onClearInputs]);
+
+  useOverlay(photoMode, closePhotoMode, photoModeRef);
+  useOverlay(Boolean(hud.photoMode), () => onTogglePhotoPro?.(), photoProRef);
+  useOverlay(phoneOpen, () => setPhoneOpen(false), phoneWrapRef);
+  useOverlay(vehicleWheelOpen, () => setVehicleWheelOpen(false), vehicleWheelWrapRef);
+  useOverlay(emoteWheelOpen, () => setEmoteWheelOpen(false), emoteWheelWrapRef);
+  useOverlay(Boolean(activeLoreCard), () => setActiveLoreCard(null), loreCardRef);
+
+  const vehicle = hud.isFreeRoam && hud.freeRoamVehicle !== 'foot' ? hud.freeRoamVehicle : undefined;
+  const inTransit = Boolean(hud.ridingMetro || hud.ridingTrole);
+  const canEmote = !vehicle && !inTransit && !hud.soapboxRace;
+
+  useEffect(() => {
+    if (!canEmote && emoteWheelOpen) setEmoteWheelOpen(false);
+  }, [canEmote, emoteWheelOpen]);
+
+  useEffect(() => {
+    if (inTransit && vehicleWheelOpen) setVehicleWheelOpen(false);
+  }, [inTransit, vehicleWheelOpen]);
+
+  useEffect(() => {
+    if (hud.photoMode) {
+      closeAllHudModals();
+      onClearInputs?.();
+    }
+  }, [hud.photoMode, closeAllHudModals, onClearInputs]);
   const photoFilterCss =
     photoFilter === 'andino'
       ? 'contrast(1.12) saturate(1.25) sepia(0.18)'
@@ -320,11 +405,20 @@ export function GameHud({
   }, []);
 
   useEffect(() => {
-    if (photoRequest > 0) setPhotoMode(true);
-  }, [photoRequest]);
+    if (photoRequest > 0) {
+      openPhotoMode();
+      onConsumePhotoRequest?.();
+    }
+  }, [photoRequest, openPhotoMode, onConsumePhotoRequest]);
 
   const handleTapEmote = () => {
-    setEmoteWheelOpen((prev) => !prev);
+    if (emoteWheelOpen) {
+      setEmoteWheelOpen(false);
+    } else {
+      closeAllHudModals();
+      onClearInputs?.();
+      setEmoteWheelOpen(true);
+    }
   };
 
   useEffect(() => {
@@ -340,8 +434,9 @@ export function GameHud({
   if (photoMode) {
     return (
       <div
+        ref={photoModeRef}
         className="fixed inset-0 z-50 pointer-events-auto flex flex-col justify-between p-4 sm:p-6"
-        onClick={() => setPhotoMode(false)}
+        onClick={closePhotoMode}
         aria-label="Salir de modo postal"
       >
         {/* B4 — Marco Postal del Ecuador */}
@@ -389,7 +484,18 @@ export function GameHud({
           ))}
           <button
             type="button"
-            onClick={() => setPhotoMode(false)}
+            onClick={() => {
+              onCapturePhotoPro?.('none');
+              onPhotoTaken?.();
+            }}
+            className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-500 hover:bg-emerald-400 text-slate-950 flex items-center gap-1 ml-1"
+          >
+            <Camera className="w-3.5 h-3.5" />
+            <span>Capturar</span>
+          </button>
+          <button
+            type="button"
+            onClick={closePhotoMode}
             className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-rose-600 text-white ml-1"
           >
             Salir
@@ -398,7 +504,6 @@ export function GameHud({
       </div>
     );
   }
-  const vehicle = hud.isFreeRoam && hud.freeRoamVehicle !== 'foot' ? hud.freeRoamVehicle : undefined;
   const mods = getPlayerUpgradeModifiers(unlockedUpgrades);
   const marchCost = computeAdjustedActionCost(
     Math.round(50 * mods.protestCostMult),
@@ -470,6 +575,9 @@ export function GameHud({
           }}
           onPointerCancel={() => {
             lookPointerRef.current = null;
+          }}
+          onLostPointerCapture={(e) => {
+            if (lookPointerRef.current?.id === e.pointerId) lookPointerRef.current = null;
           }}
         />
       )}
@@ -596,7 +704,7 @@ export function GameHud({
             </div>
           ) : null}
 
-          {hud.isFreeRoam && (
+          {hud.isFreeRoam && !hud.photoMode && (
             <>
               <NowPlayingCard radio={vehicle ? hud.radio : null} onNextRadio={onNextRadio} />
               <div className="hud-dock pointer-events-auto" role="toolbar" aria-label="Acciones del mundo abierto">
@@ -626,10 +734,10 @@ export function GameHud({
                     <span className="hud-dock-label">Foto</span>
                   </button>
                 )}
-                {onSelectVehicle && (
+                {onSelectVehicle && !inTransit && (
                   <button
                     type="button"
-                    onClick={() => setVehicleWheelOpen(true)}
+                    onClick={openVehicleWheel}
                     className="hud-dock-btn"
                     style={{ '--dock-accent': '#ffd100' } as CSSProperties}
                     aria-label="Selector radial de vehículos"
@@ -650,33 +758,35 @@ export function GameHud({
                     <span className="hud-dock-label">{hud.cameraMode === 'first' ? '1.ª Pers.' : '360°'}</span>
                   </button>
                 )}
+                {!inTransit && (
+                  <button
+                    type="button"
+                    onClick={onToggleFreeRoamVehicle}
+                    className={`hud-dock-btn is-icon ${vehicle ? 'is-on' : ''}`}
+                    style={{ '--dock-accent': '#fb923c' } as CSSProperties}
+                    title={vehicle ? 'Bajarse' : 'Subirse al vehículo'}
+                    aria-label={vehicle ? 'Bajarse del vehículo' : 'Subirse al vehículo'}
+                  >
+                    {hud.freeRoamVehicle === 'pickup' ? (
+                      <Truck />
+                    ) : hud.freeRoamVehicle === 'bus' ? (
+                      <Bus />
+                    ) : hud.freeRoamVehicle === 'helicopter' ? (
+                      <Plane />
+                    ) : hud.freeRoamVehicle === 'boat' ? (
+                      <Ship />
+                    ) : hud.freeRoamVehicle === 'bike' ? (
+                      <Bike />
+                    ) : hud.freeRoamVehicle === 'moto' ? (
+                      <Gauge />
+                    ) : (
+                      <Car />
+                    )}
+                  </button>
+                )}
                 <button
                   type="button"
-                  onClick={onToggleFreeRoamVehicle}
-                  className={`hud-dock-btn is-icon ${vehicle ? 'is-on' : ''}`}
-                  style={{ '--dock-accent': '#fb923c' } as CSSProperties}
-                  title={vehicle ? 'Bajarse' : 'Subirse al vehículo'}
-                  aria-label={vehicle ? 'Bajarse del vehículo' : 'Subirse al vehículo'}
-                >
-                  {hud.freeRoamVehicle === 'pickup' ? (
-                    <Truck />
-                  ) : hud.freeRoamVehicle === 'bus' ? (
-                    <Bus />
-                  ) : hud.freeRoamVehicle === 'helicopter' ? (
-                    <Plane />
-                  ) : hud.freeRoamVehicle === 'boat' ? (
-                    <Ship />
-                  ) : hud.freeRoamVehicle === 'bike' ? (
-                    <Bike />
-                  ) : hud.freeRoamVehicle === 'moto' ? (
-                    <Gauge />
-                  ) : (
-                    <Car />
-                  )}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setPhoneOpen(true)}
+                  onClick={openPhone}
                   className="hud-dock-btn is-icon"
                   style={{ '--dock-accent': '#34d399' } as CSSProperties}
                   title="Celular"
@@ -936,40 +1046,43 @@ export function GameHud({
         </div>
 
         {/* Top-Right: sello del capítulo (solo en capítulos) + emotes + pausa */}
-        <div className="flex items-start gap-2 shrink-0">
-          {!hud.isFreeRoam && (
-            <div className="hud-chapter" aria-label={`Año ${hud.yearLabel}. Objetivos ${hud.objectivesCollected} de ${hud.objectivesTotal}`}>
-              <span className="hud-chapter-year font-mono-num">{hud.yearLabel}</span>
-              <span className="hud-chapter-goals font-mono-num" data-testid="hud-objectives">
-                <Flag className="w-3.5 h-3.5" aria-hidden="true" />
-                {hud.objectivesCollected}/{hud.objectivesTotal}
-              </span>
-            </div>
-          )}
-          {/* Gesto rápido (saludo / baile / bandera): acción del juego, por eso queda a mano */}
-          {!vehicle && (
+        {!hud.photoMode && (
+          <div className="flex items-start gap-2 shrink-0">
+            {!hud.isFreeRoam && (
+              <div className="hud-chapter" aria-label={`Año ${hud.yearLabel}. Objetivos ${hud.objectivesCollected} de ${hud.objectivesTotal}`}>
+                <span className="hud-chapter-year font-mono-num">{hud.yearLabel}</span>
+                <span className="hud-chapter-goals font-mono-num" data-testid="hud-objectives">
+                  <Flag className="w-3.5 h-3.5" aria-hidden="true" />
+                  {hud.objectivesCollected}/{hud.objectivesTotal}
+                </span>
+              </div>
+            )}
+            {/* Gesto rápido (saludo / baile / bandera): acción del juego, por eso queda a mano */}
+            {canEmote && (
+              <button
+                type="button"
+                onClick={handleTapEmote}
+                className="hud-pause hud-emote pointer-events-auto"
+                aria-label="Gesto rápido: saludo, baile o bandera"
+              >
+                <Smile className="w-5 h-5" aria-hidden="true" />
+              </button>
+            )}
             <button
               type="button"
-              onClick={handleTapEmote}
-              className="hud-pause hud-emote pointer-events-auto"
-              aria-label="Gesto rápido: saludo, baile o bandera"
+              onClick={onPause}
+              className="hud-pause pointer-events-auto"
+              aria-label="Pausa"
             >
-              <Smile className="w-5 h-5" aria-hidden="true" />
+              <Pause className="w-5 h-5 fill-current" aria-hidden="true" />
             </button>
-          )}
-          <button
-            type="button"
-            onClick={onPause}
-            className="hud-pause pointer-events-auto"
-            aria-label="Pausa"
-          >
-            <Pause className="w-5 h-5 fill-current" aria-hidden="true" />
-          </button>
-        </div>
+          </div>
+        )}
       </div>
 
       {/* BOTTOM CONTEXTUAL PROMPT (minimal pill) */}
-      <div className="relative z-10 flex flex-col items-center gap-2 mt-auto mb-2">
+      {!hud.photoMode && (
+      <div className={`relative z-30 flex flex-col items-center gap-2 mt-auto ${showTouch ? 'mb-16 sm:mb-20' : 'mb-2'}`}>
         <div className="flex items-center gap-2 flex-wrap justify-center">
           {hud.nearbyVehiclePrompt && onBoardVehicle && (
             <button
@@ -1040,7 +1153,7 @@ export function GameHud({
           {hud.nearbyLorePlaque && !activeLoreCard && (
             <button
               type="button"
-              onClick={() => setActiveLoreCard(hud.nearbyLorePlaque ?? null)}
+              onClick={() => openLoreCard(hud.nearbyLorePlaque ?? null)}
               className="pointer-events-auto floating-glass px-3.5 py-1.5 rounded-full text-xs font-bold text-amber-200 border-amber-400/60 bg-slate-950/80 flex items-center gap-1.5 shadow-lg"
             >
               <BookOpen className="w-3.5 h-3.5 text-amber-300" />
@@ -1126,6 +1239,7 @@ export function GameHud({
           </div>
         )}
       </div>
+      )}
 
       {/* TUTORIAL PREVIO OBLIGATORIO POR MINIJUEGO ARCADE */}
       {arcadeTutorialMode && (
@@ -1164,7 +1278,7 @@ export function GameHud({
       )}
 
       {/* TOUCH CONTROLS (Phones & Tablets) */}
-      {showTouch && (
+      {showTouch && !hud.photoMode && (
         <TouchControls
           hud={hud}
           showTutorial={showTutorial}
@@ -1183,6 +1297,7 @@ export function GameHud({
           onKartAction={onKartAction}
           onVehicleInput={onVehicleInput}
           onVehicleHorn={onVehicleHorn}
+          onNextRadio={onNextRadio}
           onExitVehicle={onExitVehicle}
         />
       )}
@@ -1235,7 +1350,7 @@ export function GameHud({
 
       {/* MODO FOTO PRO Overlay */}
       {hud.photoMode && (
-        <div className="fixed inset-0 z-30 pointer-events-none flex flex-col justify-end items-center pb-5 px-3">
+        <div ref={photoProRef} className="fixed inset-0 z-30 pointer-events-none flex flex-col justify-end items-center pb-5 px-3">
           {photoFilter !== 'none' && (
             <div
               className="fixed inset-0 pointer-events-none"
@@ -1289,7 +1404,10 @@ export function GameHud({
             ))}
             <button
               type="button"
-              onClick={() => onCapturePhotoPro?.(photoFilterCss)}
+              onClick={() => {
+                onCapturePhotoPro?.(photoFilterCss);
+                onPhotoTaken?.();
+              }}
               className="px-3 py-1 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black flex items-center gap-1"
             >
               <Download className="w-3.5 h-3.5" />
@@ -1308,27 +1426,29 @@ export function GameHud({
       )}
 
       {hud.isFreeRoam && (
-        <GtaPhoneModal
-          open={phoneOpen}
-          hud={hud}
-          onClose={() => setPhoneOpen(false)}
-          onFastTravel={onFastTravel}
-          onSelectVehicle={(v) => onSelectVehicle?.(v)}
-          onSelectRadio={(st) => onSelectRadio?.(st)}
-          onStartGig={(k) => onStartGig?.(k)}
-          onStartStreetRace={(id) => onStartStreetRace?.(id)}
-          onStartSoapboxRace={() => onStartSoapboxRace?.()}
-          onSelectEvent={(ev) => onSelectEvent?.(ev)}
-          onSecretCode={(code) => onSecretCode?.(code)}
-          onTuneVehicle={(patch) => onTuneVehicle?.(patch)}
-          onLaunchFirework={() => onLaunchFirework?.()}
-          onSprayFoam={() => onSprayFoam?.()}
-          onCycleTime={() => onCycleTime?.()}
-          onOpenPhoto={() => {
-            setPhotoMode(true);
-            onPhotoTaken?.();
-          }}
-        />
+        <div ref={phoneWrapRef} className="contents">
+          <GtaPhoneModal
+            open={phoneOpen}
+            hud={hud}
+            onClose={() => setPhoneOpen(false)}
+            onFastTravel={onFastTravel}
+            onSelectVehicle={(v) => onSelectVehicle?.(v)}
+            onSelectRadio={(st) => onSelectRadio?.(st)}
+            onStartGig={(k) => onStartGig?.(k)}
+            onStartStreetRace={(id) => onStartStreetRace?.(id)}
+            onStartSoapboxRace={() => onStartSoapboxRace?.()}
+            onSelectEvent={(ev) => onSelectEvent?.(ev)}
+            onSecretCode={(code) => onSecretCode?.(code)}
+            onTuneVehicle={(patch) => onTuneVehicle?.(patch)}
+            onLaunchFirework={() => onLaunchFirework?.()}
+            onSprayFoam={() => onSprayFoam?.()}
+            onCycleTime={() => onCycleTime?.()}
+            onOpenPhoto={() => {
+              openPhotoMode();
+              onPhotoTaken?.();
+            }}
+          />
+        </div>
       )}
 
       {/* 3 Programmers synchronized "PRÓXIMAMENTE" reveal overlay */}
@@ -1346,6 +1466,7 @@ export function GameHud({
       {/* Clean Historical & Cultural Fact Modal (uncluttered, 1 tap to read & close) */}
       {activeLoreCard && (
         <div
+          ref={loreCardRef}
           className="fixed inset-0 z-40 pointer-events-auto flex items-center justify-center p-4 bg-black/45 backdrop-blur-[2px]"
           onClick={() => setActiveLoreCard(null)}
           role="dialog"
@@ -1384,19 +1505,23 @@ export function GameHud({
         </div>
       )}
 
-      <EmoteWheelModal
-        open={emoteWheelOpen}
-        onSelect={(em) => onQuickEmote?.(em)}
-        onClose={() => setEmoteWheelOpen(false)}
-      />
+      <div ref={emoteWheelWrapRef} className="contents">
+        <EmoteWheelModal
+          open={emoteWheelOpen}
+          onSelect={(em) => onQuickEmote?.(em)}
+          onClose={() => setEmoteWheelOpen(false)}
+        />
+      </div>
 
       {hud.isFreeRoam && onSelectVehicle && (
-        <VehicleWheelModal
-          open={vehicleWheelOpen}
-          current={hud.freeRoamVehicle ?? 'foot'}
-          onSelect={(v) => onSelectVehicle(v)}
-          onClose={() => setVehicleWheelOpen(false)}
-        />
+        <div ref={vehicleWheelWrapRef} className="contents">
+          <VehicleWheelModal
+            open={vehicleWheelOpen}
+            current={hud.freeRoamVehicle ?? 'foot'}
+            onSelect={(v) => onSelectVehicle(v)}
+            onClose={() => setVehicleWheelOpen(false)}
+          />
+        </div>
       )}
     </div>
   );

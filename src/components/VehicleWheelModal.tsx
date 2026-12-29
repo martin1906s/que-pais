@@ -2,6 +2,7 @@ import {
   Bike,
   Bus,
   Car,
+  Flame,
   Footprints,
   Gauge,
   Plane,
@@ -26,6 +27,7 @@ export const VEHICLE_WHEEL_OPTIONS: readonly VehicleWheelOption[] = [
   { id: 'bus', icon: Bus, label: 'Bus', color: '#10B981' },
   { id: 'moto', icon: Gauge, label: 'Moto', color: '#F97316' },
   { id: 'bike', icon: Bike, label: 'Bici', color: '#22C55E' },
+  { id: 'kart', icon: Flame, label: 'Coche de Madera', color: '#F59E0B' },
   { id: 'helicopter', icon: Plane, label: 'Heli', color: '#A855F7' },
   { id: 'boat', icon: Ship, label: 'Lancha', color: '#0EA5E9' },
 ];
@@ -43,7 +45,7 @@ interface VehicleWheelModalProps {
 export function VehicleWheelModal({ open, current, onSelect, onClose }: VehicleWheelModalProps) {
   if (!open) return null;
 
-  const radius = 104;
+  const radius = 112;
 
   return (
     <div
@@ -53,7 +55,7 @@ export function VehicleWheelModal({ open, current, onSelect, onClose }: VehicleW
       aria-label="Selector radial de vehículos"
     >
       <div
-        className="relative w-[276px] h-[276px] rounded-full bg-slate-950/80 border-2 border-sky-400/50 shadow-2xl flex items-center justify-center"
+        className="relative w-[292px] h-[292px] rounded-full bg-slate-950/80 border-2 border-sky-400/50 shadow-2xl flex items-center justify-center"
         onClick={(e) => e.stopPropagation()}
       >
         <button
@@ -89,7 +91,7 @@ export function VehicleWheelModal({ open, current, onSelect, onClose }: VehicleW
               }}
             >
               <Icon className="w-5 h-5" style={{ color: opt.color }} aria-hidden="true" />
-              <span className="text-[9px] font-black uppercase tracking-tight text-white leading-none">
+              <span className="text-[8px] font-black uppercase tracking-tight text-white leading-tight text-center px-0.5">
                 {opt.label}
               </span>
             </button>

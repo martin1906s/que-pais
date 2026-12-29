@@ -5,10 +5,13 @@ import { ROAD_HALF, surfaceAt, type RoadSurface } from './openWorldZones';
 
 type Height = (x: number, z: number) => number;
 
-const CELL_PX = 128;
-const TILE_PX = 256;
-const TILE_METERS = 8;
+const CELL_PX = 256;
+const TILE_PX = 512;
+const TILE_METERS = 24;
 const ATLAS: RoadSurface[] = ['asphalt', 'cobble', 'dirt'];
+
+const DRY_ROAD_COLOR = new THREE.Color(0xffffff);
+const WET_ROAD_COLOR = new THREE.Color(0xb8c4d4);
 
 const speckle = (g: CanvasRenderingContext2D, x0: number, colors: string[], count: number, size: number): void => {
   for (let i = 0; i < count; i++) {
@@ -17,47 +20,201 @@ const speckle = (g: CanvasRenderingContext2D, x0: number, colors: string[], coun
   }
 };
 
-const roadTexture = (): THREE.CanvasTexture => {
-  const canvas = document.createElement('canvas');
-  canvas.width = CELL_PX * ATLAS.length;
-  canvas.height = TILE_PX;
-  const g = canvas.getContext('2d')!;
-  g.fillStyle = '#45484e';
+interface RoadTextures {
+  map: THREE.CanvasTexture;
+  roughnessMap: THREE.CanvasTexture;
+  bumpMap: THREE.CanvasTexture;
+}
+
+const createRoadTextures = (): RoadTextures => {
+  const width = CELL_PX * ATLAS.length;
+  const height = TILE_PX;
+
+  const colorCanvas = document.createElement('canvas');
+  colorCanvas.width = width;
+  colorCanvas.height = height;
+  const g = colorCanvas.getContext('2d')!;
+
+  const roughCanvas = document.createElement('canvas');
+  roughCanvas.width = width;
+  roughCanvas.height = height;
+  const rg = roughCanvas.getContext('2d')!;
+
+  const bumpCanvas = document.createElement('canvas');
+  bumpCanvas.width = width;
+  bumpCanvas.height = height;
+  const bg = bumpCanvas.getContext('2d')!;
+
+  // === 1. ASPHALT (cell 0) ===
+  g.fillStyle = '#3f434a';
   g.fillRect(0, 0, CELL_PX, TILE_PX);
-  speckle(g, 0, ['#3d4046', '#55585f'], 900, 2);
-  g.fillStyle = '#e8e6dc';
-  g.fillRect(8, 0, 5, TILE_PX);
-  g.fillRect(CELL_PX - 13, 0, 5, TILE_PX);
-  g.fillStyle = '#f2c233';
-  g.fillRect(CELL_PX / 2 - 3, 0, 6, TILE_PX * 0.55);
-  g.fillStyle = '#57514a';
-  g.fillRect(CELL_PX, 0, CELL_PX, TILE_PX);
-  const stones = ['#8b857a', '#9a9387', '#7e786f', '#a39a8b'];
-  for (let row = 0; row < 16; row++) {
-    for (let col = -1; col < 8; col++) {
-      const x = CELL_PX + col * 18 + (row % 2) * 9;
-      const left = Math.max(CELL_PX, x + 1);
-      const right = Math.min(CELL_PX * 2, x + 17);
+  // Subtle longitudinal tire wear bands
+  g.fillStyle = 'rgba(28, 31, 36, 0.34)';
+  g.fillRect(42, 0, 38, TILE_PX);
+  g.fillRect(CELL_PX - 80, 0, 38, TILE_PX);
+  // Fine asphalt aggregate grain
+  speckle(g, 0, ['#34383f', '#4c515a', '#595f68', '#2f3238'], 2800, 2);
+  // Subtle longitudinal tar seam
+  g.fillStyle = 'rgba(22, 24, 28, 0.42)';
+  g.fillRect(CELL_PX * 0.5 - 1, 0, 2, TILE_PX);
+
+  // Crisp solid white shoulder lines
+  g.fillStyle = '#ecebe2';
+  g.fillRect(14, 0, 7, TILE_PX);
+  g.fillRect(CELL_PX - 21, 0, 7, TILE_PX);
+
+  // Crisp dashed yellow center lane markings (3 dashes per 24m tile)
+  g.fillStyle = '#f4c537';
+  const dashCount = 3;
+  const dashSpan = TILE_PX / dashCount;
+  for (let d = 0; d < dashCount; d++) {
+    const y0 = Math.round(d * dashSpan + 14);
+    if (y0 < 84) continue; // Keep clear of crosswalk zone
+    g.fillRect(CELL_PX / 2 - 4, y0, 8, Math.round(dashSpan * 0.54));
+  }
+
+  // Crosswalk zebra markings (urban Quito-style crisp bars near tile start)
+  g.fillStyle = '#e7e6dd';
+  const stripeW = 14;
+  const stripeGap = 14;
+  for (let x = 28; x <= CELL_PX - 42; x += stripeW + stripeGap) {
+    g.fillRect(x, 12, stripeW, 56);
+  }
+  // Subtle tire wear over crosswalk bars
+  g.fillStyle = 'rgba(52, 56, 63, 0.22)';
+  g.fillRect(42, 12, 38, 56);
+  g.fillRect(CELL_PX - 80, 12, 38, 56);
+
+  // Asphalt roughness (~0.85 = 217, slightly smoother on worn tracks & paint)
+  rg.fillStyle = '#d9d9d9';
+  rg.fillRect(0, 0, CELL_PX, TILE_PX);
+  speckle(rg, 0, ['#cfcfcf', '#e3e3e3', '#c8c8c8'], 2000, 2);
+  rg.fillStyle = '#c4c4c4';
+  rg.fillRect(42, 0, 38, TILE_PX);
+  rg.fillRect(CELL_PX - 80, 0, 38, TILE_PX);
+  // Painted markings have slightly lower roughness (~0.70)
+  rg.fillStyle = '#b4b4b4';
+  rg.fillRect(14, 0, 7, TILE_PX);
+  rg.fillRect(CELL_PX - 21, 0, 7, TILE_PX);
+  for (let x = 28; x <= CELL_PX - 42; x += stripeW + stripeGap) {
+    rg.fillRect(x, 12, stripeW, 56);
+  }
+
+  // Asphalt bump (fine aggregate micro-relief)
+  bg.fillStyle = '#808080';
+  bg.fillRect(0, 0, CELL_PX, TILE_PX);
+  speckle(bg, 0, ['#6c6c6c', '#969696', '#767676', '#a0a0a0'], 3000, 2);
+
+  // === 2. COBBLE (cell 1) ===
+  const cobbleX = CELL_PX;
+  g.fillStyle = '#514b44';
+  g.fillRect(cobbleX, 0, CELL_PX, TILE_PX);
+  // Cobble roughness (~0.78 = 199 on stones, ~0.94 = 240 in mortar joints)
+  rg.fillStyle = '#f0f0f0';
+  rg.fillRect(cobbleX, 0, CELL_PX, TILE_PX);
+  // Cobble bump (dark recessed mortar, raised stones)
+  bg.fillStyle = '#383838';
+  bg.fillRect(cobbleX, 0, CELL_PX, TILE_PX);
+
+  const stones = ['#8b857a', '#9a9387', '#7e786f', '#a39a8b', '#847e74'];
+  const stoneRough = ['#c4c4c4', '#cccccc', '#bfbfbf', '#d0d0d0'];
+  const stoneBump = ['#c6c6c6', '#d6d6d6', '#b8b8b8', '#dedede'];
+  const rows = 32;
+  const rowH = TILE_PX / rows;
+  const colW = 24;
+  for (let row = 0; row < rows; row++) {
+    for (let col = -1; col < 12; col++) {
+      const x = cobbleX + col * colW + (row % 2) * (colW * 0.5);
+      const left = Math.max(cobbleX, x + 2);
+      const right = Math.min(cobbleX + CELL_PX, x + colW - 2);
       if (right <= left) continue;
-      g.fillStyle = stones[(row * 5 + col * 3 + 40) % stones.length];
-      g.fillRect(left, row * 16 + 1, right - left, 13);
+      const idx = row * 7 + col * 3 + 40;
+      const y = row * rowH + 2;
+      const h = rowH - 3;
+      g.fillStyle = stones[idx % stones.length];
+      g.fillRect(left, y, right - left, h);
+      rg.fillStyle = stoneRough[idx % stoneRough.length];
+      rg.fillRect(left, y, right - left, h);
+      bg.fillStyle = stoneBump[idx % stoneBump.length];
+      bg.fillRect(left, y, right - left, h);
     }
   }
+  // Stone curbs
   g.fillStyle = '#6a645b';
-  g.fillRect(CELL_PX * 2 - 8, 0, 8, TILE_PX);
-  g.fillRect(CELL_PX, 0, 8, TILE_PX);
+  g.fillRect(cobbleX, 0, 12, TILE_PX);
+  g.fillRect(cobbleX + CELL_PX - 12, 0, 12, TILE_PX);
+  rg.fillStyle = '#c8c8c8';
+  rg.fillRect(cobbleX, 0, 12, TILE_PX);
+  rg.fillRect(cobbleX + CELL_PX - 12, 0, 12, TILE_PX);
+  bg.fillStyle = '#e0e0e0';
+  bg.fillRect(cobbleX, 0, 12, TILE_PX);
+  bg.fillRect(cobbleX + CELL_PX - 12, 0, 12, TILE_PX);
+
+  // === 3. DIRT (cell 2) ===
+  const dirtX = CELL_PX * 2;
   g.fillStyle = '#9b7650';
-  g.fillRect(CELL_PX * 2, 0, CELL_PX, TILE_PX);
-  speckle(g, CELL_PX * 2, ['#86643f', '#ad8a62', '#c0a07a'], 600, 3);
+  g.fillRect(dirtX, 0, CELL_PX, TILE_PX);
+  speckle(g, dirtX, ['#86643f', '#ad8a62', '#c0a07a', '#7c5b37'], 1600, 3);
   g.fillStyle = 'rgba(90, 62, 36, 0.45)';
-  g.fillRect(CELL_PX * 2 + 26, 0, 22, TILE_PX);
-  g.fillRect(CELL_PX * 3 - 48, 0, 22, TILE_PX);
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  texture.wrapT = THREE.RepeatWrapping;
-  texture.anisotropy = 8;
-  return texture;
+  g.fillRect(dirtX + 48, 0, 40, TILE_PX);
+  g.fillRect(dirtX + CELL_PX - 88, 0, 40, TILE_PX);
+
+  // Dirt roughness (~0.95 = 242, compacted tire ruts slightly smoother ~0.88)
+  rg.fillStyle = '#f2f2f2';
+  rg.fillRect(dirtX, 0, CELL_PX, TILE_PX);
+  speckle(rg, dirtX, ['#ebebeb', '#fafafa', '#e4e4e4'], 1200, 3);
+  rg.fillStyle = '#e0e0e0';
+  rg.fillRect(dirtX + 48, 0, 40, TILE_PX);
+  rg.fillRect(dirtX + CELL_PX - 88, 0, 40, TILE_PX);
+
+  // Dirt bump (ruts & coarse gravel)
+  bg.fillStyle = '#888888';
+  bg.fillRect(dirtX, 0, CELL_PX, TILE_PX);
+  bg.fillStyle = '#5c5c5c';
+  bg.fillRect(dirtX + 48, 0, 40, TILE_PX);
+  bg.fillRect(dirtX + CELL_PX - 88, 0, 40, TILE_PX);
+  speckle(bg, dirtX, ['#686868', '#a8a8a8', '#787878', '#b8b8b8'], 1800, 3);
+
+  const map = new THREE.CanvasTexture(colorCanvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.wrapT = THREE.RepeatWrapping;
+  map.anisotropy = 8;
+
+  const roughnessMap = new THREE.CanvasTexture(roughCanvas);
+  roughnessMap.colorSpace = THREE.NoColorSpace;
+  roughnessMap.wrapT = THREE.RepeatWrapping;
+  roughnessMap.anisotropy = 8;
+
+  const bumpMap = new THREE.CanvasTexture(bumpCanvas);
+  bumpMap.colorSpace = THREE.NoColorSpace;
+  bumpMap.wrapT = THREE.RepeatWrapping;
+  bumpMap.anisotropy = 8;
+
+  return { map, roughnessMap, bumpMap };
 };
+
+/**
+ * Smoothly adjusts road surface PBR properties for dry (0) to rain-soaked (1) asphalt.
+ * Zero allocations per call.
+ */
+export function setRoadWetness(roadMesh: THREE.Mesh | null, wetness: number): void {
+  if (!roadMesh) return;
+  const w = THREE.MathUtils.clamp(wetness, 0, 1);
+  const apply = (mat: THREE.Material): void => {
+    if (!(mat instanceof THREE.MeshStandardMaterial)) return;
+    mat.roughness = THREE.MathUtils.lerp(0.86, 0.18, w);
+    mat.metalness = THREE.MathUtils.lerp(0.04, 0.28, w);
+    mat.envMapIntensity = THREE.MathUtils.lerp(0.7, 1.85, w);
+    mat.color.copy(DRY_ROAD_COLOR).lerp(WET_ROAD_COLOR, w);
+  };
+  if (Array.isArray(roadMesh.material)) {
+    for (let i = 0; i < roadMesh.material.length; i++) {
+      apply(roadMesh.material[i]);
+    }
+  } else {
+    apply(roadMesh.material);
+  }
+}
 
 export function* buildRoadMesh(height: Height): BuildSteps<THREE.Mesh> {
   const positions: number[] = [];
@@ -106,8 +263,15 @@ export function* buildRoadMesh(height: Height): BuildSteps<THREE.Mesh> {
   geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
   geo.setIndex(index);
   geo.computeVertexNormals();
-  const material = new THREE.MeshLambertMaterial({
-    map: roadTexture(),
+  const { map, roughnessMap, bumpMap } = createRoadTextures();
+  const material = new THREE.MeshStandardMaterial({
+    map,
+    roughnessMap,
+    bumpMap,
+    bumpScale: 0.04,
+    roughness: 0.86,
+    metalness: 0.04,
+    envMapIntensity: 0.7,
     side: THREE.DoubleSide,
     polygonOffset: true,
     polygonOffsetFactor: -2,

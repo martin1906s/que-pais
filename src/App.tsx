@@ -414,8 +414,27 @@ export default function App() {
   const handleRestart = useCallback(() => {
     setSummaryEraId(null);
     document.body.dataset.state = 'playing';
-    engineRef.current?.startNewGame(eraIndex, false);
+    const engine = engineRef.current;
+    if (engine && typeof engine.restartCurrentMode === 'function') {
+      engine.restartCurrentMode();
+    } else {
+      engine?.startNewGame(eraIndex, false);
+    }
   }, [eraIndex]);
+
+  const handleClearInputs = useCallback(() => {
+    const engine = engineRef.current;
+    if (!engine) return;
+    engine.setVirtualJoystick(0, 0);
+    engine.setInteractHeld(false);
+    engine.setVehicleInput('gas', false);
+    engine.setVehicleInput('brake', false);
+    (engine as unknown as { clearInputs?: () => void }).clearInputs?.();
+  }, []);
+
+  const handleConsumePhotoRequest = useCallback(() => {
+    setPhotoRequest(0);
+  }, []);
 
   const handleResume = useCallback(() => {
     engineRef.current?.setPaused(false);
@@ -856,6 +875,8 @@ export default function App() {
           onExitVehicle={handleExitVehicle}
           unlockedUpgrades={save.unlockedUpgrades}
           photoRequest={photoRequest}
+          onConsumePhotoRequest={handleConsumePhotoRequest}
+          onClearInputs={handleClearInputs}
           onPause={handlePause}
           onInteract={handleInteract}
           onInteractHeld={handleInteractHeld}

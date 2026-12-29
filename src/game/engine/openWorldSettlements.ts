@@ -39,7 +39,8 @@ export const blockHit = (b: Block, x: number, z: number, radius: number): boolea
   return Math.abs(dx * b.cos - dz * b.sin) < b.hw + radius && Math.abs(dx * b.sin + dz * b.cos) < b.hd + radius;
 };
 
-const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.78, metalness: 0.08, flatShading: true, side: THREE.DoubleSide });
+const GLASS = 0x2b3a4a;
+const STOREFRONT = 0x1e3a5f;
 
 const hash = (x: number, z: number, seed: number): number => {
   const s = Math.sin(x * 12.9898 + z * 78.233 + seed * 37.719) * 43758.5453;
@@ -47,6 +48,127 @@ const hash = (x: number, z: number, seed: number): number => {
 };
 
 const pick = <T,>(list: T[], r: number): T => list[Math.min(list.length - 1, Math.floor(r * list.length))];
+
+const EMISSIVE_BASE_COLOR = new THREE.Color(0xffd28a);
+const EMISSIVE_WARM_NIGHT_COLOR = new THREE.Color(0xffb85c);
+
+const createWindowEmissiveTexture = (): THREE.CanvasTexture | null => {
+  if (typeof document === 'undefined') return null;
+  try {
+    const size = 256;
+    const canvas = document.createElement('canvas');
+    canvas.width = size;
+    canvas.height = size;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return null;
+
+    // Pure black background (bottom-left 32x32 stays pitch black for non-window geometry)
+    ctx.fillStyle = '#000000';
+    ctx.fillRect(0, 0, size, size);
+
+    // 8x8 apartment/office window grid occupying x: [36..252], y: [4..216]
+    // (In Three.js CanvasTexture with flipY=true: u in [0.14..0.985], v in [0.156..0.984])
+    const cols = 8;
+    const rows = 8;
+    const gridX = 36;
+    const gridY = 4;
+    const gridW = 216;
+    const gridH = 212;
+    const cellW = gridW / cols;
+    const cellH = gridH / rows;
+
+    const warmPalette = ['#ffbe6b', '#ffd28a', '#f5a65b', '#ffe2a8', '#ffb347'];
+    const coolTvPalette = ['#5cb8ff', '#7ec8ff', '#4aa8f0'];
+
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        const h1 = hash(c * 13 + 7, r * 29 + 3, 101);
+        const h2 = hash(c * 17 + 11, r * 19 + 5, 202);
+        const cx = gridX + c * cellW;
+        const cy = gridY + r * cellH;
+        const padX = 2.5;
+        const padY = 2.5;
+        const paneW = cellW - padX * 2;
+        const paneH = cellH - padY * 2;
+
+        // ~38% dark unlit rooms, ~50% warm amber 2700K rooms, ~12% cool TV-blue rooms
+        if (h1 < 0.38) {
+          ctx.fillStyle = '#05070c';
+          ctx.fillRect(cx + padX, cy + padY, paneW, paneH);
+        } else {
+          const isTvBlue = h1 > 0.88;
+          const color = isTvBlue ? pick(coolTvPalette, h2) : pick(warmPalette, h2);
+          const grad = ctx.createLinearGradient(cx, cy + padY, cx, cy + padY + paneH);
+          grad.addColorStop(0, color);
+          grad.addColorStop(1, isTvBlue ? '#28649e' : '#b86a28');
+          ctx.fillStyle = grad;
+          ctx.fillRect(cx + padX, cy + padY, paneW, paneH);
+
+          // Subtle interior curtain/blind shadow on top or side for depth
+          if (h2 > 0.45) {
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.28)';
+            ctx.fillRect(cx + padX, cy + padY, paneW, paneH * 0.28);
+          }
+
+          // Subtle window mullion crossbar
+          ctx.fillStyle = 'rgba(12, 16, 24, 0.55)';
+          ctx.fillRect(cx + padX + paneW * 0.48, cy + padY, 1.5, paneH);
+          ctx.fillRect(cx + padX, cy + padY + paneH * 0.52, paneW, 1.5);
+        }
+      }
+    }
+
+    // Warm ground-floor commercial storefront strip (tienda / panadería / farmacia)
+    // Canvas y: [228..250] => Three.js v: [0.023..0.109], x: [44..248] => u: [0.172..0.969]
+    const sfX = 44;
+    const sfY = 228;
+    const sfW = 204;
+    const sfH = 22;
+    const sfGrad = ctx.createLinearGradient(sfX, sfY, sfX, sfY + sfH);
+    sfGrad.addColorStop(0, '#ffe4a8');
+    sfGrad.addColorStop(0.55, '#ffc166');
+    sfGrad.addColorStop(1, '#d98236');
+    ctx.fillStyle = sfGrad;
+    ctx.fillRect(sfX, sfY, sfW, sfH);
+
+    // Storefront glass bay dividers
+    ctx.fillStyle = 'rgba(18, 14, 10, 0.65)';
+    for (let i = 1; i < 6; i++) {
+      ctx.fillRect(sfX + (sfW * i) / 6, sfY, 2.5, sfH);
+    }
+
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.needsUpdate = true;
+    return tex;
+  } catch {
+    return null;
+  }
+};
+
+const windowEmissiveMap = createWindowEmissiveTexture();
+
+const material = new THREE.MeshStandardMaterial({
+  vertexColors: true,
+  roughness: 0.78,
+  metalness: 0.08,
+  flatShading: true,
+  side: THREE.DoubleSide,
+  emissive: new THREE.Color(0xffd28a),
+  emissiveIntensity: 0,
+  ...(windowEmissiveMap ? { emissiveMap: windowEmissiveMap } : {}),
+});
+
+/**
+ * Smoothly scales the shared building window & storefront emissive glow from
+ * 0 (day) up to 1.35 (night) with zero extra draw calls.
+ */
+export const setSettlementNightFactor = (nightFactor: number): void => {
+  const t = THREE.MathUtils.clamp(nightFactor, 0, 1);
+  const smooth = t * t * (3 - 2 * t);
+  material.emissiveIntensity = smooth * 1.35;
+  material.emissive.copy(EMISSIVE_BASE_COLOR).lerp(EMISSIVE_WARM_NIGHT_COLOR, smooth * 0.42);
+};
 
 type Vec = [number, number, number];
 
@@ -63,16 +185,18 @@ const tint = new THREE.Color();
 class Mesher {
   positions: number[] = [];
   colors: number[] = [];
+  uvs: number[] = [];
 
-  tri(a: Vec, b: Vec, c: Vec, hex: number): void {
+  tri(a: Vec, b: Vec, c: Vec, hex: number, ua = 0.03, va = 0.03, ub = 0.03, vb = 0.03, uc = 0.03, vc = 0.03): void {
     tint.setHex(hex);
     this.positions.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2]);
+    this.uvs.push(ua, va, ub, vb, uc, vc);
     for (let i = 0; i < 3; i++) this.colors.push(tint.r, tint.g, tint.b);
   }
 
-  quad(a: Vec, b: Vec, c: Vec, d: Vec, hex: number): void {
-    this.tri(a, b, c, hex);
-    this.tri(a, c, d, hex);
+  quad(a: Vec, b: Vec, c: Vec, d: Vec, hex: number, u0 = 0.03, v0 = 0.03, u1 = 0.03, v1 = 0.03): void {
+    this.tri(a, b, c, hex, u0, v0, u1, v0, u1, v1);
+    this.tri(a, c, d, hex, u0, v0, u1, v1, u0, v1);
   }
 
   at(f: Frame, x: number, y: number, z: number): Vec {
@@ -89,7 +213,47 @@ class Mesher {
   }
 
   panel(f: Frame, x: number, y: number, z: number, w: number, h: number, hex: number): void {
-    this.quad(this.at(f, x - w / 2, y - h / 2, z), this.at(f, x + w / 2, y - h / 2, z), this.at(f, x + w / 2, y + h / 2, z), this.at(f, x - w / 2, y + h / 2, z), hex);
+    let u0 = 0.03;
+    let v0 = 0.03;
+    let u1 = 0.03;
+    let v1 = 0.03;
+
+    if (hex === GLASS) {
+      // Sample deterministic cell(s) from the 8x8 emissive window atlas
+      const spanCols = w >= 4.5 ? 4 : w >= 2.5 ? 2 : 1;
+      const maxStartCol = 8 - spanCols;
+      const col = Math.floor(hash(Math.round(f.x + x * 3), Math.round(f.z + y * 5), 31) * (maxStartCol + 1));
+      const row = Math.floor(hash(Math.round(f.z + y * 7), Math.round(f.x + x * 5), 47) * 8);
+      const gridU0 = 36 / 256;
+      const gridU1 = 252 / 256;
+      const gridV0 = 40 / 256;
+      const gridV1 = 252 / 256;
+      const cellU = (gridU1 - gridU0) / 8;
+      const cellV = (gridV1 - gridV0) / 8;
+      u0 = gridU0 + col * cellU;
+      u1 = gridU0 + (col + spanCols) * cellU;
+      v0 = gridV0 + row * cellV;
+      v1 = gridV0 + (row + 1) * cellV;
+    } else if (hex === STOREFRONT) {
+      // Sample warm ground-floor storefront strip
+      const slice = Math.floor(hash(Math.round(f.x), Math.round(f.z), 59) * 3);
+      u0 = (44 + slice * 34) / 256;
+      u1 = (180 + slice * 34) / 256;
+      v0 = 6 / 256;
+      v1 = 28 / 256;
+    }
+
+    this.quad(
+      this.at(f, x - w / 2, y - h / 2, z),
+      this.at(f, x + w / 2, y - h / 2, z),
+      this.at(f, x + w / 2, y + h / 2, z),
+      this.at(f, x - w / 2, y + h / 2, z),
+      hex,
+      u0,
+      v0,
+      u1,
+      v1,
+    );
   }
 
   gable(f: Frame, y: number, w: number, d: number, rise: number, roof: number, wall: number): void {
@@ -111,6 +275,7 @@ class Mesher {
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.Float32BufferAttribute(this.positions, 3));
     geo.setAttribute('color', new THREE.Float32BufferAttribute(this.colors, 3));
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute(this.uvs, 2));
     geo.computeBoundingSphere();
     const mesh = new THREE.Mesh(geo, material);
     mesh.receiveShadow = true;
@@ -181,7 +346,6 @@ const WALLS: Record<TownStyle, number[]> = {
 };
 const TILES = [0xb5532c, 0xa34a2a, 0xc0653a];
 const TRIM = [0x5b3a24, 0x2f5d50, 0x2c4a7a, 0x7a2e2e];
-const GLASS = 0x2b3a4a;
 
 const AWNINGS = [0xdc2626, 0x0284c7, 0x15803d, 0xd97706];
 
@@ -202,7 +366,7 @@ const house = (site: Site, f: Frame, style: TownStyle, w: number, d: number, r: 
     if (r(5) < 0.6) {
       const awningCol = pick(AWNINGS, r(6));
       m.box(f, 0, 2.55, front + 0.52, w * 0.88, 0.24, 1.05, awningCol);
-      m.panel(f, 0, 1.25, front + 0.02, w * 0.72, 1.85, 0x1e3a5f);
+      m.panel(f, 0, 1.25, front + 0.02, w * 0.72, 1.85, STOREFRONT);
     }
     for (let n = 1; n < floors; n++) {
       const y = 1.5 + n * 2.6;

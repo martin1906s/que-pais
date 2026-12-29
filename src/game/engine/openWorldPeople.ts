@@ -1,8 +1,10 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { ERAS } from '../eras';
 import type { CharacterLook } from '../types';
 import { animateCharacterRig, buildAnimatedCharacter, type AnimatedCharacterRig } from './characters';
 import { WORLD_ROADS, WORLD_VENUES, type WorldRegion, type WorldVenue } from './openWorldLayout';
+import { METRO_STATIONS, TROLE_STOPS } from './openWorldTransit';
 import { streetVoiceEngine } from '../voiceEngine';
 import type { VoiceCategory } from '../voiceCatalog';
 
@@ -17,8 +19,17 @@ export interface PeopleDeps {
 type State = 'walk' | 'idle' | 'chat' | 'greet' | 'approach' | 'wait' | 'talk' | 'dodge' | 'flee' | 'cheer';
 type Role = 'vecino' | 'seller' | 'guide' | 'lost' | 'photo';
 
+interface TransitSpot {
+  name: string;
+  x: number;
+  z: number;
+  kind: 'trole' | 'metro';
+}
+
 interface Ped {
   rig: AnimatedCharacterRig;
+  umbrella: THREE.Mesh;
+  umbrellaScale: number;
   look: number;
   active: boolean;
   state: State;
@@ -35,7 +46,14 @@ interface Ped {
   dir: number;
   side: number;
   venue: WorldVenue | null;
+  transitStop: TransitSpot | null;
   pace: number;
+  strideBlend: number;
+  idleSwayPhase: number;
+  headYaw: number;
+  alertTimer: number;
+  alertX: number;
+  alertZ: number;
   timer: number;
   walkPhase: number;
   greetCooldown: number;
@@ -48,22 +66,121 @@ interface Ped {
 
 interface Bubble {
   sprite: THREE.Sprite;
-  canvas: HTMLCanvasElement;
-  texture: THREE.CanvasTexture;
+  canvas: HTMLCanvasElement | null;
+  texture: THREE.CanvasTexture | null;
   owner: Ped | null;
   ttl: number;
   priority: number;
 }
 
 const SCALE = 0.99;
+const _animOpts = { talking: false, inAir: false, baseScale: SCALE };
 const SPAWN_RANGE = 58;
 const SPAWN_HIDDEN = 30;
 const DESPAWN_RANGE = 90;
 const ANIM_RANGE = 35;
 const TALK_RANGE = 3;
+const LOOK_AT_RANGE = 9;
 const FAST_SPEED = 10.5;
 const ROAD_SIDE = 3.1;
 const BUBBLES = 5;
+
+const TRANSIT_SPOTS: readonly TransitSpot[] = [
+  ...TROLE_STOPS.map((s): TransitSpot => ({ name: s.name, x: s.x, z: s.z, kind: 'trole' })),
+  ...METRO_STATIONS.map((s): TransitSpot => ({ name: s.name, x: s.x, z: s.z, kind: 'metro' })),
+];
+
+const TRANSIT_CHATS: string[] = [
+  '¿Ya viene el Trole o toca caminar, veci?',
+  'El Metro te deja en el Centro en cinco minutos, ve.',
+  '¡Ahorita llega el siguiente vagón!',
+  'Qué full que viene el Trole hoy, oiga.',
+  'Siempre toca esperar con paciencia en la parada.',
+];
+
+const UMBRELLA_COLORS = [
+  0xdc2626, // rojo carmesí
+  0x1d4ed8, // azul cobalto
+  0xeab308, // amarillo sol
+  0x059669, // verde esmeralda
+  0xc026d3, // fucsia andino
+  0x0891b2, // turquesa
+  0xea580c, // naranja
+];
+
+interface UmbrellaAssets {
+  geometries: THREE.BufferGeometry[];
+  material: THREE.MeshStandardMaterial;
+}
+
+let sharedUmbrellaAssets: UmbrellaAssets | null = null;
+
+function colorizeGeometry(geo: THREE.BufferGeometry, hex: number): THREE.BufferGeometry {
+  const c = new THREE.Color(hex);
+  const count = geo.attributes.position.count;
+  const colors = new Float32Array(count * 3);
+  for (let i = 0; i < count; i++) {
+    colors[i * 3] = c.r;
+    colors[i * 3 + 1] = c.g;
+    colors[i * 3 + 2] = c.b;
+  }
+  geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  return geo;
+}
+
+function getUmbrellaAssets(): UmbrellaAssets {
+  if (!sharedUmbrellaAssets) {
+    const handleBase = colorizeGeometry(
+      new THREE.CylinderGeometry(0.022, 0.02, 0.12, 6).translate(0, -0.02, 0),
+      0x78350f,
+    );
+    const shaftBase = colorizeGeometry(
+      new THREE.CylinderGeometry(0.012, 0.012, 0.92, 6).translate(0, 0.46, 0),
+      0x27272a,
+    );
+    const tipBase = colorizeGeometry(
+      new THREE.CylinderGeometry(0.006, 0.014, 0.07, 5).translate(0, 1.05, 0),
+      0x27272a,
+    );
+    const canopyTemplate = new THREE.ConeGeometry(0.58, 0.24, 10, 1, true).translate(0, 0.9, 0);
+
+    const geometries = UMBRELLA_COLORS.map((color) => {
+      const canopy = colorizeGeometry(canopyTemplate.clone(), color);
+      const merged = mergeGeometries([handleBase, shaftBase, canopy, tipBase], false);
+      canopy.dispose();
+      if (!merged) throw new Error('Failed to merge umbrella geometry');
+      return merged;
+    });
+
+    handleBase.dispose();
+    shaftBase.dispose();
+    tipBase.dispose();
+    canopyTemplate.dispose();
+
+    sharedUmbrellaAssets = {
+      geometries,
+      material: new THREE.MeshStandardMaterial({
+        vertexColors: true,
+        roughness: 0.55,
+        side: THREE.DoubleSide,
+      }),
+    };
+  }
+  return sharedUmbrellaAssets;
+}
+
+function buildUmbrellaRig(colorIndex: number): THREE.Mesh {
+  const assets = getUmbrellaAssets();
+  const mesh = new THREE.Mesh(
+    assets.geometries[colorIndex % assets.geometries.length],
+    assets.material,
+  );
+  mesh.name = 'PedUmbrella';
+  mesh.position.set(0.21, 1.14, 0.16);
+  mesh.scale.setScalar(0.001);
+  mesh.visible = false;
+  return mesh;
+}
 
 const look = (coatColor: number, pantsColor: number, extra: Partial<CharacterLook> = {}): CharacterLook => ({
   skinColor: 0xd9a17b,
@@ -201,6 +318,7 @@ export class OpenWorldPeople {
   private player = new THREE.Vector3();
   private playerYaw = 0;
   private inMotorVehicle = false;
+  private raining = false;
   private last = new THREE.Vector3(Infinity, 0, Infinity);
   private velX = 0;
   private velZ = 0;
@@ -223,9 +341,21 @@ export class OpenWorldPeople {
     for (let i = 0; i < BUBBLES; i++) this.bubbles.push(this.createBubble());
   }
 
-  update(dt: number, elapsed: number, player: THREE.Vector3, playerYaw = 0, inMotorVehicle = false): void {
+  setWeather(raining: boolean): void {
+    this.raining = raining;
+  }
+
+  update(
+    dt: number,
+    elapsed: number,
+    player: THREE.Vector3,
+    playerYaw = 0,
+    inMotorVehicle = false,
+    raining?: boolean,
+  ): void {
     const start = performance.now();
     if (dt <= 0) return;
+    if (raining !== undefined) this.raining = raining;
     this.playerYaw = playerYaw;
     this.inMotorVehicle = inMotorVehicle;
     const dx = player.x - this.last.x;
@@ -299,24 +429,40 @@ export class OpenWorldPeople {
 
   /** Chain reaction when the player honks a horn near pedestrians. */
   notifyHorn(x: number, z: number): void {
+    this.reactToHorn(x, z);
+  }
+
+  /** Realistic layered reaction when the player honks a horn near pedestrians. */
+  reactToHorn(px: number, pz: number): void {
     let voiced = false;
-    for (const ped of this.peds) {
-      if (!ped.active || ped.state === 'dodge' || ped.state === 'flee') continue;
-      const dx = ped.x - x;
-      const dz = ped.z - z;
+    for (let i = 0; i < this.peds.length; i++) {
+      const ped = this.peds[i];
+      if (!ped.active || ped.state === 'flee') continue;
+      const dx = ped.x - px;
+      const dz = ped.z - pz;
       const dist = Math.hypot(dx, dz);
-      if (dist > 11) continue;
+      if (dist > 15) continue;
       const d = dist || 1;
-      this.release(ped);
-      if (this.talking === ped) this.talking = null;
-      ped.vx = (dx / d) * 4.4;
-      ped.vz = (dz / d) * 4.4;
-      ped.state = 'dodge';
-      ped.timer = 0.55;
-      ped.greetCooldown = 10;
-      if (!voiced) {
-        this.say(ped, pick(SCARES), 2.4, 2, 'scare');
-        voiced = true;
+      ped.alertTimer = Math.max(ped.alertTimer, dist < 9 ? 3.2 : 2.2);
+      ped.alertX = px;
+      ped.alertZ = pz;
+      if (dist < 11 && ped.state !== 'dodge') {
+        this.release(ped);
+        if (this.talking === ped) this.talking = null;
+        const push = dist < 7 ? 4.4 : 2.4;
+        ped.vx = (dx / d) * push;
+        ped.vz = (dz / d) * push;
+        ped.state = 'dodge';
+        ped.timer = dist < 7 ? 0.55 : 0.35;
+        ped.greetCooldown = 10;
+        if (!voiced) {
+          this.say(ped, pick(SCARES), 2.4, 2, 'scare');
+          voiced = true;
+        }
+      } else if (ped.state === 'walk' && dist <= 15) {
+        // Mid-range awareness: brief pause to glance toward the horn
+        ped.state = 'idle';
+        ped.timer = Math.min(ped.timer, 1.8);
       }
     }
   }
@@ -388,7 +534,7 @@ export class OpenWorldPeople {
       });
     }
     for (const bubble of this.bubbles) {
-      bubble.texture.dispose();
+      bubble.texture?.dispose();
       bubble.sprite.material.dispose();
     }
     this.peds = [];
@@ -491,6 +637,26 @@ export class OpenWorldPeople {
     }
   }
 
+  private findNearbyTransitSpot(px: number, pz: number): TransitSpot | null {
+    let best: TransitSpot | null = null;
+    let bestDist = SPAWN_RANGE;
+    for (let i = 0; i < TRANSIT_SPOTS.length; i++) {
+      const spot = TRANSIT_SPOTS[i];
+      const d = Math.hypot(spot.x - px, spot.z - pz);
+      if (d >= bestDist) continue;
+      let count = 0;
+      for (let j = 0; j < this.peds.length; j++) {
+        const p = this.peds[j];
+        if (p.active && p.transitStop === spot) count++;
+      }
+      if (count < 2) {
+        bestDist = d;
+        best = spot;
+      }
+    }
+    return best;
+  }
+
   private spawn(minDistance: number, beside: Ped | null): Ped | null {
     const { x: px, z: pz, y: py } = this.player;
     let x = 0;
@@ -500,39 +666,47 @@ export class OpenWorldPeople {
     let dir = 1;
     let side = 0;
     let venue: WorldVenue | null = null;
+    let transitStop: TransitSpot | null = null;
     if (beside) {
       const a = Math.random() * Math.PI * 2;
       x = beside.x + Math.sin(a) * 1.3;
       z = beside.z + Math.cos(a) * 1.3;
-      ({ road, vertex, dir, side, venue } = beside);
+      ({ road, vertex, dir, side, venue, transitStop } = beside);
     } else {
-      const local = nearestVenue(px, pz);
-      if (Math.abs(local.x - px) < 45 && Math.abs(local.z - pz) < 50 && Math.random() < 0.65) {
-        venue = local;
-        x = local.x + between(-23, 23);
-        z = local.z + between(-4, 28);
+      const nearbyStop = this.findNearbyTransitSpot(px, pz);
+      if (nearbyStop && Math.random() < 0.45) {
+        transitStop = nearbyStop;
+        x = nearbyStop.x + between(-4.2, 4.2);
+        z = nearbyStop.z + between(-4.2, 4.2);
       } else {
-        const offset = Math.floor(Math.random() * SEGMENTS.length);
-        for (let n = 0; n < SEGMENTS.length; n++) {
-          const [r, i] = SEGMENTS[(offset + n) % SEGMENTS.length];
-          const [ax, az] = WORLD_ROADS[r][i];
-          const [bx, bz] = WORLD_ROADS[r][i + 1];
-          const len = Math.hypot(bx - ax, bz - az);
-          if (len < 1) continue;
-          const ux = (bx - ax) / len;
-          const uz = (bz - az) / len;
-          const along = THREE.MathUtils.clamp((px - ax) * ux + (pz - az) * uz, 0, len);
-          if (Math.hypot(ax + ux * along - px, az + uz * along - pz) > SPAWN_RANGE - 8) continue;
-          const t = THREE.MathUtils.clamp(along + between(-SPAWN_HIDDEN - 6, SPAWN_HIDDEN + 6), 0, len);
-          road = r;
-          dir = Math.random() < 0.5 ? 1 : -1;
-          vertex = dir > 0 ? i + 1 : i;
-          side = ROAD_SIDE + Math.random() * 0.9;
-          x = ax + ux * t - uz * side * dir;
-          z = az + uz * t + ux * side * dir;
-          break;
+        const local = nearestVenue(px, pz);
+        if (Math.abs(local.x - px) < 45 && Math.abs(local.z - pz) < 50 && Math.random() < 0.65) {
+          venue = local;
+          x = local.x + between(-23, 23);
+          z = local.z + between(-4, 28);
+        } else {
+          const offset = Math.floor(Math.random() * SEGMENTS.length);
+          for (let n = 0; n < SEGMENTS.length; n++) {
+            const [r, i] = SEGMENTS[(offset + n) % SEGMENTS.length];
+            const [ax, az] = WORLD_ROADS[r][i];
+            const [bx, bz] = WORLD_ROADS[r][i + 1];
+            const len = Math.hypot(bx - ax, bz - az);
+            if (len < 1) continue;
+            const ux = (bx - ax) / len;
+            const uz = (bz - az) / len;
+            const along = THREE.MathUtils.clamp((px - ax) * ux + (pz - az) * uz, 0, len);
+            if (Math.hypot(ax + ux * along - px, az + uz * along - pz) > SPAWN_RANGE - 8) continue;
+            const t = THREE.MathUtils.clamp(along + between(-SPAWN_HIDDEN - 6, SPAWN_HIDDEN + 6), 0, len);
+            road = r;
+            dir = Math.random() < 0.5 ? 1 : -1;
+            vertex = dir > 0 ? i + 1 : i;
+            side = ROAD_SIDE + Math.random() * 0.9;
+            x = ax + ux * t - uz * side * dir;
+            z = az + uz * t + ux * side * dir;
+            break;
+          }
+          if (road < 0) return null;
         }
-        if (road < 0) return null;
       }
     }
     const distance = Math.hypot(x - px, z - pz);
@@ -542,7 +716,7 @@ export class OpenWorldPeople {
     const ped = this.acquire();
     ped.active = true;
     this.activeCount++;
-    ped.role = pick(ROLES);
+    ped.role = transitStop ? 'vecino' : pick(ROLES);
     ped.name = pick(NAMES);
     ped.x = x;
     ped.y = y;
@@ -552,14 +726,26 @@ export class OpenWorldPeople {
     ped.dir = dir;
     ped.side = side;
     ped.venue = venue;
+    ped.transitStop = transitStop;
     ped.pace = between(0.8, 1.5);
-    ped.yaw = Math.random() * Math.PI * 2;
+    ped.strideBlend = 0;
+    ped.headYaw = 0;
+    ped.alertTimer = 0;
+    ped.umbrellaScale = this.raining ? 1 : 0;
+    ped.umbrella.visible = this.raining;
+    ped.umbrella.scale.setScalar(this.raining ? 1 : 0.001);
+    ped.yaw = transitStop ? Math.atan2(transitStop.x - x, transitStop.z - z) + between(-0.8, 0.8) : Math.random() * Math.PI * 2;
     ped.greetCooldown = between(0, 3);
     ped.partner = null;
     ped.served = false;
     this.retarget(ped, false);
-    ped.state = 'walk';
-    ped.timer = between(5, 14);
+    if (transitStop) {
+      ped.state = 'idle';
+      ped.timer = between(6, 15);
+    } else {
+      ped.state = 'walk';
+      ped.timer = between(5, 14);
+    }
     ped.rig.root.position.set(x, y, z);
     ped.rig.root.rotation.y = ped.yaw;
     ped.rig.root.visible = true;
@@ -582,11 +768,45 @@ export class OpenWorldPeople {
     rig.root.traverse((o) => {
       o.castShadow = false;
     });
+    const umbrella = buildUmbrellaRig(this.peds.length);
+    rig.bodyPivot.add(umbrella);
     this.group.add(rig.root);
     const ped: Ped = {
-      rig, look: wanted, active: false, state: 'idle', role: 'vecino', name: '', x: 0, y: 0, z: 0, yaw: 0, tx: 0, tz: 0,
-      road: -1, vertex: 0, dir: 1, side: 0, venue: null, pace: 1, timer: 0, walkPhase: Math.random() * 6,
-      greetCooldown: 0, vx: 0, vz: 0, partner: null, lead: false, served: false,
+      rig,
+      umbrella,
+      umbrellaScale: 0,
+      look: wanted,
+      active: false,
+      state: 'idle',
+      role: 'vecino',
+      name: '',
+      x: 0,
+      y: 0,
+      z: 0,
+      yaw: 0,
+      tx: 0,
+      tz: 0,
+      road: -1,
+      vertex: 0,
+      dir: 1,
+      side: 0,
+      venue: null,
+      transitStop: null,
+      pace: 1,
+      strideBlend: 0,
+      idleSwayPhase: Math.random() * Math.PI * 2,
+      headYaw: 0,
+      alertTimer: 0,
+      alertX: 0,
+      alertZ: 0,
+      timer: 0,
+      walkPhase: Math.random() * 6,
+      greetCooldown: 0,
+      vx: 0,
+      vz: 0,
+      partner: null,
+      lead: false,
+      served: false,
     };
     this.peds.push(ped);
     return ped;
@@ -602,6 +822,11 @@ export class OpenWorldPeople {
   }
 
   private retarget(ped: Ped, turnBack: boolean): void {
+    if (ped.transitStop) {
+      ped.tx = ped.transitStop.x + between(-4.0, 4.0);
+      ped.tz = ped.transitStop.z + between(-4.0, 4.0);
+      return;
+    }
     if (ped.road < 0) {
       const v = ped.venue ?? nearestVenue(ped.x, ped.z);
       ped.tx = v.x + between(-23, 23);
@@ -700,10 +925,12 @@ export class OpenWorldPeople {
     const facePlayer = Math.atan2(toX, toZ);
     ped.timer -= dt;
     ped.greetCooldown -= dt;
+    if (ped.alertTimer > 0) ped.alertTimer = Math.max(0, ped.alertTimer - dt);
 
     if (level && ped.state !== 'dodge') {
       const closing = this.velX * -toX + this.velZ * -toZ > 0;
       const scared = this.inMotorVehicle && this.speed > 13.5 && distance < 4.5 && closing;
+      const fastApproach = this.inMotorVehicle && this.speed > FAST_SPEED * 0.72 && distance < LOOK_AT_RANGE && closing;
       if (scared || (distance < 0.85 && this.speed > 0.8)) {
         this.release(ped);
         if (this.talking === ped) this.talking = null;
@@ -715,11 +942,27 @@ export class OpenWorldPeople {
         ped.state = 'dodge';
         ped.timer = 0.5;
         ped.greetCooldown = 8;
+        ped.alertTimer = 2.6;
+        ped.alertX = this.player.x;
+        ped.alertZ = this.player.z;
         this.say(ped, pick(scared ? SCARES : BUMPS[this.region]), 2.4, 2, scared ? 'scare' : 'bump');
         // Only raise Chapa wanted stars if driving a motor vehicle recklessly fast, NEVER on foot or bicycle!
         if (scared && this.speed > 17) {
           this.deps.onChaos?.(1, '¡Conducción temeraria!');
         }
+      } else if (fastApproach && ped.state !== 'flee') {
+        // Step aside naturally when a fast vehicle approaches
+        this.release(ped);
+        if (this.talking === ped) this.talking = null;
+        const len = this.speed || 1;
+        const flank = this.velX * -toZ - this.velZ * -toX > 0 ? 1 : -1;
+        ped.vx = (-this.velZ / len) * flank * 2.8;
+        ped.vz = (this.velX / len) * flank * 2.8;
+        ped.state = 'dodge';
+        ped.timer = 0.42;
+        ped.alertTimer = 2.4;
+        ped.alertX = this.player.x;
+        ped.alertZ = this.player.z;
       } else if (distance < 6.5 && ped.greetCooldown <= 0 && (ped.state === 'walk' || ped.state === 'idle')) {
         ped.greetCooldown = between(28, 46);
         if (this.commentTimer <= 0) {
@@ -728,7 +971,11 @@ export class OpenWorldPeople {
           ped.timer = 2.6;
           const cat: VoiceCategory =
             ped.role === 'seller' ? 'seller' : Math.random() < 0.38 ? 'chat' : 'hello';
-          this.say(ped, pick(cat === 'chat' ? CHATS : HELLOS[this.region]), 2.8, 1, cat);
+          const line =
+            ped.transitStop && Math.random() < 0.5
+              ? pick(TRANSIT_CHATS)
+              : pick(cat === 'chat' ? CHATS : HELLOS[this.region]);
+          this.say(ped, line, 2.8, 1, cat);
         }
       }
     }
@@ -750,7 +997,10 @@ export class OpenWorldPeople {
         this.resume(ped);
       } else if (!approaching && left < 0.8) {
         this.retarget(ped, false);
-        if (ped.road < 0) {
+        if (ped.transitStop) {
+          ped.state = 'idle';
+          ped.timer = between(6, 14);
+        } else if (ped.road < 0) {
           ped.state = 'idle';
           ped.timer = between(1.5, 5);
         }
@@ -819,31 +1069,102 @@ export class OpenWorldPeople {
     const { rig } = ped;
     const hop = ped.state === 'dodge' ? Math.sin(Math.PI * THREE.MathUtils.clamp(ped.timer / 0.5, 0, 1)) * 0.45 : 0;
     rig.root.position.set(ped.x, ped.y + hop, ped.z);
-    rig.root.rotation.y += angleTo(rig.root.rotation.y, yaw) * Math.min(1, dt * 7);
-    if (speed > 0) ped.walkPhase += dt * speed * 4.2;
+
+    // Subtle body-awareness turn toward player/horn when idling nearby
+    let desiredYaw = yaw;
+    if (ped.alertTimer > 0 && (ped.state === 'idle' || ped.state === 'dodge')) {
+      desiredYaw = Math.atan2(ped.alertX - ped.x, ped.alertZ - ped.z);
+    } else if (ped.state === 'idle' && distance < LOOK_AT_RANGE && level) {
+      const delta = angleTo(yaw, facePlayer);
+      desiredYaw = yaw + THREE.MathUtils.clamp(delta * 0.35, -0.55, 0.55);
+    }
+    rig.root.rotation.y += angleTo(rig.root.rotation.y, desiredYaw) * Math.min(1, dt * 7);
+
+    // Smooth stride/velocity blending so idle <-> walk <-> flee transitions never snap
+    const blendRate = speed > ped.strideBlend ? 7.5 : 5.5;
+    ped.strideBlend += (speed - ped.strideBlend) * Math.min(1, dt * blendRate);
+    if (speed === 0 && ped.strideBlend < 0.02) ped.strideBlend = 0;
+
+    if (ped.strideBlend > 0) ped.walkPhase += dt * ped.strideBlend * 4.2;
+
+    // Dynamic rain umbrella pop-open / collapse (scale 0 <-> 1)
+    const umbrellaTarget = this.raining ? 1 : 0;
+    if (ped.umbrellaScale !== umbrellaTarget) {
+      ped.umbrellaScale += (umbrellaTarget - ped.umbrellaScale) * Math.min(1, dt * 6.5);
+      if (Math.abs(ped.umbrellaScale - umbrellaTarget) < 0.01) ped.umbrellaScale = umbrellaTarget;
+      const shown = ped.umbrellaScale > 0.01;
+      ped.umbrella.visible = shown;
+      if (shown) ped.umbrella.scale.setScalar(ped.umbrellaScale);
+    }
+
     if (distance > ANIM_RANGE) return;
 
-    const talking = ped.state === 'talk' || ped.state === 'wait' || ped.state === 'cheer' || (ped.state === 'chat' && speed === 0 && Math.sin(elapsed * 1.3 + (ped.lead ? 0 : Math.PI)) > 0);
-    animateCharacterRig(rig, dt, elapsed, speed, ped.walkPhase, { talking, inAir: hop > 0.1, baseScale: SCALE });
-    if (ped.state === 'greet' || ped.state === 'cheer' || (ped.state === 'wait' && ped.timer > 7.4)) {
+    const talking = ped.state === 'talk' || ped.state === 'wait' || ped.state === 'cheer' || (ped.state === 'chat' && ped.strideBlend < 0.1 && Math.sin(elapsed * 1.3 + (ped.lead ? 0 : Math.PI)) > 0);
+    _animOpts.talking = talking;
+    _animOpts.inAir = hop > 0.1;
+    animateCharacterRig(rig, dt, elapsed, ped.strideBlend, ped.walkPhase, _animOpts);
+
+    // Subtle breathing and weight-shift sway while standing idle at corners or transit stops
+    if (ped.strideBlend < 0.08 && hop <= 0.01) {
+      const idleWeight = 1 - ped.strideBlend / 0.08;
+      const breath = Math.sin(elapsed * 2.1 + ped.idleSwayPhase);
+      const weightShift = Math.sin(elapsed * 0.85 + ped.idleSwayPhase);
+      rig.bodyPivot.position.y += breath * 0.012 * idleWeight;
+      rig.joints.chest.rotation.x += breath * 0.025 * idleWeight;
+      rig.joints.pelvis.rotation.z += weightShift * 0.02 * idleWeight;
+    }
+
+    // Hold umbrella naturally with right arm when open (unless waving/cheering)
+    const waving = ped.state === 'greet' || ped.state === 'cheer' || (ped.state === 'wait' && ped.timer > 7.4);
+    if (waving) {
       rig.rightArm.rotation.set(-0.2, 0, 2.5);
       rig.joints.elbowR.rotation.set(-0.5 - Math.sin(elapsed * 9) * 0.35, 0, 0);
       if (ped.state === 'cheer') {
         rig.leftArm.rotation.set(-0.2, 0, -2.5);
         rig.joints.elbowL.rotation.set(-0.5 - Math.cos(elapsed * 9) * 0.35, 0, 0);
       }
-    } else if (distance < 7 && level && ped.state !== 'chat') {
-      rig.headGroup.rotation.y = THREE.MathUtils.clamp(angleTo(rig.root.rotation.y, facePlayer), -0.9, 0.9);
+    } else if (ped.umbrellaScale > 0.05) {
+      const u = ped.umbrellaScale;
+      rig.rightArm.rotation.x = THREE.MathUtils.lerp(rig.rightArm.rotation.x, -0.52, u);
+      rig.rightArm.rotation.z = THREE.MathUtils.lerp(rig.rightArm.rotation.z, 0.08, u);
+      rig.joints.elbowR.rotation.x = THREE.MathUtils.lerp(rig.joints.elbowR.rotation.x, -1.08, u);
+      ped.umbrella.rotation.z = Math.sin(elapsed * 2.6 + ped.idleSwayPhase) * 0.035;
+    }
+
+    // Smooth head-turn / look-at awareness when player passes within 9m or honks
+    let targetHeadYaw = 0;
+    if (ped.alertTimer > 0) {
+      const alertAngle = Math.atan2(ped.alertX - ped.x, ped.alertZ - ped.z);
+      targetHeadYaw = THREE.MathUtils.clamp(angleTo(rig.root.rotation.y, alertAngle), -0.95, 0.95);
+    } else if (!waving && distance < LOOK_AT_RANGE && level && ped.state !== 'chat') {
+      targetHeadYaw = THREE.MathUtils.clamp(angleTo(rig.root.rotation.y, facePlayer), -0.95, 0.95);
+    }
+    ped.headYaw += (targetHeadYaw - ped.headYaw) * Math.min(1, dt * 8);
+    if (Math.abs(ped.headYaw) > 0.005) {
+      rig.headGroup.rotation.y = THREE.MathUtils.clamp(rig.headGroup.rotation.y * 0.25 + ped.headYaw, -1.05, 1.05);
+      rig.joints.spineMid.rotation.y += ped.headYaw * 0.2;
     }
   }
 
   private createBubble(): Bubble {
-    const canvas = document.createElement('canvas');
-    canvas.width = 512;
-    canvas.height = 224;
-    const texture = new THREE.CanvasTexture(canvas);
-    texture.colorSpace = THREE.SRGBColorSpace;
-    const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: texture, transparent: true, depthTest: false, depthWrite: false, fog: false, toneMapped: false }));
+    const canvas = typeof document !== 'undefined' ? document.createElement('canvas') : null;
+    let texture: THREE.CanvasTexture | null = null;
+    if (canvas) {
+      canvas.width = 512;
+      canvas.height = 224;
+      texture = new THREE.CanvasTexture(canvas);
+      texture.colorSpace = THREE.SRGBColorSpace;
+    }
+    const sprite = new THREE.Sprite(
+      new THREE.SpriteMaterial({
+        map: texture ?? undefined,
+        transparent: true,
+        depthTest: false,
+        depthWrite: false,
+        fog: false,
+        toneMapped: false,
+      }),
+    );
     sprite.center.set(0.5, 0);
     sprite.scale.set(3.8, 3.8 * (224 / 512), 1);
     sprite.renderOrder = 20;
@@ -881,6 +1202,7 @@ export class OpenWorldPeople {
   }
 
   private draw(bubble: Bubble, text: string): void {
+    if (!bubble.canvas || !bubble.texture) return;
     const ctx = bubble.canvas.getContext('2d');
     if (!ctx) return;
     const { width, height } = bubble.canvas;

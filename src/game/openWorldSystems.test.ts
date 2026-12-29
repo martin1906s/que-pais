@@ -19,6 +19,16 @@ import { OpenWorldExtras, STREET_RACES, TECNICAR_GARAGE_POS } from './engine/ope
 import { CODERS_MONUMENT_POS, HISTORICAL_PLAQUES, OpenWorldLoreAndCoders } from './engine/openWorldLore';
 import { OpenWorldSoapbox, SOAPBOX_CHECKPOINTS, SOAPBOX_START } from './engine/openWorldSoapbox';
 import { computeCrashImpact, computeSlopeGrade, stepVehicleKinematics } from './engine/vehiclePhysics';
+import { OpenWorldAtmosphere } from './engine/openWorldAtmosphere';
+import { OpenWorldBirds } from './engine/openWorldBirds';
+import { OpenWorldDestructibles } from './engine/openWorldDestructibles';
+import { computeDynamicFov, OpenWorldGroundFx } from './engine/openWorldGroundFx';
+import { setSettlementNightFactor } from './engine/openWorldSettlements';
+import { OpenWorldOcean } from './engine/openWorldWaterShader';
+import { OpenWorldUrbanDetails } from './engine/openWorldUrbanDetails';
+import { CockpitInterior } from './engine/cockpitInterior';
+import { createInitialSuspensionState, stepChassisSuspension, VehicleVisualFx } from './engine/vehicleVisualFx';
+import { setRoadWetness } from './engine/openWorldRoads';
 import { OpenWorldWanted } from './engine/openWorldWanted';
 import { ecuadorRadio, RADIO_STATIONS } from './radio';
 import { getVoiceLineById, pickVoiceLine, VOICE_CATALOG } from './voiceCatalog';
@@ -360,4 +370,110 @@ test('Vehicle physics: steering never auto-accelerates, slopes affect speed, rai
   assert.equal(wantedAir.getUnitPositions().length, 0);
   assert.equal(bustedInAir, false);
   wantedAir.dispose();
+});
+
+test('Realism pillars: PBR atmosphere wetness, instanced urban details, vehicle suspension FX & regional audio', () => {
+  const scene = new THREE.Scene();
+  scene.fog = new THREE.FogExp2(0xbcd9f2, 0.0022);
+
+  // 1) Atmosphere + Wet PBR road material
+  const roadMat = new THREE.MeshStandardMaterial({ roughness: 0.86, metalness: 0.04 });
+  const fakeRoad = new THREE.Mesh(new THREE.PlaneGeometry(10, 10), roadMat);
+  const atmo = new OpenWorldAtmosphere(scene);
+  const rainyDn = { ...evaluateDayNight(16, 'sierra', 2), raining: true };
+  for (let i = 0; i < 160; i++) {
+    atmo.update(0.05, rainyDn, 'sierra', new THREE.Vector3(0, 5, 0), fakeRoad);
+  }
+  assert.ok(atmo.getWetness() > 0.7, 'Road should become wet during rain');
+  assert.ok(roadMat.roughness < 0.45, 'Wet road roughness should drop for specular reflections');
+  setRoadWetness(fakeRoad, 0);
+  assert.ok(roadMat.roughness > 0.8, 'Dry road roughness should restore');
+  atmo.dispose();
+
+  // 2) Instanced Urban Details (crosswalks, streetlamps, benches, trees)
+  const urban = new OpenWorldUrbanDetails(scene);
+  assert.ok(urban.getPropCount() > 100, 'Should place rich urban street details');
+  urban.update(0.016, 12.5, 0.9, true);
+  urban.dispose();
+
+  // 3) Vehicle suspension dynamics & pooled skid/exhaust FX
+  const fx = new VehicleVisualFx(scene);
+  let susp = createInitialSuspensionState();
+  susp = stepChassisSuspension(
+    susp,
+    { x: 0, y: 0, z: 0, heading: 0, speed: 18, steerInput: 1, throttleInput: 0, braking: true, surface: 'asphalt', raining: true, active: true },
+    0.1,
+  );
+  assert.ok(susp.pitchRad > 0, 'Hard braking should pitch nose forward');
+  assert.ok(Math.abs(susp.rollRad) > 0, 'High-speed turning should produce body roll');
+  assert.ok(susp.brakeGlow > 0.5, 'Braking should illuminate brake lights');
+  fx.update(0.05, { x: 0, y: 0, z: 0, heading: 0, speed: 18, steerInput: 1, throttleInput: 0, braking: true, surface: 'asphalt', raining: true, active: true });
+  fx.dispose();
+
+  // 4) Regional & subway 3D soundscape + 4-gear engine (safe headless)
+  ambientDrivingAudio.updateEnvironment({ region: 'sierra', raining: true, inVehicle: true, firstPerson: true, inSubway: false, speed: 15, dt: 0.05 });
+  ambientDrivingAudio.updateEnvironment({ region: 'sierra', raining: false, inVehicle: false, firstPerson: true, inSubway: true, speed: 22, dt: 0.05 });
+  ambientDrivingAudio.update({ vehicle: 'taxi', speedMps: 24, drifting: false, skidIntensity: 0.8, wantedStars: 0, region: 'costa', raining: false, elapsed: 4 });
+  assert.ok(ambientDrivingAudio.getCurrentGear() >= 1 && ambientDrivingAudio.getCurrentGear() <= 4);
+  ambientDrivingAudio.stop();
+});
+
+test('Extreme realism: GLSL ocean, interactive 3D cockpit wipers/charm, destructible hydrants & Plaza Grande pigeons', () => {
+  const scene = new THREE.Scene();
+
+  // 1) Realistic GLSL Ocean shader
+  const ocean = new OpenWorldOcean();
+  const dn = evaluateDayNight(17.5, 'costa', 0);
+  ocean.update(12.3, dn, 100, 200, 14, 0.0018);
+  assert.ok(ocean.material instanceof THREE.ShaderMaterial);
+  ocean.dispose();
+
+  // 2) Interactive 3D Cockpit (wipers sweep in rain, mirror charm swings on steer)
+  const cockpit = new CockpitInterior();
+  for (let i = 0; i < 20; i++) {
+    cockpit.update(0.05, i * 0.05, {
+      speedMps: 20,
+      gear: 3,
+      steerInput: 0.9,
+      braking: false,
+      nightFactor: 0.8,
+      raining: true,
+      visible: true,
+    });
+  }
+  assert.ok(cockpit.getWiperAngle() > 0.05, 'Wipers should sweep during rain');
+  assert.ok(Math.abs(cockpit.getCharmAngle()) > 0.02, 'Ecuador mirror charm should swing on turn');
+  cockpit.dispose();
+
+  // 3) Reactive Destructibles (sidewalk props & hydrant geysers)
+  const dest = new OpenWorldDestructibles(scene);
+  assert.ok(dest.getPropCount() >= 40, 'Should place interactive destructible props');
+  dest.update(0.05, 0, 14, 0, 15, 0, true);
+  dest.dispose();
+
+  // 4) Living Sky Fauna (Plaza Grande pigeons scatter on startle + condors + seagulls)
+  const birds = new OpenWorldBirds(scene);
+  assert.ok(birds.getTotalBirdCount() >= 15, 'Should spawn pigeons, condors, and seagulls');
+  birds.startlePigeons(0, 6);
+  birds.update(0.05, 1.0, 0, 14, 6, 8, true);
+  assert.ok(birds.getAirbornePigeonCount() > 0, 'Pigeons should burst into flight when startled');
+  birds.dispose();
+
+  // 5) Ground FX (footprints on sand, ripples on water, dynamic speed FOV), night windows & HD kart
+  const groundFx = new OpenWorldGroundFx(scene);
+  for (let i = 0; i < 10; i++) {
+    groundFx.update(0.15, { x: i * 0.9, y: 1, z: 0, heading: 0, speed: 5, grounded: true, inVehicle: false, surface: 'sand', waterY: null, raining: false });
+  }
+  assert.ok(groundFx.getActiveFootprintCount() > 0, 'Walking on sand should leave footprints');
+  for (let i = 0; i < 6; i++) {
+    groundFx.update(0.15, { x: i * 0.4, y: 0.2, z: 0, heading: 0, speed: 3, grounded: true, inVehicle: false, surface: 'water', waterY: 0.3, raining: true });
+  }
+  assert.ok(groundFx.getActiveRippleCount() > 0, 'Wading in water should spawn ripples');
+  groundFx.dispose();
+
+  const fastFov = computeDynamicFov(54, 54, 32, true, 0.5);
+  assert.ok(fastFov > 56, 'High speed + turbo should smoothly widen camera FOV');
+  setSettlementNightFactor(0.95);
+  const hdKart = buildEcuadorVehicleMesh('kart');
+  assert.ok(hdKart.root instanceof THREE.Group);
 });

@@ -7,19 +7,26 @@ import { LandmarkNpcs } from './landmarkNpcs';
 import { batchStatic } from './openWorldBatch';
 import { CAUSEWAY, coastX, ISLAND, WORLD_BOUNDS, WORLD_VENUES, type WorldRegion, type WorldVenue } from './openWorldLayout';
 import { OpenWorldAttractions } from './openWorldAttractions';
+import { OpenWorldAtmosphere } from './openWorldAtmosphere';
+import { OpenWorldBirds } from './openWorldBirds';
 import { OpenWorldChaos } from './openWorldChaos';
+import { OpenWorldDestructibles, type DestructibleKind } from './openWorldDestructibles';
 import { OpenWorldGps } from './openWorldGps';
+import { OpenWorldGroundFx } from './openWorldGroundFx';
 import { OpenWorldPeople } from './openWorldPeople';
 import { createSilhouette, WorldFauna } from './openWorldScenery';
 import { OpenWorldSky } from './openWorldSky';
 import { OpenWorldStallsAndLights } from './openWorldStalls';
 import { OpenWorldTransit } from './openWorldTransit';
+import { OpenWorldUrbanDetails } from './openWorldUrbanDetails';
+import { OpenWorldOcean } from './openWorldWaterShader';
 import { OpenWorldExtras } from './openWorldExtras';
 import { OpenWorldLoreAndCoders } from './openWorldLore';
 import { OpenWorldSoapbox } from './openWorldSoapbox';
 import { baseHeight, rectDistance, SEA_LEVEL, terrainHeight, WorldTerrain } from './openWorldTerrain';
 import { OpenWorldTraffic } from './openWorldTraffic';
 import { OpenWorldWanted } from './openWorldWanted';
+import { VehicleVisualFx } from './vehicleVisualFx';
 import { releaseGpuBuffers, type PlazaWorldHandles, type VenueDecor } from './plazaWorld';
 
 const LOW_POWER = typeof window !== 'undefined' && (window.matchMedia('(pointer: coarse)').matches || navigator.hardwareConcurrency <= 4);
@@ -145,8 +152,12 @@ function* rasterizeBlocked(root: THREE.Object3D, venue: WorldVenue, out: Uint8Ar
               const zi = Math.floor((p.z - venue.zMin) / BLOCK_CELL);
               if (xi >= 0 && zi >= 0 && xi < cols && zi < rows) out[zi * cols + xi] = 1;
             }
+            work += steps - i + 1;
+            if (work > 3000) {
+              work = 0;
+              yield 'work';
+            }
           }
-          work += steps;
         }
         if (work > 3000) {
           work = 0;
@@ -179,6 +190,13 @@ export class OpenWorld {
   readonly extras: OpenWorldExtras;
   readonly lore: OpenWorldLoreAndCoders;
   readonly soapbox: OpenWorldSoapbox;
+  readonly atmosphere: OpenWorldAtmosphere;
+  readonly urbanDetails: OpenWorldUrbanDetails;
+  readonly vehicleFx: VehicleVisualFx;
+  readonly ocean: OpenWorldOcean;
+  readonly destructibles: OpenWorldDestructibles;
+  readonly birds: OpenWorldBirds;
+  readonly groundFx: OpenWorldGroundFx;
   readonly people: OpenWorldPeople;
   readonly traffic: OpenWorldTraffic;
   readonly wanted: OpenWorldWanted;
@@ -190,6 +208,13 @@ export class OpenWorld {
   dry = false;
   private boost = true;
   private frame = 0;
+  private lastPlayerX = 0;
+  private lastPlayerZ = 0;
+  private readonly onDestructibleHit = (kind: DestructibleKind): void => {
+    if (kind === 'hydrant') {
+      this.wanted.addHeat(0.35, 'Hidrante destruido', { x: this.lastPlayerX, z: this.lastPlayerZ });
+    }
+  };
   private resolveReady: () => void = () => {};
   readonly spawnReady = new Promise<void>((resolve) => {
     this.resolveReady = resolve;
@@ -226,6 +251,7 @@ export class OpenWorld {
       lowPower: LOW_POWER,
       onHorn: (x, z) => {
         this.people.notifyHorn(x, z);
+        this.birds.startlePigeons(x, z);
         deps.onTrafficHorn?.(x, z);
       },
       onCrash: (heat, reason) => {
@@ -239,9 +265,21 @@ export class OpenWorld {
     this.extras = new OpenWorldExtras((x, z) => terrainHeight(x, z));
     this.lore = new OpenWorldLoreAndCoders((x, z) => terrainHeight(x, z));
     this.soapbox = new OpenWorldSoapbox((x, z) => terrainHeight(x, z));
+    this.atmosphere = new OpenWorldAtmosphere(deps.scene, deps.renderer);
+    this.urbanDetails = new OpenWorldUrbanDetails(deps.scene);
+    this.vehicleFx = new VehicleVisualFx(deps.scene);
+    this.ocean = new OpenWorldOcean();
+    this.terrain.setSeaMaterial(this.ocean.material);
+    this.destructibles = new OpenWorldDestructibles(deps.scene);
+    this.birds = new OpenWorldBirds(deps.scene);
+    this.groundFx = new OpenWorldGroundFx(deps.scene);
     this.group.add(this.sky.group, this.gps.group, this.stalls.group, this.attractions.group, this.chaos.group, this.transit.group, this.extras.group, this.lore.group, this.soapbox.group, this.terrain.group, this.fauna.group, this.people.group, this.traffic.group, this.wanted.group);
     deps.scene.add(this.group);
     cancelVenueLandmark();
+  }
+
+  get roadMesh(): THREE.Mesh | null {
+    return this.terrain.roadMesh;
   }
 
   get spawnY(): number {
@@ -286,13 +324,17 @@ export class OpenWorld {
     }
     this.runJob();
     if (!this.boost) {
-      this.people.update(dt, elapsed, player, playerYaw, inMotorVehicle);
+      this.people.update(dt, elapsed, player, playerYaw, inMotorVehicle, raining);
       this.traffic.update(dt, player, playerYaw, playerSpeed);
       this.wanted.update(dt, elapsed, player, playerYaw, playerSpeed);
       this.gps.update(player.x, player.y, player.z, elapsed, terrainHeight);
       this.attractions.update(dt, elapsed, player.x, player.z, vx, vz, this.deps.onStreetGoal);
       this.transit.update(dt, elapsed, player.x, player.z, playerSpeed, this.deps.onTollSmash, player.y);
       this.lore.update(dt, elapsed);
+      this.birds.update(dt, elapsed, player.x, player.y, player.z, playerSpeed, false);
+      this.lastPlayerX = player.x;
+      this.lastPlayerZ = player.z;
+      this.destructibles.update(dt, player.x, player.y, player.z, vx, vz, inMotorVehicle, this.onDestructibleHit);
     }
     if (this.boost && !this.job && !this.terrain.busy) {
       this.boost = false;
@@ -434,6 +476,19 @@ export class OpenWorld {
     this.group.remove(mounted.root);
     for (const o of mounted.details) releaseGpuBuffers(o);
     if (mounted.holder) releaseGpuBuffers(mounted.holder);
+    const npcGroup = mounted.root.getObjectByName('LandmarkNpcs');
+    if (npcGroup) {
+      npcGroup.traverse((o) => {
+        const mesh = o as THREE.Mesh;
+        if (!mesh.isMesh) return;
+        if (mesh.geometry !== mounted.decor.floorGeometry && mesh.geometry !== mounted.decor.curbGeometry) {
+          mesh.geometry.dispose();
+        }
+        if ((mesh as THREE.InstancedMesh).isInstancedMesh) (mesh as THREE.InstancedMesh).dispose();
+        if ((mesh as THREE.SkinnedMesh).isSkinnedMesh) (mesh as THREE.SkinnedMesh).skeleton.dispose();
+      });
+      npcGroup.removeFromParent();
+    }
     for (const texture of mounted.decor.textures) texture.dispose();
     slot.mounted = null;
     slot.silhouette.visible = true;
@@ -575,6 +630,13 @@ export class OpenWorld {
     this.extras.dispose();
     this.lore.dispose();
     this.soapbox.dispose();
+    this.atmosphere.dispose();
+    this.urbanDetails.dispose();
+    this.vehicleFx.dispose();
+    this.ocean.dispose();
+    this.destructibles.dispose();
+    this.birds.dispose();
+    this.groundFx.dispose();
     this.terrain.dispose();
     this.fauna.dispose();
     this.people.dispose();

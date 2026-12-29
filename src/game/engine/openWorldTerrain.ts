@@ -82,18 +82,26 @@ const segmentsNear = (x: number, z: number): [number, number, number, number][] 
 };
 
 export const roadDistance = (x: number, z: number): number => {
-  let best = Infinity;
+  let bestSq = Infinity;
   for (const [ax, az, bx, bz] of segmentsNear(x, z)) {
-    if (x < Math.min(ax, bx) - best || x > Math.max(ax, bx) + best) continue;
-    if (z < Math.min(az, bz) - best || z > Math.max(az, bz) + best) continue;
+    const minX = ax < bx ? ax : bx;
+    const maxX = ax > bx ? ax : bx;
+    const bxDist = x < minX ? minX - x : x > maxX ? x - maxX : 0;
+    if (bxDist * bxDist >= bestSq) continue;
+    const minZ = az < bz ? az : bz;
+    const maxZ = az > bz ? az : bz;
+    const bzDist = z < minZ ? minZ - z : z > maxZ ? z - maxZ : 0;
+    if (bzDist * bzDist >= bestSq) continue;
     const dx = bx - ax;
     const dz = bz - az;
     const len = dx * dx + dz * dz;
     const t = len > 0 ? Math.min(1, Math.max(0, ((x - ax) * dx + (z - az) * dz) / len)) : 0;
-    const d = Math.hypot(x - ax - dx * t, z - az - dz * t);
-    if (d < best) best = d;
+    const ex = x - ax - dx * t;
+    const ez = z - az - dz * t;
+    const dSq = ex * ex + ez * ez;
+    if (dSq < bestSq) bestSq = dSq;
   }
-  return best;
+  return Math.sqrt(bestSq);
 };
 
 export const regionAt = (x: number, z: number): WorldRegion => {
@@ -335,18 +343,77 @@ function* buildChunk(cx: number, cz: number, material: THREE.Material): BuildSte
   return { group, trunks, blocks: settlement.blocks };
 }
 
+const createTerrainBumpTexture = (): THREE.CanvasTexture | null => {
+  if (typeof document === 'undefined') return null;
+  try {
+    const size = 128;
+    const canvas = document.createElement('canvas');
+    canvas.width = size;
+    canvas.height = size;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return null;
+
+    const img = ctx.createImageData(size, size);
+    const data = img.data;
+    const tau = Math.PI * 2;
+
+    for (let y = 0; y < size; y++) {
+      const ny = (y / size) * tau;
+      for (let x = 0; x < size; x++) {
+        const nx = (x / size) * tau;
+        // Periodic multi-octave harmonics for a 100% seamless organic micro-bump tile
+        const n1 = Math.sin(nx * 2 + 0.5) * Math.cos(ny * 2 - 0.3);
+        const n2 = 0.5 * Math.sin(nx * 5 - ny * 4 + 1.4);
+        const n3 = 0.3 * Math.cos(nx * 9 + ny * 7 - 0.8);
+        const n4 = 0.2 * Math.sin(nx * 15 - ny * 13 + 2.2);
+        const grain = (hash(x, y, 17) - 0.5) * 0.35;
+        const v = Math.max(0, Math.min(255, Math.round((0.5 + (n1 + n2 + n3 + n4) * 0.22 + grain) * 255)));
+        const idx = (y * size + x) * 4;
+        data[idx] = v;
+        data[idx + 1] = v;
+        data[idx + 2] = v;
+        data[idx + 3] = 255;
+      }
+    }
+
+    ctx.putImageData(img, 0, 0);
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.set(32, 32);
+    tex.needsUpdate = true;
+    return tex;
+  } catch {
+    return null;
+  }
+};
+
 export class WorldTerrain {
   readonly group = new THREE.Group();
   private chunks = new Map<number, Chunk>();
-  private material = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+  private terrainBumpMap: THREE.CanvasTexture | null;
+  private material: THREE.MeshStandardMaterial;
   private seaMaterial = new THREE.MeshStandardMaterial({ color: 0x0e5e7e, roughness: 0.14, metalness: 0.68 });
   private seaMesh: THREE.Mesh;
+  private roadsMesh: THREE.Mesh | null = null;
   private owned: THREE.BufferGeometry[] = [];
   private decals: THREE.Mesh[] = [];
   private volcanoes = createVolcanoes();
-  private job: { key: number; steps: BuildSteps<void> } | null = { key: -1, steps: this.buildFar() };
+  private job: { key: number; steps: BuildSteps<void> } | null;
+  private lastElapsed = 0;
 
   constructor() {
+    this.terrainBumpMap = createTerrainBumpTexture();
+    this.material = new THREE.MeshStandardMaterial({
+      vertexColors: true,
+      flatShading: false,
+      roughness: 0.92,
+      metalness: 0.02,
+      envMapIntensity: 0.55,
+      bumpMap: this.terrainBumpMap,
+      bumpScale: 0.12,
+    });
+    this.job = { key: -1, steps: this.buildFar() };
     const shape = new THREE.Shape();
     const zFrom = ORIGIN_Z;
     const zTo = ORIGIN_Z + CHUNKS_Z * CHUNK;
@@ -364,15 +431,16 @@ export class WorldTerrain {
 
   private *buildFar(): BuildSteps<void> {
     const far = yield* gridMesh(ORIGIN_X, ORIGIN_Z, CELLS_X / FAR_CELLS, CELLS_Z / FAR_CELLS, CELL * FAR_CELLS, (x, z) => {
-      let low = rawHeight(x, z);
+      let low = terrainHeight(x, z);
       const land = low > SEA_LEVEL;
-      for (const [dx, dz] of [[18, 0], [-18, 0], [0, 18], [0, -18]]) low = Math.min(low, rawHeight(x + dx, z + dz));
+      for (const [dx, dz] of [[18, 0], [-18, 0], [0, 18], [0, -18]]) low = Math.min(low, terrainHeight(x + dx, z + dz));
       return land ? Math.max(low - 2.5, 0.45) : -3.5;
     }, this.material);
     this.group.add(far);
     this.owned.push(far.geometry);
     const roads = yield* buildRoadMesh(terrainHeight);
     const signs = buildSignMesh(terrainHeight);
+    this.roadsMesh = roads;
     this.group.add(roads, signs);
     this.decals.push(roads, signs);
   }
@@ -394,12 +462,33 @@ export class WorldTerrain {
     return this.job !== null;
   }
 
+  get roadMesh(): THREE.Mesh | null {
+    return this.roadsMesh;
+  }
+
+  get seaMeshHandle(): THREE.Mesh {
+    return this.seaMesh;
+  }
+
+  setSeaMaterial(mat: THREE.Material): void {
+    this.seaMesh.material = mat;
+  }
+
   update(x: number, z: number, budgetMs: number, vx = 0, vz = 0, elapsed = 0, raining = false): void {
     this.volcanoes.position.set(x, 0, z);
     this.volcanoes.visible = x > -1000;
-    // Gentle ocean wave bob & shimmering roughness
+    // Smooth terrain PBR wetness (0.92 dry -> 0.48 wet)
+    const rawDt = elapsed > this.lastElapsed ? elapsed - this.lastElapsed : 0.016;
+    const dt = Math.min(0.1, Math.max(0.001, rawDt));
+    this.lastElapsed = elapsed;
+    const targetRoughness = raining ? 0.48 : 0.92;
+    const roughBlend = 1 - Math.exp(-dt * (raining ? 0.65 : 0.35));
+    this.material.roughness += (targetRoughness - this.material.roughness) * roughBlend;
+    // Gentle ocean wave bob & shimmering roughness (when using default sea material)
     this.seaMesh.position.y = SEA_LEVEL + Math.sin(elapsed * 1.4) * 0.12;
-    this.seaMaterial.roughness = raining ? 0.28 : 0.12 + Math.sin(elapsed * 0.9) * 0.03;
+    if (this.seaMesh.material === this.seaMaterial) {
+      this.seaMaterial.roughness = raining ? 0.28 : 0.12 + Math.sin(elapsed * 0.9) * 0.03;
+    }
     // Look-ahead streaming anchor when moving fast so chunks ahead build before arrival
     const speed = Math.hypot(vx, vz);
     const lead = speed > 5 ? Math.min(3.5, 1.5 + speed * 0.08) : 0;
@@ -456,11 +545,17 @@ export class WorldTerrain {
   dispose(): void {
     for (const [key, chunk] of this.chunks) this.drop(key, chunk);
     for (const geo of this.owned) geo.dispose();
+    this.terrainBumpMap?.dispose();
     this.material.dispose();
     for (const mesh of this.decals) {
-      const material = mesh.material as THREE.MeshLambertMaterial;
-      material.map?.dispose();
-      material.dispose();
+      const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+      for (const mat of mats) {
+        const std = mat as THREE.MeshStandardMaterial;
+        std.map?.dispose();
+        std.bumpMap?.dispose();
+        std.roughnessMap?.dispose();
+        mat.dispose();
+      }
       mesh.geometry.dispose();
     }
     this.seaMaterial.dispose();
