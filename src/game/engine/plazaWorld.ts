@@ -50,7 +50,12 @@ export function releaseGpuBuffers(root: THREE.Object3D): void {
   root.traverse((o) => {
     const mesh = o as THREE.Mesh;
     if (!mesh.isMesh) return;
-    mesh.geometry.dispose();
+    const geo = mesh.geometry;
+    if (geo && !geo.userData?.sharedAsset) geo.dispose();
+    const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+    for (const mat of mats) {
+      if (mat && !mat.userData?.sharedAsset) mat.dispose();
+    }
     if ((mesh as THREE.InstancedMesh).isInstancedMesh) (mesh as THREE.InstancedMesh).dispose();
     if ((mesh as THREE.SkinnedMesh).isSkinnedMesh) (mesh as THREE.SkinnedMesh).skeleton.dispose();
   });

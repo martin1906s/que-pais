@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { BellRing, Footprints, Gauge, Hand, Megaphone, Radio, Zap } from 'lucide-react';
 import type { EcuadorVehicleKind } from '../game/engine/openWorldTraffic';
 
@@ -19,23 +19,40 @@ interface VehicleControlsProps {
  * - Helicopter: Ascend/Throttle, Descend, Exit (Poncho-Ala)
  */
 export function VehicleControls({ vehicle, touch, radioLabel, onInput, onHorn, onNextRadio, onExit }: VehicleControlsProps) {
+  const activePointersRef = useRef<Record<'gas' | 'brake', Set<number>>>({
+    gas: new Set(),
+    brake: new Set(),
+  });
+
   useEffect(() => {
+    const pointers = activePointersRef.current;
     return () => {
+      pointers.gas.clear();
+      pointers.brake.clear();
       onInput('gas', false);
       onInput('brake', false);
     };
   }, [onInput]);
+
+  const release = (kind: 'gas' | 'brake', pointerId: number) => {
+    const set = activePointersRef.current[kind];
+    if (!set.delete(pointerId)) return;
+    if (set.size === 0) onInput(kind, false);
+  };
 
   const hold = (kind: 'gas' | 'brake') => ({
     onPointerDown: (e: React.PointerEvent<HTMLButtonElement>) => {
       e.preventDefault();
       e.stopPropagation();
       e.currentTarget.setPointerCapture(e.pointerId);
-      onInput(kind, true);
+      const set = activePointersRef.current[kind];
+      const wasEmpty = set.size === 0;
+      set.add(e.pointerId);
+      if (wasEmpty) onInput(kind, true);
     },
-    onPointerUp: () => onInput(kind, false),
-    onPointerCancel: () => onInput(kind, false),
-    onLostPointerCapture: () => onInput(kind, false),
+    onPointerUp: (e: React.PointerEvent<HTMLButtonElement>) => release(kind, e.pointerId),
+    onPointerCancel: (e: React.PointerEvent<HTMLButtonElement>) => release(kind, e.pointerId),
+    onLostPointerCapture: (e: React.PointerEvent<HTMLButtonElement>) => release(kind, e.pointerId),
     onContextMenu: (e: React.MouseEvent) => e.preventDefault(),
   });
 

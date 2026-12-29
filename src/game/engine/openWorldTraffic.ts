@@ -4,7 +4,7 @@ import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.j
 import { WORLD_ROADS } from './openWorldLayout';
 import { streetVoiceEngine } from '../voiceEngine';
 
-const HD_VEHICLES_GLB_URL = new URL('../../../assets/models/pack_ecuador_hd_extras.glb', import.meta.url).href;
+const HD_VEHICLES_GLB_URL = new URL('../../../assets/models/pack_ecuador_hd_vehicles.glb', import.meta.url).href;
 let hdVehiclesCache: Promise<THREE.Object3D | null> | null = null;
 
 function loadHdVehiclesPack(): Promise<THREE.Object3D | null> {
@@ -13,45 +13,120 @@ function loadHdVehiclesPack(): Promise<THREE.Object3D | null> {
     const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
     hdVehiclesCache = loader
       .loadAsync(HD_VEHICLES_GLB_URL)
-      .then((g) => g.scene)
+      .then((g) => {
+        g.scene.traverse((child) => {
+          const mesh = child as THREE.Mesh;
+          if (!mesh.isMesh) return;
+          if (mesh.geometry) {
+            mesh.geometry.userData = { ...mesh.geometry.userData, sharedAsset: true };
+          }
+          const mats = Array.isArray(mesh.material) ? mesh.material : mesh.material ? [mesh.material] : [];
+          for (const mat of mats) {
+            mat.userData = { ...mat.userData, sharedAsset: true };
+          }
+        });
+        return g.scene;
+      })
       .catch(() => null);
   }
   return hdVehiclesCache;
 }
 
-function styleSplineVehicle(src: THREE.Object3D, primaryHex: number): THREE.Group {
+function disposeNonSharedObjects(objects: readonly THREE.Object3D[]): void {
+  const geos = new Set<THREE.BufferGeometry>();
+  const mats = new Set<THREE.Material>();
+  for (const root of objects) {
+    root.traverse((o) => {
+      const mesh = o as THREE.Mesh;
+      if (!mesh.isMesh) return;
+      if (mesh.geometry && !mesh.geometry.userData?.sharedAsset) {
+        geos.add(mesh.geometry);
+      }
+      const list = Array.isArray(mesh.material) ? mesh.material : mesh.material ? [mesh.material] : [];
+      for (const m of list) {
+        if (m && !m.userData?.sharedAsset) mats.add(m);
+      }
+    });
+  }
+  for (const g of geos) g.dispose();
+  for (const m of mats) m.dispose();
+}
+
+const HD_VEHICLE_NODE_MAP: Partial<Record<EcuadorVehicleKind | 'kart', string>> = {
+  taxi: 'TaxiQuito_HD',
+  pickup: 'Camioneta4x4_HD',
+  bus: 'ChivaRumbera_HD',
+  helicopter: 'HelicopteroTricolor_HD',
+  kart: 'CocheMadera_HD',
+};
+
+/**
+ * Mounts an ultra-detailed baked-PBR vehicle model from pack_ecuador_hd_vehicles.glb
+ * into `root`, preserving VEHICLE_NEON, VEHICLE_SPOILER, VEHICLE_BEAMS, HELI_ROTOR,
+ * wheel spin references (`userData.wheels`), and brake-light material (`userData.tailMat`).
+ */
+function mountHdVehicleModel(root: THREE.Group, src: THREE.Object3D): void {
   const clone = src.clone(true);
   clone.position.set(0, 0, 0);
   clone.rotation.set(0, 0, 0);
   clone.scale.set(1, 1, 1);
   clone.updateMatrixWorld(true);
 
-  // Preserve the exact baked PBR materials from pack_ecuador_hd_extras.glb
-  // (only ensure glass has depthWrite=false so interior seats & dashboard render cleanly!)
+  const hdWheels: THREE.Object3D[] = [];
+  let hdTailMat: THREE.MeshStandardMaterial | null = null;
+
   clone.traverse((child) => {
+    if (/^Wheel_(FL|FR|RL|RR)$/.test(child.name)) {
+      hdWheels.push(child);
+    }
     const m = child as THREE.Mesh;
     if (!m.isMesh) return;
     const mat = m.material as THREE.MeshStandardMaterial | undefined;
-    if (mat && mat.transparent) {
+    if (!mat) return;
+    // Ensure tinted glass renders cleanly without occluding interior seats & dashboard
+    if (mat.transparent) {
       mat.depthWrite = false;
+    }
+    if (mat.name === 'Emissive_Taillight') {
+      if (!hdTailMat) {
+        hdTailMat = mat.clone();
+        hdTailMat.userData = { ...hdTailMat.userData, sharedAsset: false };
+      }
+      m.material = hdTailMat;
     }
   });
 
-  const box = new THREE.Box3().setFromObject(clone);
-  const size = new THREE.Vector3();
-  const center = new THREE.Vector3();
-  box.getSize(size);
-  box.getCenter(center);
-  const targetLen = primaryHex === 0xfacc15 ? 4.1 : 4.4;
-  const s = targetLen / Math.max(size.x, size.z, 1);
-  clone.position.set(-center.x * s, -box.min.y * s, -center.z * s);
-  clone.scale.setScalar(s);
+  const toRemove: THREE.Object3D[] = [];
+  for (const ch of [...root.children]) {
+    if (ch.name !== 'VEHICLE_NEON' && ch.name !== 'VEHICLE_SPOILER' && ch.name !== 'VEHICLE_BEAMS') {
+      toRemove.push(ch);
+      root.remove(ch);
+    }
+  }
+  disposeNonSharedObjects(toRemove);
 
   const holder = new THREE.Group();
-  holder.name = 'SPLINE_VEHICLE_HD';
-  holder.rotation.y = Math.PI / 2;
+  holder.name = 'HD_VEHICLE_MODEL';
   holder.add(clone);
-  return holder;
+  root.add(holder);
+
+  if (hdWheels.length > 0) {
+    root.userData.wheels = hdWheels;
+  }
+  if (hdTailMat) {
+    root.userData.tailMat = hdTailMat;
+  }
+}
+
+function attachHdVehicleAsync(root: THREE.Group, kind: EcuadorVehicleKind | 'kart', isPolice: boolean): void {
+  if (isPolice) return;
+  const nodeName = HD_VEHICLE_NODE_MAP[kind];
+  if (!nodeName) return;
+  void loadHdVehiclesPack().then((pack) => {
+    const hd = pack?.getObjectByName(nodeName);
+    if (!hd) return;
+    mountHdVehicleModel(root, hd);
+  });
 }
 
 export type EcuadorVehicleKind = 'taxi' | 'bus' | 'pickup' | 'moto' | 'helicopter' | 'boat';
@@ -139,14 +214,20 @@ export function applyVehicleTuning(root: THREE.Group, tuning: VehicleTuningSpec)
   if (typeof tuning.paintHex === 'number') {
     root.traverse((o) => {
       const m = o as THREE.Mesh;
-      if (
-        m.isMesh &&
-        (m.material instanceof THREE.MeshStandardMaterial || m.material instanceof THREE.MeshLambertMaterial) &&
+      if (!m.isMesh) return;
+      const mat = m.material as THREE.MeshStandardMaterial | THREE.MeshLambertMaterial | undefined;
+      if (!mat) return;
+      if (mat.name && mat.name.startsWith('Paint_')) {
+        const cloned = mat.clone();
+        cloned.color.setHex(tuning.paintHex!);
+        m.material = cloned;
+      } else if (
+        (mat instanceof THREE.MeshStandardMaterial || mat instanceof THREE.MeshLambertMaterial) &&
         m.geometry instanceof THREE.BoxGeometry &&
         m.position.y > 0.45 &&
         m.position.y < 1.55
       ) {
-        m.material.color.setHex(tuning.paintHex!);
+        mat.color.setHex(tuning.paintHex!);
       }
     });
   }
@@ -196,8 +277,9 @@ export function getVehicleDisplayName(kind: EcuadorVehicleKind): string {
  * Builds a lightweight, stylized 3D Ecuadorian vehicle mesh with night headlights.
  */
 export function buildEcuadorVehicleMesh(
-  kind: EcuadorVehicleKind,
+  kind: EcuadorVehicleKind | 'kart',
   isPolice = false,
+  useHd = false,
 ): { root: THREE.Group; headlights: THREE.MeshBasicMaterial; beams: THREE.Group } {
   const root = new THREE.Group();
   root.userData.kind = kind === 'moto' ? 'bike' : 'kart';
@@ -211,6 +293,7 @@ export function buildEcuadorVehicleMesh(
   root.userData.tailMat = tailMat;
   const paint = (color: number) => new THREE.MeshStandardMaterial({ color, roughness: 0.28, metalness: 0.48 });
   const beams = new THREE.Group();
+  beams.name = 'VEHICLE_BEAMS';
   beams.visible = false;
   const beamMat = new THREE.MeshBasicMaterial({
     color: 0xfef9c3,
@@ -263,6 +346,27 @@ export function buildEcuadorVehicleMesh(
     rotorHub.add(blade1, blade2);
     root.add(hull, stripe, nose, tail, fin, rotorHub);
     addBeam(0, 0.95, 2.7, 14, 2.8);
+    if (useHd) attachHdVehicleAsync(root, 'helicopter', false);
+    return { root, headlights, beams };
+  }
+
+  if (kind === 'kart') {
+    const woodMat = new THREE.MeshStandardMaterial({ color: 0xc88d4b, roughness: 0.72, metalness: 0.0 });
+    const frame = new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.22, 1.92), woodMat);
+    frame.position.set(0, 0.30, 0);
+    const seat = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.42, 0.52), darkMat);
+    seat.position.set(0, 0.54, -0.22);
+    const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.12, 0.06), headlights);
+    lamp.position.set(0, 0.42, 0.98);
+    const tail = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.08, 0.06), tailMat);
+    tail.position.set(0, 0.34, -0.98);
+    root.add(frame, seat, lamp, tail);
+    addWheel(-0.50, 0.22, 0.74, 0.22, 0.13);
+    addWheel(0.50, 0.22, 0.74, 0.22, 0.13);
+    addWheel(-0.50, 0.22, -0.70, 0.22, 0.14);
+    addWheel(0.50, 0.22, -0.70, 0.22, 0.14);
+    addBeam(0, 0.42, 1.02, 5.5, 1.0);
+    if (useHd) attachHdVehicleAsync(root, 'kart', false);
     return { root, headlights, beams };
   }
 
@@ -334,6 +438,7 @@ export function buildEcuadorVehicleMesh(
     addWheel(1.05, 0.45, -1.95, 0.45, 0.3);
     addBeam(-0.72, 0.85, 3.25, 9.0, 1.7);
     addBeam(0.72, 0.85, 3.25, 9.0, 1.7);
+    if (useHd) attachHdVehicleAsync(root, 'bus', isPolice);
     return { root, headlights, beams };
   }
 
@@ -375,16 +480,7 @@ export function buildEcuadorVehicleMesh(
     addWheel(0.92, 0.38, -1.25, 0.38, 0.26);
     addBeam(-0.62, 0.82, 2.15, 7.8, 1.45);
     addBeam(0.62, 0.82, 2.15, 7.8, 1.45);
-    if (!isPolice) {
-      void loadHdVehiclesPack().then((pack) => {
-        const hd = pack?.getObjectByName('Camioneta4x4_HD');
-        if (!hd) return;
-        for (const ch of [...root.children]) {
-          if (ch.name !== 'VEHICLE_NEON' && ch.name !== 'VEHICLE_SPOILER') root.remove(ch);
-        }
-        root.add(styleSplineVehicle(hd, 0x0f766e));
-      });
-    }
+    if (useHd) attachHdVehicleAsync(root, 'pickup', isPolice);
     return { root, headlights, beams };
   }
 
@@ -444,16 +540,7 @@ export function buildEcuadorVehicleMesh(
   addWheel(0.88, 0.34, -1.18, 0.34, 0.24);
   addBeam(-0.58, 0.74, 1.98, 7.5, 1.4);
   addBeam(0.58, 0.74, 1.98, 7.5, 1.4);
-  if (!isPolice) {
-    void loadHdVehiclesPack().then((pack) => {
-      const hd = pack?.getObjectByName('TaxiQuito_HD');
-      if (!hd) return;
-      for (const ch of [...root.children]) {
-        if (ch.name !== 'VEHICLE_NEON' && ch.name !== 'VEHICLE_SPOILER') root.remove(ch);
-      }
-      root.add(styleSplineVehicle(hd, 0xfacc15));
-    });
-  }
+  if (useHd) attachHdVehicleAsync(root, 'taxi', isPolice);
   return { root, headlights, beams };
 }
 
@@ -464,9 +551,12 @@ export class OpenWorldTraffic {
   private readonly target: number;
   private spawnTimer = 0;
   private nightFactor = 0;
+  private lastDark = false;
   private speedMult = 1;
   private lightPhase = 0; // 0..10s cycle (0..5 green, 5..6.5 yellow, 6.5..10 red)
   private lightLamps: THREE.MeshBasicMaterial[] = [];
+  private trafficLightGeos: THREE.BufferGeometry[] = [];
+  private trafficLightMats: THREE.Material[] = [];
 
   constructor(private deps: TrafficDeps) {
     this.target = deps.lowPower ? 6 : 11;
@@ -479,6 +569,8 @@ export class OpenWorldTraffic {
     const poleGeo = new THREE.CylinderGeometry(0.1, 0.12, 4.4, 6);
     const boxGeo = new THREE.BoxGeometry(0.42, 1.1, 0.34);
     const lampGeo = new THREE.SphereGeometry(0.18, 6, 6);
+    this.trafficLightGeos.push(poleGeo, boxGeo, lampGeo);
+    this.trafficLightMats.push(poleMat);
     for (const [ix, iz] of TRAFFIC_INTERSECTIONS) {
       const x = ix + 4.4;
       const z = iz + 4.4;
@@ -509,6 +601,8 @@ export class OpenWorldTraffic {
   setNightFactor(night: number): void {
     this.nightFactor = Math.max(0, Math.min(1, night));
     const dark = this.nightFactor > 0.35;
+    if (dark === this.lastDark) return;
+    this.lastDark = dark;
     const hex = dark ? 0xfef08a : 0xd6d3d1;
     for (const car of this.cars) {
       car.headlights.color.setHex(hex);
@@ -560,17 +654,15 @@ export class OpenWorldTraffic {
   }
 
   dispose(): void {
-    for (const car of this.cars) {
-      car.root.traverse((o) => {
-        const mesh = o as THREE.Mesh;
-        if (mesh.isMesh) {
-          mesh.geometry.dispose();
-          if (Array.isArray(mesh.material)) mesh.material.forEach((m) => m.dispose());
-          else mesh.material.dispose();
-        }
-      });
-    }
+    disposeNonSharedObjects(this.cars.map((car) => car.root));
     this.cars = [];
+    for (const geo of this.trafficLightGeos) geo.dispose();
+    this.trafficLightGeos = [];
+    for (const mat of this.trafficLightMats) mat.dispose();
+    this.trafficLightMats = [];
+    for (const mat of this.lightLamps) mat.dispose();
+    this.lightLamps = [];
+    this.group.clear();
     this.group.removeFromParent();
   }
 

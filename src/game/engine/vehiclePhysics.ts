@@ -122,11 +122,12 @@ export function stepVehicleKinematics(
   }
 
   let heading = state.driveHeading;
-  const canSteer = !isCarLike || Math.abs(state.driveSpeed) > 0.35;
-  if (Math.abs(input.steerInput) > 0.04 && canSteer) {
+  const canSteer = !isCarLike || Math.abs(state.driveSpeed) > 0.12 || input.gas;
+  if (Math.abs(input.steerInput) > 0.03 && canSteer) {
     const revSign = state.driveSpeed < -0.2 ? -1 : 1;
-    const baseTurn = isCarLike ? (input.brake ? 3.2 : 2.35) : 3.4;
-    const turnRate = baseTurn * (1 - 0.32 * Math.min(1, Math.abs(state.driveSpeed) / 36));
+    const baseTurn = isCarLike ? (input.brake ? 3.45 : 2.75) : 3.55;
+    const lowSpeedScale = isCarLike ? Math.min(1, Math.max(0.42, Math.abs(state.driveSpeed) / 3.2)) : 1;
+    const turnRate = baseTurn * lowSpeedScale * (1 - 0.24 * Math.min(1, Math.abs(state.driveSpeed) / 40));
     heading += input.steerInput * turnRate * revSign * dt;
   }
 

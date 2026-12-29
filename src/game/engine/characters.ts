@@ -76,33 +76,138 @@ function createWeaveTexture(cell: number, contrast: number, repeat: number): THR
   return tex;
 }
 
-function createSlotMaterial(slot: Slot): THREE.MeshStandardMaterial {
-  const params: THREE.MeshStandardMaterialParameters = { vertexColors: true, metalness: 0 };
+function createSlotMaterial(slot: Slot, physical = true): THREE.MeshStandardMaterial {
+  let baseEmissiveHex = 0x000000;
+  let baseEmissiveIntensity = 0;
+  let mat: THREE.MeshStandardMaterial;
   if (slot === 'cloth') {
-    _weave ??= createWeaveTexture(2, 46, 2.4);
-    Object.assign(params, { map: _weave, bumpMap: _weave, bumpScale: 0.6, roughness: 0.9, side: THREE.DoubleSide });
+    _weave ??= createWeaveTexture(2, 28, 3.2);
+    if (physical) {
+      // Physical velvet/wool sheen makes coats, ponchos, and shirts read like real woven fabric instead of plastic
+      mat = new THREE.MeshPhysicalMaterial({
+        vertexColors: true,
+        map: _weave,
+        bumpMap: _weave,
+        bumpScale: 0.16,
+        roughness: 0.9,
+        metalness: 0,
+        sheen: 0.48,
+        sheenRoughness: 0.72,
+        sheenColor: new THREE.Color(0xe2e8f0),
+        side: THREE.DoubleSide,
+      });
+    } else {
+      mat = new THREE.MeshStandardMaterial({
+        vertexColors: true,
+        map: _weave,
+        roughness: 0.9,
+        metalness: 0,
+        side: THREE.DoubleSide,
+      });
+    }
   } else if (slot === 'straw') {
-    _straw ??= createWeaveTexture(4, 70, 2);
-    Object.assign(params, { map: _straw, bumpMap: _straw, bumpScale: 1.2, roughness: 0.78, side: THREE.DoubleSide });
+    _straw ??= createWeaveTexture(4, 52, 2.4);
+    mat = new THREE.MeshStandardMaterial({
+      vertexColors: true,
+      map: _straw,
+      bumpMap: physical ? _straw : undefined,
+      bumpScale: 0.45,
+      roughness: 0.82,
+      metalness: 0,
+      side: THREE.DoubleSide,
+    });
   } else if (slot === 'skin') {
-    Object.assign(params, { roughness: 0.56, bumpMap: getSkinBump(), bumpScale: 0.15 });
+    baseEmissiveHex = 0x3a1c12;
+    baseEmissiveIntensity = 0.14;
+    if (physical) {
+      // Soft micro-sheen + subtle skin pore bump + warm subsurface bounce for lifelike faces & hands
+      mat = new THREE.MeshPhysicalMaterial({
+        vertexColors: true,
+        roughness: 0.58,
+        metalness: 0.01,
+        sheen: 0.24,
+        sheenRoughness: 0.75,
+        sheenColor: new THREE.Color(0xfcd5b5),
+        clearcoat: 0.06,
+        clearcoatRoughness: 0.55,
+        emissive: baseEmissiveHex,
+        emissiveIntensity: baseEmissiveIntensity,
+        bumpMap: getSkinBump(),
+        bumpScale: 0.06,
+      });
+    } else {
+      mat = new THREE.MeshStandardMaterial({
+        vertexColors: true,
+        roughness: 0.58,
+        metalness: 0.01,
+        emissive: baseEmissiveHex,
+        emissiveIntensity: baseEmissiveIntensity,
+      });
+    }
   } else if (slot === 'leather') {
-    Object.assign(params, { roughness: 0.46, side: THREE.DoubleSide });
+    if (physical) {
+      mat = new THREE.MeshPhysicalMaterial({
+        vertexColors: true,
+        roughness: 0.38,
+        metalness: 0.05,
+        clearcoat: 0.14,
+        clearcoatRoughness: 0.45,
+        side: THREE.DoubleSide,
+      });
+    } else {
+      mat = new THREE.MeshStandardMaterial({
+        vertexColors: true,
+        roughness: 0.38,
+        metalness: 0.05,
+        side: THREE.FrontSide,
+      });
+    }
   } else if (slot === 'gloss') {
-    Object.assign(params, { roughness: 0.16, metalness: 0.08, side: THREE.DoubleSide });
+    if (physical) {
+      // Moist clearcoat for expressive eyes and polished eyeglasses
+      mat = new THREE.MeshPhysicalMaterial({
+        vertexColors: true,
+        roughness: 0.08,
+        metalness: 0.06,
+        clearcoat: 1.0,
+        clearcoatRoughness: 0.06,
+        side: THREE.DoubleSide,
+      });
+    } else {
+      mat = new THREE.MeshStandardMaterial({
+        vertexColors: true,
+        roughness: 0.08,
+        metalness: 0.06,
+        side: THREE.FrontSide,
+      });
+    }
   } else if (slot === 'metal') {
-    Object.assign(params, { roughness: 0.3, metalness: 0.82 });
+    mat = new THREE.MeshStandardMaterial({
+      vertexColors: true,
+      roughness: 0.3,
+      metalness: 0.88,
+    });
   } else {
-    Object.assign(params, { roughness: 0.4, emissive: 0xfbbf24, emissiveIntensity: 0.9 });
+    baseEmissiveHex = 0xfbbf24;
+    baseEmissiveIntensity = 0.9;
+    mat = new THREE.MeshStandardMaterial({
+      vertexColors: true,
+      roughness: 0.4,
+      metalness: 0,
+      emissive: baseEmissiveHex,
+      emissiveIntensity: baseEmissiveIntensity,
+    });
   }
-  return new THREE.MeshStandardMaterial(params);
+  mat.userData.baseEmissiveHex = baseEmissiveHex;
+  mat.userData.baseEmissiveIntensity = baseEmissiveIntensity;
+  return mat;
 }
 
 const sharedSlotMaterials = new Map<Slot, THREE.MeshStandardMaterial>();
 
 function sharedSlotMaterial(slot: Slot): THREE.MeshStandardMaterial {
   let mat = sharedSlotMaterials.get(slot);
-  if (!mat) sharedSlotMaterials.set(slot, (mat = createSlotMaterial(slot)));
+  if (!mat) sharedSlotMaterials.set(slot, (mat = createSlotMaterial(slot, false)));
   return mat;
 }
 
@@ -155,12 +260,13 @@ export function buildAnimatedCharacter(
   const skeleton = new THREE.Skeleton(JOINT_DEFS.map((d) => joints[d[0]] as unknown as THREE.Bone));
 
   const geometry = getCharacterGeometry(look, role, skinId);
-  const uniqueForFlash = role === 'hero' || role === 'enemy';
+  const isHero = role === 'hero';
+  const uniqueForFlash = isHero || role === 'enemy';
   const own = new Map<Slot, THREE.MeshStandardMaterial>();
   const material = (slot: Slot) => {
     if (!uniqueForFlash || slot === 'glow') return sharedSlotMaterial(slot);
     let mat = own.get(slot);
-    if (!mat) own.set(slot, (mat = createSlotMaterial(slot)));
+    if (!mat) own.set(slot, (mat = createSlotMaterial(slot, isHero)));
     return mat;
   };
 
@@ -252,9 +358,15 @@ export function animateCharacterRig(
   if (rig.hitFlashTimer > 0) {
     rig.hitFlashTimer = Math.max(0, rig.hitFlashTimer - dt);
     const flashOn = rig.hitFlashTimer > 0;
-    for (const m of rig.baseMaterials) {
-      m.emissive.setHex(flashOn ? 0xffffff : 0x000000);
-      m.emissiveIntensity = flashOn ? 0.65 : 0;
+    for (let i = 0; i < rig.baseMaterials.length; i++) {
+      const m = rig.baseMaterials[i];
+      if (flashOn) {
+        m.emissive.setHex(0xffffff);
+        m.emissiveIntensity = 0.65;
+      } else {
+        m.emissive.setHex((m.userData.baseEmissiveHex as number | undefined) ?? 0x000000);
+        m.emissiveIntensity = (m.userData.baseEmissiveIntensity as number | undefined) ?? 0;
+      }
     }
   }
 
@@ -264,7 +376,7 @@ export function animateCharacterRig(
   rig.scaleZ += (1 - rig.scaleZ) * recover;
   rig.root.scale.set(baseScale * rig.scaleX, baseScale * rig.scaleY, baseScale * rig.scaleZ);
 
-  const moving = speed > 0.35;
+  const moving = speed >= 0.15;
   const amp = Math.min(1, speed / 7.5);
   const seed = (rig.root.id * 2.399) % (Math.PI * 2);
   const P = _pose;
@@ -402,51 +514,61 @@ export function animateCharacterRig(
   } else if (moving) {
     const s = Math.sin(walkPhase);
     const c = Math.cos(walkPhase);
-    const run = THREE.MathUtils.smoothstep(speed, 3.2, 6.8);
-    const reach = THREE.MathUtils.lerp(0.3 + 0.18 * Math.min(1, speed / 3.2), 0.7, run) * ((rig.root.userData.stride as number | undefined) ?? 1);
-    const lift = THREE.MathUtils.lerp(0.95, 1.6, run) * ((rig.root.userData.stride as number | undefined) ?? 1);
-    const stance = THREE.MathUtils.lerp(0.07, 0.28, run);
-    P.bodyY = run * Math.max(0, Math.abs(c) - 0.45) * 0.13;
-    P.bodyRX = 0.02 + run * 0.08;
-    P.pelvisRY = s * (0.09 + run * 0.08);
-    P.pelvisRZ = c * 0.05 * (1 - run * 0.4);
-    P.spineRY = -s * (0.19 + run * 0.2);
-    P.spineRZ = -c * 0.04;
-    P.spineRX = 0.025 + run * 0.14 + Math.cos(walkPhase * 2) * (0.018 + run * 0.02);
-    P.clavRY = s * 0.07;
+    const sLag = Math.sin(walkPhase - 0.38);
+    const moveBlend = THREE.MathUtils.smoothstep(speed, 0.15, 0.9);
+    const run = THREE.MathUtils.smoothstep(speed, 3.0, 6.8);
+    const strideScale = (rig.root.userData.stride as number | undefined) ?? 1;
+    const reach = THREE.MathUtils.lerp(0.28 + 0.2 * Math.min(1, speed / 3.0), 0.72, run) * strideScale * moveBlend;
+    const lift = THREE.MathUtils.lerp(0.92, 1.6, run) * strideScale * moveBlend;
+    const stance = THREE.MathUtils.lerp(0.06, 0.26, run) * moveBlend;
+    const footPlantBob = Math.abs(s);
+    P.bodyY = (0.028 * moveBlend + run * 0.068) * footPlantBob;
+    P.bodyRX = (0.024 + amp * 0.055 + run * 0.065) * moveBlend;
+    P.pelvisRY = -s * (0.095 + run * 0.085) * moveBlend;
+    P.pelvisRZ = c * 0.048 * (1 - run * 0.35) * moveBlend;
+    P.spineRY = s * (0.21 + run * 0.22) * moveBlend;
+    P.spineRZ = -c * 0.042 * moveBlend;
+    P.spineRX = (0.03 + amp * 0.07 + run * 0.11 + Math.cos(walkPhase * 2) * (0.016 + run * 0.022)) * moveBlend;
+    P.breath = 0.5 + 0.35 * Math.sin((elapsed + seed) * (2.2 + run * 2.4));
+    P.clavRY = s * (0.065 + run * 0.055) * moveBlend;
     P.lLegX = s * reach - run * 0.14;
     P.rLegX = -s * reach - run * 0.14;
-    P.lKnee = stance + Math.pow(Math.max(0, -c), 1.3) * lift + Math.max(0, Math.sin(walkPhase * 2)) * 0.06;
-    P.rKnee = stance + Math.pow(Math.max(0, c), 1.3) * lift + Math.max(0, Math.sin(walkPhase * 2)) * 0.06;
-    P.lAnkle = -Math.max(0, -s) * Math.max(0, -c) * 0.3 + Math.max(0, s) * 0.38 - Math.max(0, -s) * 0.14;
-    P.rAnkle = -Math.max(0, s) * Math.max(0, c) * 0.3 + Math.max(0, -s) * 0.38 - Math.max(0, s) * 0.14;
-    P.lToe = -Math.max(0, s) * 0.5;
-    P.rToe = -Math.max(0, -s) * 0.5;
-    const swing = THREE.MathUtils.lerp(0.22 + 0.2 * amp, 0.95, run);
-    P.lArmX = -s * swing + run * 0.12; P.rArmX = s * swing + run * 0.12;
-    P.lArmZ = -0.075 - run * 0.08; P.rArmZ = 0.075 + run * 0.08;
-    P.lElbow = THREE.MathUtils.lerp(0.22 + Math.max(0, s) * 0.42, 1.45 + s * 0.35, run);
-    P.rElbow = THREE.MathUtils.lerp(0.22 + Math.max(0, -s) * 0.42, 1.45 - s * 0.35, run);
-    P.headRY = P.spineRY * -0.7 - P.pelvisRY * 0.7;
-    P.headRX = -0.02 - run * 0.1;
+    P.lKnee = 0.03 + stance + Math.pow(Math.max(0, -c), 1.3) * lift + Math.max(0, Math.sin(walkPhase * 2)) * 0.06 * moveBlend;
+    P.rKnee = 0.03 + stance + Math.pow(Math.max(0, c), 1.3) * lift + Math.max(0, Math.sin(walkPhase * 2)) * 0.06 * moveBlend;
+    P.lAnkle = (-Math.max(0, -s) * Math.max(0, -c) * 0.3 + Math.max(0, s) * 0.38 - Math.max(0, -s) * 0.14) * moveBlend;
+    P.rAnkle = (-Math.max(0, s) * Math.max(0, c) * 0.3 + Math.max(0, -s) * 0.38 - Math.max(0, s) * 0.14) * moveBlend;
+    P.lToe = -Math.max(0, s) * 0.5 * moveBlend;
+    P.rToe = -Math.max(0, -s) * 0.5 * moveBlend;
+    const swing = THREE.MathUtils.lerp(0.24 + 0.22 * amp, 0.96, run) * moveBlend;
+    P.lArmX = -s * swing + run * 0.12;
+    P.rArmX = s * swing + run * 0.12;
+    P.lArmZ = -0.075 - run * 0.08 - Math.max(0, sLag) * 0.025 * moveBlend;
+    P.rArmZ = 0.075 + run * 0.08 + Math.max(0, -sLag) * 0.025 * moveBlend;
+    P.lElbow = THREE.MathUtils.lerp(0.18 + Math.max(0, sLag) * 0.48 * moveBlend + Math.max(0, -sLag) * 0.08 * moveBlend, 1.42 + sLag * 0.38, run);
+    P.rElbow = THREE.MathUtils.lerp(0.18 + Math.max(0, -sLag) * 0.48 * moveBlend + Math.max(0, sLag) * 0.08 * moveBlend, 1.42 - sLag * 0.38, run);
+    P.headRY = -(P.spineRY * 0.65 + P.pelvisRY * 0.55);
+    P.headRX = (-0.02 - amp * 0.045 - run * 0.08) * moveBlend;
     P.grip = run * 0.7;
     grounded = run < 0.5;
     rate = 24;
   } else {
     const t = elapsed + seed;
-    const breath = Math.sin(t * 1.9);
-    const shift = Math.sin(t * 0.6);
-    P.pelvisRZ = shift * 0.035;
-    P.spineRZ = -shift * 0.03;
-    P.spineRY = Math.sin(t * 0.43) * 0.04;
-    P.spineRX = 0.01;
-    P.breath = 0.5 + breath * 0.5;
-    P.lKnee = 0.03 + Math.max(0, shift) * 0.13;
-    P.rKnee = 0.03 + Math.max(0, -shift) * 0.13;
-    P.lLegX = -0.015 - Math.max(0, shift) * 0.055;
-    P.rLegX = -0.015 - Math.max(0, -shift) * 0.055;
-    P.lLegZ = -0.025 - shift * 0.02;
-    P.rLegZ = 0.025 - shift * 0.02;
+    const breathWave = Math.sin(t * 1.85) + 0.22 * Math.sin(t * 3.7 - 0.5);
+    const breath01 = 0.5 + breathWave * 0.42;
+    const sway = Math.sin(t * 0.55) * 0.72 + Math.sin(t * 0.23 + 1.1) * 0.28;
+    P.pelvisX = sway * 0.018;
+    P.pelvisRZ = sway * 0.038;
+    P.pelvisRY = Math.sin(t * 0.33 + 0.4) * 0.022;
+    P.spineRZ = -sway * 0.034;
+    P.spineRY = Math.sin(t * 0.41 + 0.6) * 0.048;
+    P.spineRX = 0.012 + breathWave * 0.008;
+    P.breath = breath01;
+    P.lKnee = 0.03 + Math.max(0, sway) * 0.13;
+    P.rKnee = 0.03 + Math.max(0, -sway) * 0.13;
+    P.lLegX = -0.015 - Math.max(0, sway) * 0.055;
+    P.rLegX = -0.015 - Math.max(0, -sway) * 0.055;
+    P.lLegZ = -0.025 - sway * 0.022;
+    P.rLegZ = 0.025 - sway * 0.022;
     if (options?.talking) {
       P.rArmX = -0.42 + Math.sin(t * 4.3) * 0.18; P.rArmZ = 0.16 + Math.sin(t * 2.7) * 0.08;
       P.lArmX = -0.14 + Math.cos(t * 3.4) * 0.12; P.lArmZ = -0.12;
@@ -458,73 +580,79 @@ export function animateCharacterRig(
       P.headRY = Math.sin(t * 2.2) * 0.13;
       P.headRZ = Math.sin(t * 1.5) * 0.05;
     } else {
-      P.lArmX = Math.sin(t * 0.9) * 0.035;
-      P.rArmX = Math.sin(t * 0.9 + 1.9) * 0.035;
-      P.lArmZ = -0.075 - breath * 0.012;
-      P.rArmZ = 0.075 + breath * 0.012;
-      P.lElbow = 0.16 + breath * 0.02;
-      P.rElbow = 0.16 - breath * 0.02;
-      P.headRY = Math.sin(t * 0.47) * 0.22 + Math.sin(t * 1.3) * 0.05;
-      P.headRX = Math.sin(t * 0.8) * 0.035 - 0.01;
-      P.headRZ = -shift * 0.025;
+      P.lArmX = Math.sin(t * 0.85) * 0.032 - breathWave * 0.008;
+      P.rArmX = Math.sin(t * 0.85 + 1.9) * 0.032 - breathWave * 0.008;
+      P.lArmZ = -0.075 - breathWave * 0.014;
+      P.rArmZ = 0.075 + breathWave * 0.014;
+      P.lElbow = 0.16 + breathWave * 0.022;
+      P.rElbow = 0.16 - breathWave * 0.018;
+      // Occasional natural head glance (smooth hold-and-return every ~6.2s)
+      const glancePeriod = 6.2;
+      const glanceSlot = Math.floor(t / glancePeriod);
+      const glancePhase = (t - glanceSlot * glancePeriod) / glancePeriod;
+      const glanceEnv =
+        THREE.MathUtils.smoothstep(glancePhase, 0.12, 0.24) *
+        (1 - THREE.MathUtils.smoothstep(glancePhase, 0.42, 0.58));
+      const glanceDir = Math.sin(glanceSlot * 2.17 + seed * 1.7);
+      const glanceYaw = glanceDir * 0.34 * glanceEnv;
+      const glancePitch = Math.cos(glanceSlot * 3.11 + seed) * 0.075 * glanceEnv;
+      P.headRY = glanceYaw + Math.sin(t * 0.47) * 0.065;
+      P.headRX = glancePitch + Math.sin(t * 0.78) * 0.024 - 0.01;
+      P.headRZ = -sway * 0.028 - glanceYaw * 0.12;
     }
   }
 
   const k = dt > 0 ? 1 - Math.exp(-rate * dt) : 1;
-  const ease = (o: THREE.Object3D, x: number, y: number, z: number) => {
-    o.rotation.x += (x - o.rotation.x) * k;
-    o.rotation.y += (y - o.rotation.y) * k;
-    o.rotation.z += (z - o.rotation.z) * k;
-  };
   const J = rig.joints;
   const hold = (rig.root.userData.propHold as number | undefined) ?? 0;
-  const driven = (arm: THREE.Object3D) => Math.max(0, Math.sin(Math.min(Math.PI, Math.max(0, -arm.rotation.x - 0.55) * 1.6))) * 0.75;
-  const lBend = Math.max(P.lElbow, moving ? 0 : driven(rig.leftArm));
-  const rBend = Math.max(P.rElbow, moving ? 0 : driven(rig.rightArm), rig.root.userData.caneGroup?.visible ? 0.3 : hold);
+  const lBend = Math.max(P.lElbow, moving ? 0 : drivenArmBend(rig.leftArm));
+  const rBend = Math.max(P.rElbow, moving ? 0 : drivenArmBend(rig.rightArm), rig.root.userData.caneGroup?.visible ? 0.3 : hold);
 
   rig.bodyPivot.position.y += (P.bodyY - rig.bodyPivot.position.y) * k;
   rig.bodyPivot.position.z += (P.bodyZ - rig.bodyPivot.position.z) * k;
-  ease(rig.bodyPivot, P.bodyRX, P.bodyRY, P.bodyRZ);
-  ease(J.pelvis, 0, P.pelvisRY, P.pelvisRZ);
-  ease(J.spineLower, P.spineRX * 0.4, P.spineRY * 0.2, P.spineRZ * 0.4);
-  ease(J.spineMid, P.spineRX * 0.35, P.spineRY * 0.35, P.spineRZ * 0.35);
-  ease(J.chest, P.spineRX * 0.25 - P.breath * 0.022, P.spineRY * 0.45, P.spineRZ * 0.25);
-  J.chest.scale.set(1 + P.breath * 0.012, 1, 1 + P.breath * 0.028);
-  ease(J.neck, P.headRX * 0.35 - P.spineRX * 0.35, P.headRY * 0.35, P.headRZ * 0.35);
-  ease(rig.headGroup, P.headRX * 0.65 - P.spineRX * 0.3, P.headRY * 0.65, P.headRZ * 0.65);
-  ease(rig.leftArm, P.lArmX, 0, P.lArmZ);
-  ease(rig.rightArm, P.rArmX, 0, P.rArmZ);
-  const shrug = (z: number) => Math.min(0.3, Math.max(0, Math.abs(z) - 0.5) * 0.25);
-  ease(J.clavicleL, 0, P.clavRY, -shrug(P.lArmZ) - shrug(P.lArmX * 0.6) - P.breath * 0.025);
-  ease(J.clavicleR, 0, P.clavRY, shrug(P.rArmZ) + shrug(P.rArmX * 0.6) + P.breath * 0.025);
-  ease(J.elbowL, -lBend, 0, 0);
-  ease(J.elbowR, -rBend, 0, 0);
-  ease(J.wristL, -lBend * 0.1, 0, 0);
-  ease(J.wristR, -rBend * 0.1 + P.rWrist, 0, 0);
-  for (const [side, s] of [['L', 1], ['R', -1]] as const) {
-    ease(J[`fingers${side}`], 0, 0, s * P.grip * 0.8);
-    ease(J[`fingerTips${side}`], 0, 0, s * P.grip);
-    ease(J[`thumb${side}`], -P.grip * 0.15, 0, s * P.grip * 0.25);
-    ease(J[`thumbTip${side}`], 0, 0, s * P.grip * 0.35);
-  }
-  ease(rig.leftLeg, P.lLegX, 0, P.lLegZ);
-  ease(rig.rightLeg, P.rLegX, 0, P.rLegZ);
-  ease(J.kneeL, P.lKnee, 0, 0);
-  ease(J.kneeR, P.rKnee, 0, 0);
-  ease(J.ankleL, P.lAnkle - rig.leftLeg.rotation.x - J.kneeL.rotation.x - rig.bodyPivot.rotation.x, 0, -rig.leftLeg.rotation.z - J.pelvis.rotation.z);
-  ease(J.ankleR, P.rAnkle - rig.rightLeg.rotation.x - J.kneeR.rotation.x - rig.bodyPivot.rotation.x, 0, -rig.rightLeg.rotation.z - J.pelvis.rotation.z);
-  ease(J.toeL, P.lToe, 0, 0);
-  ease(J.toeR, P.rToe, 0, 0);
+  easeRot(rig.bodyPivot, P.bodyRX, P.bodyRY, P.bodyRZ, k);
+  easeRot(J.pelvis, 0, P.pelvisRY, P.pelvisRZ, k);
+  easeRot(J.spineLower, P.spineRX * 0.4, P.spineRY * 0.2, P.spineRZ * 0.4, k);
+  easeRot(J.spineMid, P.spineRX * 0.35, P.spineRY * 0.35, P.spineRZ * 0.35, k);
+  J.spineMid.scale.set(1 + P.breath * 0.008, 1, 1 + P.breath * 0.015);
+  easeRot(J.chest, P.spineRX * 0.25 - P.breath * 0.026, P.spineRY * 0.45, P.spineRZ * 0.25, k);
+  J.chest.scale.set(1 + P.breath * 0.018, 1 + P.breath * 0.008, 1 + P.breath * 0.036);
+  easeRot(J.neck, P.headRX * 0.35 - P.spineRX * 0.35, P.headRY * 0.35, P.headRZ * 0.35, k);
+  easeRot(rig.headGroup, P.headRX * 0.65 - P.spineRX * 0.3, P.headRY * 0.65, P.headRZ * 0.65, k);
+  easeRot(rig.leftArm, P.lArmX, 0, P.lArmZ, k);
+  easeRot(rig.rightArm, P.rArmX, 0, P.rArmZ, k);
+  easeRot(J.clavicleL, 0, P.clavRY, -shrugAmt(P.lArmZ) - shrugAmt(P.lArmX * 0.6) - P.breath * 0.028, k);
+  easeRot(J.clavicleR, 0, P.clavRY, shrugAmt(P.rArmZ) + shrugAmt(P.rArmX * 0.6) + P.breath * 0.028, k);
+  easeRot(J.elbowL, -lBend, 0, 0, k);
+  easeRot(J.elbowR, -rBend, 0, 0, k);
+  easeRot(J.wristL, -lBend * 0.1, 0, 0, k);
+  easeRot(J.wristR, -rBend * 0.1 + P.rWrist, 0, 0, k);
+  easeRot(J.fingersL, 0, 0, P.grip * 0.8, k);
+  easeRot(J.fingerTipsL, 0, 0, P.grip, k);
+  easeRot(J.thumbL, -P.grip * 0.15, 0, P.grip * 0.25, k);
+  easeRot(J.thumbTipL, 0, 0, P.grip * 0.35, k);
+  easeRot(J.fingersR, 0, 0, -P.grip * 0.8, k);
+  easeRot(J.fingerTipsR, 0, 0, -P.grip, k);
+  easeRot(J.thumbR, -P.grip * 0.15, 0, -P.grip * 0.25, k);
+  easeRot(J.thumbTipR, 0, 0, -P.grip * 0.35, k);
+  easeRot(rig.leftLeg, P.lLegX, 0, P.lLegZ, k);
+  easeRot(rig.rightLeg, P.rLegX, 0, P.rLegZ, k);
+  easeRot(J.kneeL, P.lKnee, 0, 0, k);
+  easeRot(J.kneeR, P.rKnee, 0, 0, k);
+  easeRot(J.ankleL, P.lAnkle - rig.leftLeg.rotation.x - J.kneeL.rotation.x - rig.bodyPivot.rotation.x, 0, -rig.leftLeg.rotation.z - J.pelvis.rotation.z, k);
+  easeRot(J.ankleR, P.rAnkle - rig.rightLeg.rotation.x - J.kneeR.rotation.x - rig.bodyPivot.rotation.x, 0, -rig.rightLeg.rotation.z - J.pelvis.rotation.z, k);
+  easeRot(J.toeL, P.lToe, 0, 0, k);
+  easeRot(J.toeR, P.rToe, 0, 0, k);
 
-  const drop = (hip: THREE.Object3D, knee: THREE.Object3D) =>
-    THIGH * (1 - Math.cos(hip.rotation.x)) + SHIN * (1 - Math.cos(hip.rotation.x + knee.rotation.x));
-  const sink = grounded ? Math.min(drop(rig.leftLeg, J.kneeL), drop(rig.rightLeg, J.kneeR)) : 0;
-  J.pelvis.position.y += (PELVIS_Y - sink - J.pelvis.position.y) * Math.min(1, k * 1.6);
+  const sink = grounded ? Math.min(legDrop(rig.leftLeg, J.kneeL), legDrop(rig.rightLeg, J.kneeR)) : 0;
+  const pelvisK = Math.min(1, k * 1.6);
+  J.pelvis.position.x += (P.pelvisX - J.pelvis.position.x) * pelvisK;
+  J.pelvis.position.y += (PELVIS_Y - sink - J.pelvis.position.y) * pelvisK;
 
   const upright = rig.root.userData.uprightProps as THREE.Object3D[] | undefined;
   if (upright) {
     const tilt = -(rig.rightArm.rotation.x + J.elbowR.rotation.x + J.wristR.rotation.x) - J.chest.rotation.x - J.spineMid.rotation.x - J.spineLower.rotation.x;
-    for (const o of upright) o.rotation.set(tilt, 0, -rig.rightArm.rotation.z);
+    for (let i = 0; i < upright.length; i++) upright[i].rotation.set(tilt, 0, -rig.rightArm.rotation.z);
   }
 
   rig.leftLeg.userData.kneeExtra = J.kneeL.rotation.x;
@@ -535,9 +663,27 @@ const PELVIS_Y = 0.95;
 const THIGH = 0.42;
 const SHIN = 0.41;
 
+function easeRot(o: THREE.Object3D, x: number, y: number, z: number, k: number): void {
+  o.rotation.x += (x - o.rotation.x) * k;
+  o.rotation.y += (y - o.rotation.y) * k;
+  o.rotation.z += (z - o.rotation.z) * k;
+}
+
+function drivenArmBend(arm: THREE.Object3D): number {
+  return Math.max(0, Math.sin(Math.min(Math.PI, Math.max(0, -arm.rotation.x - 0.55) * 1.6))) * 0.75;
+}
+
+function shrugAmt(z: number): number {
+  return Math.min(0.3, Math.max(0, Math.abs(z) - 0.5) * 0.25);
+}
+
+function legDrop(hip: THREE.Object3D, knee: THREE.Object3D): number {
+  return THIGH * (1 - Math.cos(hip.rotation.x)) + SHIN * (1 - Math.cos(hip.rotation.x + knee.rotation.x));
+}
+
 const REST_POSE = {
   bodyY: 0, bodyZ: 0, bodyRX: 0, bodyRY: 0, bodyRZ: 0,
-  pelvisRY: 0, pelvisRZ: 0,
+  pelvisX: 0, pelvisRY: 0, pelvisRZ: 0,
   spineRX: 0, spineRY: 0, spineRZ: 0, breath: 0,
   headRX: 0, headRY: 0, headRZ: 0,
   clavRY: 0,
@@ -570,10 +716,29 @@ export function applyUpgradeVisuals(
     rig.joints.ankleL,
     rig.joints.ankleR,
   ];
+  const disposedMats = new Set<THREE.Material>();
   for (const parent of containers) {
     for (let i = parent.children.length - 1; i >= 0; i--) {
-      if (parent.children[i].userData?.isUpgradeVisual) {
-        parent.remove(parent.children[i]);
+      const child = parent.children[i];
+      if (child.userData?.isUpgradeVisual) {
+        child.traverse((obj) => {
+          const mesh = obj as THREE.Mesh;
+          if (mesh.isMesh) {
+            mesh.geometry?.dispose();
+            if (Array.isArray(mesh.material)) {
+              for (let m = 0; m < mesh.material.length; m++) {
+                if (!disposedMats.has(mesh.material[m])) {
+                  disposedMats.add(mesh.material[m]);
+                  mesh.material[m].dispose();
+                }
+              }
+            } else if (mesh.material && !disposedMats.has(mesh.material)) {
+              disposedMats.add(mesh.material);
+              mesh.material.dispose();
+            }
+          }
+        });
+        parent.remove(child);
       }
     }
   }
