@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { batchStaticMeshes } from './staticBatch';
 import { buildAnimatedCharacter, type AnimatedCharacterRig } from './characters';
 import type { CharacterLook } from '../types';
 
@@ -1172,6 +1173,7 @@ export class OpenWorldLoreAndCoders {
     }
     house.add(bench);
 
+    batchStaticMeshes(house);
     this.group.add(house);
   }
 

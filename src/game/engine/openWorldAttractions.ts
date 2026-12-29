@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { batchStaticMeshes, markDynamic } from './staticBatch';
 
 export type EcuadorEventKind = 'none' | 'carnaval' | 'apagon' | 'ano_viejo';
 
@@ -851,7 +852,8 @@ export class OpenWorldAttractions {
       });
     }
 
-    mg.add(fireGroup);
+    mg.add(markDynamic(fireGroup));
+    batchStaticMeshes(mg);
 
     return {
       id: spec.id,
