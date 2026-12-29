@@ -1,5 +1,6 @@
 import type { WorldRegion } from './engine/openWorldLayout';
 import type { EcuadorVehicleKind } from './engine/openWorldTraffic';
+import { sfxOutput } from './volume';
 
 export type DrivingVehicleType = 'foot' | 'bike' | 'kart' | EcuadorVehicleKind;
 
@@ -129,7 +130,7 @@ class AmbientDrivingAudio {
     gain.gain.exponentialRampToValueAtTime(0.0001, now + 2.1);
     src.connect(filter);
     filter.connect(gain);
-    gain.connect(this.envCabinFilter ?? ctx.destination);
+    gain.connect(this.envCabinFilter ?? sfxOutput(ctx));
     src.start(now);
     src.stop(now + 2.2);
   }
@@ -150,7 +151,7 @@ class AmbientDrivingAudio {
       gain.gain.linearRampToValueAtTime(0.11, now + offset + 0.02);
       gain.gain.exponentialRampToValueAtTime(0.0001, now + offset + 0.12);
       osc.connect(gain);
-      gain.connect(ctx.destination);
+      gain.connect(sfxOutput(ctx));
       osc.start(now + offset);
       osc.stop(now + offset + 0.13);
     }
@@ -333,7 +334,7 @@ class AmbientDrivingAudio {
     engSubOsc.connect(engSubGain);
     engSubGain.connect(engFilter);
     engFilter.connect(engGain);
-    engGain.connect(ctx.destination);
+    engGain.connect(sfxOutput(ctx));
     engOsc.start(now);
     engSubOsc.start(now);
     this.engineOsc = engOsc;
@@ -349,7 +350,7 @@ class AmbientDrivingAudio {
     const sirGain = ctx.createGain();
     sirGain.gain.setValueAtTime(0.0001, now);
     sirOsc.connect(sirGain);
-    sirGain.connect(ctx.destination);
+    sirGain.connect(sfxOutput(ctx));
     sirOsc.start(now);
     this.sirenOsc = sirOsc;
     this.sirenGain = sirGain;
@@ -371,7 +372,7 @@ class AmbientDrivingAudio {
     const envMasterGain = ctx.createGain();
     envMasterGain.gain.setValueAtTime(1.0, now);
     envCabinFilter.connect(envMasterGain);
-    envMasterGain.connect(ctx.destination);
+    envMasterGain.connect(sfxOutput(ctx));
     this.envCabinFilter = envCabinFilter;
     this.envMasterGain = envMasterGain;
 
@@ -510,7 +511,7 @@ class AmbientDrivingAudio {
     scrSrc.connect(scrFilter2);
     scrFilter.connect(scrGain);
     scrFilter2.connect(scrGain);
-    scrGain.connect(ctx.destination);
+    scrGain.connect(sfxOutput(ctx));
     scrSrc.start(now);
     this.screechSrc = scrSrc;
     this.screechFilter = scrFilter;

@@ -1,4 +1,5 @@
 import type { OnomatopoeiaSfx } from './types';
+import { sfxOutput } from './volume';
 
 export class EcuadorAudioSynth {
   private ctx: AudioContext | null = null;
@@ -61,7 +62,7 @@ export class EcuadorAudioSynth {
     gain.gain.linearRampToValueAtTime(volume, now + 0.014);
     gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
     osc.connect(gain);
-    gain.connect(ctx.destination);
+    gain.connect(sfxOutput(ctx));
     osc.start(now);
     osc.stop(now + duration + 0.02);
   }
@@ -82,7 +83,7 @@ export class EcuadorAudioSynth {
     gain.gain.setValueAtTime(volume, now);
     gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
     src.connect(gain);
-    gain.connect(ctx.destination);
+    gain.connect(sfxOutput(ctx));
     src.start(now);
   }
 
@@ -267,7 +268,7 @@ export class EcuadorAudioSynth {
 
     noise.connect(filter);
     filter.connect(gain);
-    gain.connect(ctx.destination);
+    gain.connect(sfxOutput(ctx));
     noise.start(now);
     noise.stop(now + duration);
 
@@ -308,7 +309,7 @@ export class EcuadorAudioSynth {
     g.gain.value = 0.055;
     src.connect(flt);
     flt.connect(g);
-    g.connect(ctx.destination);
+    g.connect(sfxOutput(ctx));
     src.start();
     this.rainSource = src;
     this.rainGain = g;

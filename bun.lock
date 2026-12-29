@@ -9,6 +9,7 @@
         "@capacitor/app": "^9.0.2",
         "@capacitor/core": "^9.2.0",
         "@capacitor/haptics": "^9.0.0",
+        "@capacitor/preferences": "^9",
         "@capacitor/screen-orientation": "^9.0.2",
         "@capacitor/status-bar": "^9.0.2",
         "@google/genai": "^2.4.0",
@@ -47,6 +48,8 @@
     "@capacitor/core": ["@capacitor/core@9.2.0", "", { "dependencies": { "tslib": "^2.1.0" } }, "sha512-9vQsUqeDrHHhfZPcqbgcg2X/0QEy3rzIlt6UxL2ozgSnET3ELJBDxJedMl9bHyfeCrOnEmdYBLDyuGPgEVUiWA=="],
 
     "@capacitor/haptics": ["@capacitor/haptics@9.0.0", "", { "peerDependencies": { "@capacitor/core": ">=9.0.0" } }, "sha512-WQCYaUm8Mq84JeB7vhfnChZuNjSZsTMa8hYRNhsEVwPKCuToMx3kKe3E2l6p21PjA1eeaEpbG2WXIf3uXjhIbw=="],
+
+    "@capacitor/preferences": ["@capacitor/preferences@9.0.3", "", { "peerDependencies": { "@capacitor/core": ">=9.0.0" } }, "sha512-osnNB4vdpMF8bqiicvm1eZ7Aujhky0yO/XzKtEplluYU7kxRUsVWX8jrQXRuPhjVh3I6OPMaPbRwDtuPbeq7kA=="],
 
     "@capacitor/screen-orientation": ["@capacitor/screen-orientation@9.0.2", "", { "peerDependencies": { "@capacitor/core": ">=9.0.0" } }, "sha512-eL3I3yL1TUYU58eigFF4xHfZqThW/EKOIA8kDkTBuKY2Np/EPgxCPaGcECwFBDUf2l0nCHlZ2Ma2Hn60WwDcTQ=="],
 

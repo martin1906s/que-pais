@@ -544,6 +544,10 @@ export interface SaveProgress {
   shakeStrength: number;
   /** Sirenas y luces fijas en vez de parpadear. */
   reduceFlashes: boolean;
+  /** Volumen de música y radio, 0..1. */
+  musicVolume: number;
+  /** Volumen de efectos, voces y motores, 0..1. */
+  sfxVolume: number;
   showMinimap: boolean;
   tutorialSeen: boolean;
   selectedPetId: PetId;
