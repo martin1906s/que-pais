@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { applyVehicleTuning, buildEcuadorVehicleMesh } from './openWorldTraffic';
+import { releaseGpuBuffers } from './plazaWorld';
 
 export interface SoapboxHud {
   active: boolean;
@@ -77,45 +79,6 @@ const saveBest = (sec: number): boolean => {
   }
 };
 
-function buildWoodenKartMesh(accentHex: number): THREE.Group {
-  const g = new THREE.Group();
-  const wood = new THREE.MeshStandardMaterial({ color: 0xb45309, roughness: 0.78, metalness: 0.05 });
-  const paint = new THREE.MeshStandardMaterial({ color: accentHex, roughness: 0.35, metalness: 0.2 });
-  const wheelMat = new THREE.MeshStandardMaterial({ color: 0x451a03, roughness: 0.85 });
-  const ironRim = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.35, metalness: 0.8 });
-  const helmMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.3, metalness: 0.2 });
-
-  const plank = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.14, 1.95), wood);
-  plank.position.set(0, 0.28, 0);
-  const nose = new THREE.Mesh(new THREE.BoxGeometry(0.84, 0.36, 0.72), paint);
-  nose.position.set(0, 0.48, 0.62);
-  const seatBack = new THREE.Mesh(new THREE.BoxGeometry(0.82, 0.52, 0.14), paint);
-  seatBack.position.set(0, 0.62, -0.52);
-  // Rival driver silhouette + yellow helmet
-  const torso = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.48, 0.26), paint);
-  torso.position.set(0, 0.68, -0.2);
-  const helmet = new THREE.Mesh(new THREE.SphereGeometry(0.19, 10, 10), helmMat);
-  helmet.position.set(0, 1.06, -0.18);
-
-  g.add(plank, nose, seatBack, torso, helmet);
-
-  for (const [wx, wz] of [
-    [-0.54, 0.68],
-    [0.54, 0.68],
-    [-0.54, -0.68],
-    [0.54, -0.68],
-  ] as const) {
-    const w = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.12, 10), wheelMat);
-    w.rotation.z = Math.PI / 2;
-    w.position.set(wx, 0.24, wz);
-    const rim = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.14, 8), ironRim);
-    rim.rotation.z = Math.PI / 2;
-    rim.position.set(wx, 0.24, wz);
-    g.add(w, rim);
-  }
-  return g;
-}
-
 /**
  * "Bajada Extrema en Coches de Madera" (Fiestas de Quito downhill race):
  * - 3 AI rival wooden karts racing from El Panecillo down to Plaza Grande
@@ -159,7 +122,8 @@ export class OpenWorldSoapbox {
       { color: 0x10b981, speed: 14.6, offset: 0.0 },
     ];
     for (const sp of rivalSpecs) {
-      const mesh = buildWoodenKartMesh(sp.color);
+      const { root: mesh } = buildEcuadorVehicleMesh('kart', false, true);
+      applyVehicleTuning(mesh, { paintHex: sp.color });
       mesh.visible = false;
       this.group.add(mesh);
       this.rivals.push({
@@ -392,6 +356,11 @@ export class OpenWorldSoapbox {
       r.yaw = Math.atan2(dirX, dirZ);
       r.root.position.set(r.x, r.y, r.z);
       r.root.rotation.set(0, r.yaw, r.stunTimer > 0 ? Math.sin(elapsed * 24) * 0.25 : 0);
+      const wheels = r.root.userData.wheels as THREE.Object3D[] | undefined;
+      if (wheels && r.speed > 0.2) {
+        const spin = (r.speed * dt) / 0.24;
+        for (const w of wheels) w.rotation.x += spin;
+      }
     }
 
     // 2) Check potholes & golden boost pads
@@ -425,14 +394,7 @@ export class OpenWorldSoapbox {
   }
 
   dispose(): void {
-    this.group.traverse((o) => {
-      const m = o as THREE.Mesh;
-      if (m.isMesh) {
-        m.geometry.dispose();
-        if (Array.isArray(m.material)) m.material.forEach((mat) => mat.dispose());
-        else m.material.dispose();
-      }
-    });
+    releaseGpuBuffers(this.group);
     this.group.removeFromParent();
   }
 }

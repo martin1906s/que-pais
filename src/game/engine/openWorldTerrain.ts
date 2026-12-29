@@ -3,6 +3,7 @@ import { getRockGeometry, getTreeGeometry, type RockKind, type TreeSpecies } fro
 import type { BuildSteps } from './glbLandmarks';
 import { getNatureMaterials } from './natureGeometry';
 import { CAUSEWAY, ISLAND, WORLD_ROADS, WORLD_VENUES, coastX, type WorldRegion, type WorldVenue } from './openWorldLayout';
+import { METRO_STATIONS } from './openWorldTransit';
 import { buildRoadMesh, buildSignMesh } from './openWorldRoads';
 import { blockHit, buildSettlement, type Block } from './openWorldSettlements';
 import { createVolcanoes } from './openWorldVolcanoes';
@@ -127,6 +128,12 @@ const rawHeight = (x: number, z: number): number => {
     if (d >= 40) continue;
     const level = baseHeight(v.x) - 0.06;
     h += (level - h) * (1 - smooth(0, 40, d));
+  }
+  for (const st of METRO_STATIONS) {
+    const d = Math.hypot(x - st.x, z - st.z);
+    if (d >= 26) continue;
+    const level = baseHeight(st.x);
+    h += (level - h) * (1 - smooth(9, 26, d));
   }
   const shore = coastX(z);
   if (x < shore + 40) h = -3 + (h + 3) * smooth(shore - 20, shore + 40, x);

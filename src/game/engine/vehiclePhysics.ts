@@ -1,3 +1,5 @@
+import type { VehicleGear } from '../types';
+
 export type DriveVehicleType = 'bike' | 'kart' | 'taxi' | 'pickup' | 'bus' | 'moto' | 'helicopter' | 'boat';
 
 export interface SlopeSample {
@@ -19,6 +21,8 @@ export interface VehicleKinematicsInput {
   raining: boolean;
   /** 0..100 vehicle health; below 20% limps at 58% top speed */
   health: number;
+  /** Selected gear ('R' reverse, 1..4 forward speed caps; defaults to 3) */
+  gear?: VehicleGear;
 }
 
 export interface VehicleKinematicsState {
@@ -98,11 +102,22 @@ export function stepVehicleKinematics(
   const v = input.vehicle;
   const isCarLike = v === 'kart' || v === 'taxi' || v === 'pickup' || v === 'bus';
   const healthFactor = input.health < 20 && isCarLike ? 0.58 : 1.0;
-  const top = input.walkSpeed * SPEED_MULT[v] * (input.turbo ? 1.25 : 1) * healthFactor;
+  const gear = input.gear ?? 3;
+  const top = input.walkSpeed * SPEED_MULT[v] * healthFactor;
+  const gearCapMult =
+    gear === 1 ? 0.3 : gear === 2 ? 0.55 : gear === 3 ? 0.8 : gear === 4 ? (input.turbo ? 1.2 : 1.0) : 0;
+  const forwardTop = top * gearCapMult;
+  const reverseTop = Math.min(9, top * 0.32);
 
   let target = 0;
-  if (input.gas && !input.brake) {
-    target = top;
+  if (gear === 'R') {
+    if (input.gas && !input.brake) {
+      target = -reverseTop;
+    } else if (input.brake) {
+      target = 0;
+    }
+  } else if (input.gas && !input.brake) {
+    target = forwardTop;
   } else if (input.brake && !input.gas) {
     target = state.driveSpeed > 0.8 ? 0 : -Math.min(7.5, top * 0.28);
   }
@@ -131,9 +146,17 @@ export function stepVehicleKinematics(
     heading += input.steerInput * turnRate * revSign * dt;
   }
 
-  const rate = input.brake ? (isCarLike ? 3.6 : 4.2) : input.gas ? (isCarLike ? 1.65 : 2.4) : 0.48;
+  const engineBrake = gear !== 'R' && state.driveSpeed > forwardTop + 0.5;
+  const rate = input.brake
+    ? (isCarLike ? 3.6 : 4.2)
+    : engineBrake
+      ? 2.8
+      : input.gas
+        ? (isCarLike ? 1.65 : 2.4)
+        : 0.48;
   let speed = state.driveSpeed + (target - state.driveSpeed) * (1 - Math.exp(-rate * dt));
-  speed = clamp(speed + slopeAccel * dt, -8.5, top * 1.18);
+  const upperCap = gear === 'R' ? top * 1.2 : Math.max(forwardTop * 1.18, state.driveSpeed);
+  speed = clamp(speed + slopeAccel * dt, -Math.max(9.2, reverseTop), upperCap);
 
   // Rain reduces lateral tire grip so fast braking/cornering drifts smoothly
   const rainGripFactor = input.raining && isCarLike ? 0.68 : 1.0;

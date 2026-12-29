@@ -307,6 +307,15 @@ function loadPack(pack: PackId): Promise<THREE.Object3D | null> {
         url,
         (gltf) => {
           gltf.scene.updateMatrixWorld(true);
+          gltf.scene.traverse((o) => {
+            const m = o as THREE.Mesh;
+            if (!m.isMesh) return;
+            if (m.geometry) m.geometry.userData.sharedAsset = true;
+            const mats = Array.isArray(m.material) ? m.material : [m.material];
+            for (const mat of mats) {
+              if (mat) mat.userData.sharedAsset = true;
+            }
+          });
           packCache.set(pack, gltf.scene);
           resolve(gltf.scene);
         },
@@ -436,7 +445,14 @@ function getLandmarkMaterials(aniso: number): Record<string, THREE.MeshStandardM
       userData: { uvMeters: 1.2 },
     }),
   };
+  for (const mat of Object.values(sharedMats)) {
+    mat.userData.sharedAsset = true;
+  }
   return sharedMats;
+}
+
+export function preloadCoreLandmarks(): Promise<unknown> {
+  return Promise.all([loadPack('hd3'), loadPack('hd2'), loadPack('hd')]);
 }
 
 function resolveMaterial(meshName: string, mats: Record<string, THREE.MeshStandardMaterial>): THREE.MeshStandardMaterial {
@@ -833,6 +849,18 @@ function* buildMergedLandmark(
     group.add(mesh);
     yield 'work';
   }
+  // Tag all cached merged landmark geometries & materials as sharedAsset so
+  // unmount() / releaseGpuBuffers() never destroys GPU buffers still in mergedCache.
+  group.traverse((o) => {
+    const m = o as THREE.Mesh;
+    if (!m.isMesh) return;
+    if (m.geometry) m.geometry.userData.sharedAsset = true;
+    if (Array.isArray(m.material)) {
+      for (const mat of m.material) mat.userData.sharedAsset = true;
+    } else if (m.material) {
+      m.material.userData.sharedAsset = true;
+    }
+  });
   mergedCache.set(cacheKey, group);
   return group.clone(true);
 }

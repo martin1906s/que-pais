@@ -1332,6 +1332,9 @@ export function getCharacterGeometry(look: CharacterLook, role: CharacterRole, s
   const body = b.finish();
   const prop = propBuilder.finish();
   const cane = caneBuilder.finish();
+  for (const [, g] of [...body, ...prop, ...cane]) {
+    g.userData.sharedAsset = true;
+  }
   const triangles = [...body, ...prop, ...cane].reduce((sum, [, g]) => sum + (g.index?.count ?? 0) / 3, 0);
   const result: CharacterGeometry = { body, prop, cane, propUpright: held.upright, propHold: held.hold, stride: outfit === 'pollera' ? 0.55 : outfit === 'tunic' ? 0.75 : 1, triangles };
   cache.set(key, result);

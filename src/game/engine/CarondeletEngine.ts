@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { getLandmarkWalk, getPendingLandmark, landmarkLocalToWorld, LANDMARK_STEP, type LandmarkWalk } from './glbLandmarks';
+import { getLandmarkWalk, getPendingLandmark, landmarkLocalToWorld, LANDMARK_STEP, preloadCoreLandmarks, type LandmarkWalk } from './glbLandmarks';
 import { LandmarkNpcs } from './landmarkNpcs';
 import { OpenWorld } from './openWorld';
 import { computeCrashImpact, computeSlopeGrade, stepVehicleKinematics, type DriveVehicleType } from './vehiclePhysics';
@@ -11,7 +11,7 @@ import { setSettlementNightFactor } from './openWorldSettlements';
 import { surfaceAt } from './openWorldZones';
 import { CockpitInterior, type CockpitUpdateInput } from './cockpitInterior';
 import { WORLD_VENUES } from './openWorldLayout';
-import { applyVehicleTuning, buildEcuadorVehicleMesh, getVehicleDisplayName, type EcuadorVehicleKind, type VehicleTuningSpec } from './openWorldTraffic';
+import { applyVehicleTuning, buildEcuadorVehicleMesh, getVehicleDisplayName, preloadHdVehicles, type EcuadorVehicleKind, type VehicleTuningSpec } from './openWorldTraffic';
 import { WaterFx } from './waterFx';
 import { ambientDrivingAudio } from '../ambientDrivingAudio';
 import { ecuadorRadio, type RadioStationId } from '../radio';
@@ -63,6 +63,7 @@ import type {
   PetId,
   PoliticalChoice,
   PostcardPose,
+  VehicleGear,
   QuickEmoteId,
   RunStats,
   ShopUpgradeId,
@@ -79,7 +80,6 @@ import { poseRiderRig, type RideKind, type RideState } from './riderPose';
 import { preloadChullaGlb,setRigCaneVisible, syncCharacterSkeletons } from './glbCharacter';
 import {
   createCameraPropMesh,
-  createCocheMaderaMesh,
   createDiabloPillaroMask,
   createEasterEggPropMesh,
   createEnemyHealthBar,
@@ -94,7 +94,6 @@ import {
   createPetMesh3D,
   createPigeonMesh,
   createRiotShieldMesh,
-  createRoadBikeMesh,
   createStreetGuitarMesh,
   createSurveillanceDroneMesh,
   type DroneRig3D,
@@ -492,6 +491,8 @@ export class CarondeletEngine {
   private vehicleHealth = 100;
   private ridingTrole = false;
   private ridingMetro = false;
+  private inMetroStationId: string | null = null;
+  private metroStairCooldown = 0;
   private cinematicCam = false;
   private photoMode = false;
   private photoYaw = 0.6;
@@ -518,6 +519,7 @@ export class CarondeletEngine {
   private driveCamBlend = 0;
   private vehicleGas = false;
   private vehicleBrake = false;
+  private selectedGear: VehicleGear = 2;
   private playerFlashlight: THREE.SpotLight;
   private blackoutLightTarget: THREE.Object3D;
   private raceElapsedSec = 0;
@@ -750,14 +752,13 @@ export class CarondeletEngine {
     });
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.12;
+    this.renderer.toneMappingExposure = 1.06;
     // Cap pixelRatio to 1.5 for rock-solid smooth framerate on every device
     this.renderer.setPixelRatio(
       this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 1.5),
     );
     this.renderer.shadowMap.enabled = !this.isSoftwareGl;
-    // PCFShadowMap is already soft since r182 (PCFSoftShadowMap is deprecated).
-    this.renderer.shadowMap.type = THREE.PCFShadowMap;
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
     const width = Math.max(1, mountEl.clientWidth || window.innerWidth);
     const height = Math.max(1, mountEl.clientHeight || window.innerHeight);
@@ -775,9 +776,8 @@ export class CarondeletEngine {
     const pmrem = new THREE.PMREMGenerator(this.renderer);
     this.baseEnvTarget = pmrem.fromScene(new RoomEnvironment(), 0.04);
     this.scene.environment = this.baseEnvTarget.texture;
-    // The studio IBL at full strength flattened every surface; keep it as a soft fill
-    // so the sun can carve real light and shadow sides.
-    this.scene.environmentIntensity = 0.65;
+    // Unified studio IBL fill so PBR materials and water reflect naturally across all modes.
+    this.scene.environmentIntensity = 0.72;
     pmrem.dispose();
 
     this.camera = new THREE.PerspectiveCamera(46, width / height, 0.2, 240);
@@ -823,6 +823,8 @@ export class CarondeletEngine {
 
     // Build player rig with selected Ecuadorian skin (upgrades to modular Spline GLB once loaded)
     preloadChullaGlb();
+    preloadCoreLandmarks();
+    preloadHdVehicles();
     const initialLook = getSkinById(this.selectedSkinId).look;
     this.playerRig = buildAnimatedCharacter(
       initialLook,
@@ -1082,12 +1084,7 @@ export class CarondeletEngine {
       this.vehicleHealth = 100;
       if (this.playerBike) {
         const paint = [0xfacc15, 0x0ea5e9, 0x10b981, 0xf97316, 0xec4899][Math.floor(Math.random() * 5)];
-        this.playerBike.traverse((o) => {
-          const m = o as THREE.Mesh;
-          if (m.isMesh && m.material instanceof THREE.MeshLambertMaterial && m.geometry instanceof THREE.BoxGeometry) {
-            if (m.position.y < 1.1 && m.position.y > 0.4) m.material.color.setHex(paint);
-          }
-        });
+        applyVehicleTuning(this.playerBike, { ...this.vehicleTuning, paintHex: paint });
       }
       this.audio.playKartHorn();
       this.spawnParticleBurst(this.px, this.py + 1.2, this.pz, 20, [0x38bdf8, 0xfacc15], 4.2);
@@ -1232,6 +1229,8 @@ export class CarondeletEngine {
     this.openWorld.soapbox.cancel();
     this.ridingMetro = false;
     this.ridingTrole = false;
+    this.inMetroStationId = null;
+    if (this.openWorld) this.openWorld.activeMetroStationId = null;
     this.photoMode = false;
     const res = this.openWorld.extras.startRace(id);
     if (!res) return;
@@ -1260,9 +1259,12 @@ export class CarondeletEngine {
     this.openWorld.extras.cancelRace();
     this.ridingMetro = false;
     this.ridingTrole = false;
+    this.inMetroStationId = null;
+    if (this.openWorld) this.openWorld.activeMetroStationId = null;
     this.photoMode = false;
     const start = this.openWorld.soapbox.start();
     this.setFreeRoamVehicle('kart');
+    this.selectedGear = 3;
     this.placeInFreeWorld(start.x, start.y, start.z);
     this.pFacing = start.yaw;
     this.driveHeading = start.yaw;
@@ -1310,9 +1312,50 @@ export class CarondeletEngine {
     if (!this.ridingMetro || !this.openWorld) return;
     this.ridingMetro = false;
     const st = this.openWorld.transit.nearestMetroStation();
-    const y = this.openWorld.groundY(st.x + 5, st.z + 5, 0);
-    this.placeInFreeWorld(st.x + 5, y, st.z + 5);
-    this.showCallout(`SALISTE EN ${st.name.toUpperCase()}`, '#38BDF8');
+    const plat = this.openWorld.transit.enterMetroStation(st.id);
+    if (plat) {
+      this.inMetroStationId = st.id;
+      this.openWorld.activeMetroStationId = st.id;
+      this.metroStairCooldown = 1.6;
+      this.pFacing = plat.yaw;
+      this.placeInFreeWorld(plat.x, plat.y, plat.z);
+      this.showCallout(`BAJASTE AL ANDÉN · ${st.name.toUpperCase()}`, '#38BDF8');
+    } else {
+      const y = this.openWorld.groundY(st.x + 5, st.z + 5, 0);
+      this.placeInFreeWorld(st.x + 5, y, st.z + 5);
+      this.showCallout(`SALISTE EN ${st.name.toUpperCase()}`, '#38BDF8');
+    }
+    this.emitHud(true);
+  }
+
+  private enterMetroStation(stationId: string): void {
+    if (!this.openWorld) return;
+    const plat = this.openWorld.transit.enterMetroStation(stationId);
+    if (!plat) return;
+    if (this.freeRoamVehicle !== 'foot') this.exitFreeRoamVehicle();
+    this.openWorld.extras.cancelRace();
+    this.openWorld.soapbox.cancel();
+    this.inMetroStationId = stationId;
+    this.openWorld.activeMetroStationId = stationId;
+    this.metroStairCooldown = 1.6;
+    this.pFacing = plat.yaw;
+    this.placeInFreeWorld(plat.x, plat.y, plat.z);
+    this.audio.playPickup();
+    this.showCallout(`ESTACIÓN SUBTERRÁNEA · ${plat.station.name.toUpperCase()}`, '#38BDF8');
+    this.emitHud(true);
+  }
+
+  private exitMetroStationToStreet(): void {
+    if (!this.openWorld || !this.inMetroStationId) return;
+    const exit = this.openWorld.transit.exitMetroStationToStreet(this.inMetroStationId);
+    this.inMetroStationId = null;
+    this.openWorld.activeMetroStationId = null;
+    this.metroStairCooldown = 1.8;
+    if (exit) {
+      this.placeInFreeWorld(exit.x, exit.y, exit.z);
+      this.showCallout(`SUBISTE A LA CALLE · ${exit.station.name.toUpperCase()}`, '#10B981');
+    }
+    this.audio.playPickup();
     this.emitHud(true);
   }
 
@@ -1340,14 +1383,24 @@ export class CarondeletEngine {
       this.useTecniCarGarage();
       return;
     }
-    const prompt = this.openWorld.transit.findPrompt(this.px, this.pz);
+    const prompt = this.openWorld.transit.findPrompt(this.px, this.pz, this.inMetroStationId);
     if (!prompt) return;
 
+    if (prompt.kind === 'metro_enter') {
+      this.enterMetroStation(prompt.id);
+      return;
+    }
+    if (prompt.kind === 'metro_exit') {
+      this.exitMetroStationToStreet();
+      return;
+    }
     if (prompt.kind === 'metro') {
       const next = this.openWorld.transit.boardMetroAt(prompt.id);
       if (this.freeRoamVehicle !== 'foot') this.exitFreeRoamVehicle();
       this.openWorld.extras.cancelRace();
       this.openWorld.soapbox.cancel();
+      this.inMetroStationId = null;
+      this.openWorld.activeMetroStationId = null;
       this.ridingMetro = true;
       if (this.openWorld.wanted.getStars() > 0) {
         this.openWorld.wanted.clear();
@@ -1555,6 +1608,36 @@ export class CarondeletEngine {
     if (held) void hapticTap('light');
   }
 
+  public shiftVehicleGear(delta: -1 | 1): void {
+    if (!this.isDriving() || this.phase !== 'playing') return;
+    const order: readonly VehicleGear[] = ['R', 1, 2, 3, 4];
+    const idx = order.indexOf(this.selectedGear);
+    const nextIdx = clamp(idx + delta, 0, order.length - 1);
+    if (nextIdx === idx) return;
+    this.setVehicleGear(order[nextIdx]);
+  }
+
+  public setVehicleGear(gear: VehicleGear): void {
+    if (!this.isDriving() || this.phase !== 'playing') return;
+    if (this.selectedGear === gear) return;
+    this.selectedGear = gear;
+    this.audio.playPickup();
+    void hapticTap('light');
+    const label =
+      gear === 'R'
+        ? 'REVERSA (R)'
+        : gear === 1
+          ? 'MARCHA 1 · CIUDAD'
+          : gear === 2
+            ? 'MARCHA 2 · AVENIDA'
+            : gear === 3
+              ? 'MARCHA 3 · RUTA'
+              : 'MARCHA 4 · SPORT';
+    const color = gear === 'R' ? '#F87171' : gear === 4 ? '#F59E0B' : '#38BDF8';
+    this.showCallout(label, color);
+    this.emitHud(true);
+  }
+
   public triggerVehicleHorn(): void {
     if (!this.isDriving() || this.phase !== 'playing') return;
     if (this.openWorld?.soapbox.isActive() && this.openWorld.soapbox.shoveNearby(this.px, this.pz)) {
@@ -1600,15 +1683,17 @@ export class CarondeletEngine {
     this.driveHeading = this.pFacing;
     this.vehicleGas = false;
     this.vehicleBrake = false;
+    this.selectedGear = 2;
     this.dashTimer = 0;
     this.vehicleHealth = 100;
     this.freeRoamVehicle = next;
     if (next === 'bike') {
-      const bike = createRoadBikeMesh(0xec4899);
-      bike.position.set(this.px, this.py, this.pz);
-      bike.rotation.y = this.pFacing;
-      this.eraActorsGroup.add(bike);
-      this.playerBike = bike;
+      const { root, beams } = buildEcuadorVehicleMesh('bike', false, true);
+      root.position.set(this.px, this.py, this.pz);
+      root.rotation.y = this.pFacing;
+      this.eraActorsGroup.add(root);
+      this.playerBike = root;
+      this.playerVehicleBeams = beams;
       this.showCallout('¡EN BICICLETA POR EL ECUADOR!', '#EC4899');
     } else if (next === 'kart') {
       const { root, beams } = buildEcuadorVehicleMesh('kart', false, true);
@@ -1942,31 +2027,17 @@ export class CarondeletEngine {
       }
       return;
     }
-    // Rooftop Parkour wall-vault in Open World (climb ledges & jump between colonial roofs)
-    if (this.openWorld && !this.isDriving()) {
-      const fx = Math.sin(this.pFacing);
-      const fz = Math.cos(this.pFacing);
-      const ahead = this.openWorld.move(this.px, this.pz, this.py, this.px + fx * 1.1, this.pz + fz * 1.1, 0.5);
-      const blockedAhead = Math.hypot(ahead.x - this.px, ahead.z - this.pz) < 0.35;
-      if (blockedAhead) {
-        const boost = this.openWorld.chaos.cheats.lunarGravity || this.openWorld.chaos.cheats.superLaunch ? 1.35 : 1;
-        this.pvy = 12.2 * boost;
-        this.pvx = fx * 7.5;
-        this.pvz = fz * 7.5;
-        this.grounded = false;
-        this.audio.playPickup();
-        this.spawnParticleBurst(this.px, this.py + 0.6, this.pz, 12, [0x38bdf8, 0xfacc15], 3.4);
-        this.showCallout('PARKOUR', '#38BDF8');
-        void hapticTap('medium');
-        return;
-      }
-      if (this.grounded && this.openWorld.attractions.isNearEquator(this.px, this.pz)) {
-        this.pvy = Math.max(this.pvy, 11.4);
-        this.grounded = false;
-        this.audio.playPickup();
-        void hapticTap('light');
-        return;
-      }
+    if (
+      this.openWorld &&
+      !this.isDriving() &&
+      this.grounded &&
+      this.openWorld.attractions.isNearEquator(this.px, this.pz)
+    ) {
+      this.pvy = Math.max(this.pvy, 11.4);
+      this.grounded = false;
+      this.audio.playPickup();
+      void hapticTap('light');
+      return;
     }
     this.justPressed.add('Space');
     void hapticTap('light');
@@ -2137,6 +2208,8 @@ export class CarondeletEngine {
     // Cleanly reset transit rides, photo mode & active races on fast travel
     this.ridingMetro = false;
     this.ridingTrole = false;
+    this.inMetroStationId = null;
+    if (this.openWorld) this.openWorld.activeMetroStationId = null;
     this.photoMode = false;
     this.openWorld?.extras.cancelRace();
     this.openWorld?.soapbox.cancel();
@@ -2250,13 +2323,17 @@ export class CarondeletEngine {
     this.activeGig = null;
     this.ridingTrole = false;
     this.ridingMetro = false;
+    this.inMetroStationId = null;
     this.cinematicCam = false;
     this.photoMode = false;
     this.dayNightSummary = null;
     if (this.cockpitInterior) this.cockpitInterior.group.visible = false;
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.06;
+    this.renderer.shadowMap.enabled = !this.isSoftwareGl;
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.scene.environment = this.baseEnvTarget?.texture ?? null;
-    this.scene.environmentIntensity = 0.65;
-    this.renderer.toneMappingExposure = 1.12;
+    this.scene.environmentIntensity = 0.72;
     ecuadorRadio.stop();
     ambientDrivingAudio.stop();
     streetVoiceEngine.stopAll();
@@ -2943,6 +3020,13 @@ export class CarondeletEngine {
 
     this.scene.background = new THREE.Color(era.skyHex);
     (this.scene.fog as THREE.FogExp2).color.setHex(era.fogHex);
+    // Unify PBR tone mapping, IBL reflections, and soft shadows across all Story, Arcade & Daily modes
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.06;
+    this.renderer.shadowMap.enabled = !this.isSoftwareGl;
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.scene.environment = this.baseEnvTarget?.texture ?? null;
+    this.scene.environmentIntensity = 0.72;
     // Giant walkable landmarks (Cerro Santa Ana ×3) need thinner haze so the summit stays readable.
     const fogDensity = era.venue === 'las_penas_guayaquil' ? 0.0038 : 0.0075;
     (this.scene.fog as THREE.FogExp2).density = era.isBlackoutEra ? 0.011 : fogDensity;
@@ -3197,39 +3281,6 @@ export class CarondeletEngine {
       if (this.leaderMarker) this.leaderMarker.visible = false;
       if (this.informantRig) this.informantRig.root.visible = false;
 
-      // Helper to create a sleek road bike mesh with spoked spinning wheels (player & rivals)
-      const makeRoadBike = (frameHex: number): THREE.Group => {
-        const bike = new THREE.Group();
-        bike.rotation.order = 'YXZ';
-        const tireGeo = new THREE.TorusGeometry(0.36, 0.06, 8, 16);
-        const tireMat = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.7 });
-        const spokeGeo = new THREE.BoxGeometry(0.03, 0.64, 0.03);
-        const spokeMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.85, roughness: 0.2 });
-        const frameMat = new THREE.MeshStandardMaterial({ color: frameHex, metalness: 0.7, roughness: 0.25 });
-        const makeWheel = (zPos: number) => {
-          const wg = new THREE.Group();
-          const tire = new THREE.Mesh(tireGeo, tireMat);
-          tire.rotation.y = Math.PI / 2;
-          const s1 = new THREE.Mesh(spokeGeo, spokeMat);
-          const s2 = new THREE.Mesh(spokeGeo, spokeMat);
-          s2.rotation.x = Math.PI / 2;
-          wg.add(tire, s1, s2);
-          wg.position.set(0, 0.36, zPos);
-          return wg;
-        };
-        const wFront = makeWheel(0.62);
-        const wBack = makeWheel(-0.58);
-        const frame = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.18, 1.2), frameMat);
-        frame.position.set(0, 0.62, 0.02);
-        const seatPost = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.45, 8), frameMat);
-        seatPost.position.set(0, 0.82, -0.22);
-        const handle = new THREE.Mesh(new THREE.BoxGeometry(0.74, 0.08, 0.1), frameMat);
-        handle.position.set(0, 0.98, 0.56);
-        bike.add(wFront, wBack, frame, seatPost, handle);
-        bike.userData = { wFront, wBack };
-        return bike;
-      };
-
       // Build 8-gate counterclockwise oval circuit centered at (0, 7.0), rx=16.5, rz=10.5
       // Angle Math.PI/2 = (0, 17.5) bottom straight; decreasing angle goes right (+X) -> top -> left -> start
       this.raceTotalLaps = isBike ? 3 : 2;
@@ -3301,7 +3352,8 @@ export class CarondeletEngine {
             this.shadowTex,
             1.0,
           );
-          const kart = createCocheMaderaMesh(ks.kart);
+          const { root: kart } = buildEcuadorVehicleMesh('kart', false, true);
+          applyVehicleTuning(kart, { paintHex: ks.kart });
           rig.root.position.set(ks.sx, 0.35, ks.sz);
           kart.position.set(ks.sx, 0, ks.sz);
           rig.root.rotation.y = Math.PI / 2;
@@ -3323,7 +3375,8 @@ export class CarondeletEngine {
             errAmp: ks.amp,
           });
         }
-        const playerKart = createCocheMaderaMesh(this.kartColorHex, this.kartDorsalNumber);
+        const { root: playerKart } = buildEcuadorVehicleMesh('kart', false, true);
+        applyVehicleTuning(playerKart, { ...this.vehicleTuning, paintHex: this.kartColorHex });
         this.eraActorsGroup.add(playerKart);
         this.playerBike = playerKart;
         setRigCaneVisible(this.playerRig, false);
@@ -3427,7 +3480,10 @@ export class CarondeletEngine {
 
         let rBike: THREE.Group | null = null;
         if (isBike) {
-          rBike = makeRoadBike(rs.bike);
+          const { root } = buildEcuadorVehicleMesh('bike', false, true);
+          root.rotation.order = 'YXZ';
+          applyVehicleTuning(root, { paintHex: rs.bike });
+          rBike = root;
           rBike.position.set(rx, 0, rz);
           rBike.rotation.y = Math.PI / 2;
           this.eraActorsGroup.add(rBike);
@@ -3436,7 +3492,9 @@ export class CarondeletEngine {
       }
 
       if (isBike) {
-        const bike = makeRoadBike(0xec4899);
+        const { root: bike } = buildEcuadorVehicleMesh('bike', false, true);
+        bike.rotation.order = 'YXZ';
+        applyVehicleTuning(bike, { ...this.vehicleTuning, paintHex: 0xec4899 });
         this.eraActorsGroup.add(bike);
         this.playerBike = bike;
         setRigCaneVisible(this.playerRig, false);
@@ -3854,7 +3912,9 @@ export class CarondeletEngine {
     const waits: Promise<unknown>[] = extra ? [extra] : [];
     const landmark = getPendingLandmark();
     if (landmark) waits.push(landmark);
-    if (!this.startupAssetsReady) waits.push(preloadChullaGlb(), photoTexturesReady());
+    if (!this.startupAssetsReady) {
+      waits.push(preloadChullaGlb(), photoTexturesReady(), preloadCoreLandmarks(), preloadHdVehicles());
+    }
     this.setSceneLoading(true);
     const reveal = (): void => {
       if (this.disposed || !this.sceneLoading || token !== this.sceneLoadToken) return;
@@ -4876,6 +4936,13 @@ export class CarondeletEngine {
       return;
     }
 
+    if ((code === 'KeyQ' || code === 'KeyE') && this.phase === 'playing' && !this.activeDialogue && this.isDriving()) {
+      if (!e.repeat) {
+        this.shiftVehicleGear(code === 'KeyQ' ? -1 : 1);
+      }
+      return;
+    }
+
     if (code === 'KeyF' && !e.repeat && this.phase === 'playing' && this.isFreeRoam && !this.isDriving()) {
       if (this.boardNearbyVehicle()) return;
     }
@@ -5515,7 +5582,35 @@ export class CarondeletEngine {
         );
       }
 
-      // Ride inside the Subterranean Metro de Quito CAF train (1st-person interior view!)
+      // Seamless zero-teleport walk down/up the real Metro de Quito escalators & stairs!
+      if (this.metroStairCooldown > 0) this.metroStairCooldown = Math.max(0, this.metroStairCooldown - dt);
+      if (!this.ridingMetro && !this.ridingTrole && this.freeRoamVehicle === 'foot') {
+        if (!this.inMetroStationId && this.metroStairCooldown <= 0) {
+          const stairStation = this.openWorld.transit.findSurfaceStairwell(this.px, this.pz);
+          if (stairStation) {
+            // Engage underground ramp physics IN PLACE (no teleport — player walks naturally down every step!)
+            this.inMetroStationId = stairStation.id;
+            this.openWorld.activeMetroStationId = stairStation.id;
+            this.openWorld.extras.cancelRace();
+            this.openWorld.soapbox.cancel();
+            this.showCallout(`BAJANDO A ${stairStation.name.toUpperCase()}`, '#38BDF8');
+            this.emitHud(true);
+          }
+        } else if (this.inMetroStationId && this.openWorld.transit.isAtUndergroundExit(this.inMetroStationId, this.px, this.pz)) {
+          // Player walked all the way back up the escalator onto street level (zero teleport!)
+          this.inMetroStationId = null;
+          this.openWorld.activeMetroStationId = null;
+          this.metroStairCooldown = 0.6;
+          this.emitHud(true);
+        }
+      }
+      if (this.inMetroStationId && !this.ridingMetro) {
+        this.interiorLight.color.setHex(0xe0f2fe);
+        this.interiorLight.intensity = 4.6;
+        this.interiorLight.distance = 44;
+        this.interiorLight.position.set(this.px, this.py + 3.6, this.pz);
+      }
+
       if (this.ridingMetro) {
         this.px = this.openWorld.transit.metroX;
         this.py = this.openWorld.transit.metroY + 1.35;
@@ -5600,7 +5695,7 @@ export class CarondeletEngine {
         }
       }
       this.openWorld.sky.update(this.px, this.pz, dn.hour, isApagon ? 1 : dn.nightFactor, dn.fogColor, dn.raining);
-      this.openWorld.atmosphere.update(dt, dn, region, this.camera.position, this.openWorld.roadMesh, this.ridingMetro);
+      this.openWorld.atmosphere.update(dt, dn, region, this.camera.position, this.openWorld.roadMesh, this.ridingMetro || this.inMetroStationId !== null);
       this.openWorld.atmosphere.updateSunShadow(this.keyLight, this.px, this.py, this.pz, dn);
       this.openWorld.urbanDetails.update(dt, this.elapsed, isApagon ? 1 : dn.nightFactor, dn.raining);
       setSettlementNightFactor(isApagon ? 0 : dn.nightFactor);
@@ -5660,7 +5755,7 @@ export class CarondeletEngine {
         raining: dn.raining,
         inVehicle: this.isDriving(),
         firstPerson: this.cameraMode === 'first',
-        inSubway: this.ridingMetro,
+        inSubway: this.ridingMetro || this.inMetroStationId !== null,
         speed: pSpeed,
         dt,
       });
@@ -5671,12 +5766,15 @@ export class CarondeletEngine {
         const ascend = this.vehicleGas || this.keysHeld.has('Space') || this.keysHeld.has('ShiftLeft');
         const descend = this.vehicleBrake || this.keysHeld.has('ControlLeft');
         const ground = this.openWorld.groundY(this.px, this.pz, this.py);
+        const walk = this.openWorld.walkAt(this.px, this.pz);
+        const rawRoof = walk && walk.covers(this.px, this.pz) ? walk.topAt(this.px, this.pz) : -Infinity;
+        const floorY = Math.max(ground, Number.isFinite(rawRoof) ? rawRoof : -Infinity);
         const targetVy = ascend ? 14 : descend ? -12 : 0;
         // Smooth helicopter vertical lift/descent inertia (no instant vertical snapping)
         this.heliVy += (targetVy - this.heliVy) * (1 - Math.exp(-3.8 * dt));
-        this.py = clamp(this.py + this.heliVy * dt, ground + 0.15, ground + 95);
+        this.py = clamp(this.py + this.heliVy * dt, floorY + 0.15, ground + 95);
         this.pvy = 0;
-        this.grounded = this.py <= ground + 0.45;
+        this.grounded = this.py <= floorY + 0.45;
         if (rotor) {
           const rpm = this.grounded && !ascend && pSpeed < 1 ? 8 : 26;
           rotor.rotation.y += dt * rpm;
@@ -6437,6 +6535,7 @@ export class CarondeletEngine {
         slopeGrade: slope.grade,
         raining: this.isRaining,
         health: this.vehicleHealth,
+        gear: this.selectedGear,
       },
       dt,
     );
@@ -6464,9 +6563,67 @@ export class CarondeletEngine {
   private moveVehicle(dt: number): { x: number; z: number } {
     const world = this.openWorld!;
     if (this.freeRoamVehicle === 'helicopter') {
-      const nx = clamp(this.px + this.pvx * dt, -1620, 880);
-      const nz = clamp(this.pz + this.pvz * dt, -820, 1420);
-      return { x: nx, z: nz };
+      const terrain = (world as unknown as {
+        terrain?: { blockedByTree(x: number, z: number, radius: number): boolean };
+      }).terrain;
+      const heliBlocked = (cx: number, cz: number): boolean => {
+        const ground = world.groundY(cx, cz, this.py);
+        // 3) Cannot clip into mountains, hills, or cliffs
+        if (ground > this.py + 0.4) return true;
+        // 1) Settlement buildings & tall trees (up to ground + 18m)
+        if (this.py < ground + 18 && terrain?.blockedByTree(cx, cz, 2.2)) return true;
+        // 2) Landmark solid 3D structures (check center + rotor envelope)
+        const walk = world.walkAt(cx, cz);
+        if (walk) {
+          const r = 1.8;
+          for (const [dx, dz] of [[0, 0], [r, 0], [-r, 0], [0, r], [0, -r]]) {
+            const sx = cx + dx;
+            const sz = cz + dz;
+            if (!walk.covers(sx, sz)) continue;
+            if (walk.solidBetween(sx, sz, this.py, this.py + 2.6)) return true;
+            const top = walk.topAt(sx, sz);
+            if (Number.isFinite(top) && top > this.py + 0.5) return true;
+          }
+        }
+        return false;
+      };
+
+      const intended = Math.hypot(this.pvx, this.pvz) * dt;
+      const steps = Math.min(5, Math.max(1, Math.ceil(intended / 1.2)));
+      const h = dt / steps;
+      let x = this.px;
+      let z = this.pz;
+      let hit = false;
+      for (let i = 0; i < steps; i++) {
+        const nx = clamp(x + this.pvx * h, -1620, 880);
+        const nz = clamp(z + this.pvz * h, -820, 1420);
+        if (!heliBlocked(nx, nz)) {
+          x = nx;
+          z = nz;
+        } else if (!heliBlocked(nx, z)) {
+          x = nx;
+          hit = true;
+        } else if (!heliBlocked(x, nz)) {
+          z = nz;
+          hit = true;
+        } else {
+          hit = true;
+          break;
+        }
+      }
+      if (hit && Math.hypot(x - this.px, z - this.pz) < intended * 0.72) {
+        this.driveSpeed *= -0.25;
+        this.pvx = Math.sin(this.driveHeading) * this.driveSpeed;
+        this.pvz = Math.cos(this.driveHeading) * this.driveSpeed;
+        if (this.crashFxCooldown <= 0) {
+          this.crashFxCooldown = 0.65;
+          this.cameraTrauma = Math.max(this.cameraTrauma, 0.35);
+          this.audio.playOnomatopoeia('boom');
+          this.spawnParticleBurst(x, this.py + 1.0, z, 14, [0xfacc15, 0xf97316, 0x94a3b8], 4.2);
+          this.showCallout('¡CUIDADO CON LA ESTRUCTURA!', '#F97316');
+        }
+      }
+      return { x, z };
     }
     world.dry = this.freeRoamVehicle !== 'boat';
     const intended = Math.hypot(this.pvx, this.pvz) * dt;
@@ -7315,11 +7472,25 @@ export class CarondeletEngine {
         }
         if (hit !== Infinity) radius = Math.max(1.2, hit - 0.5);
       }
+      if (this.openWorld && this.inMetroStationId) {
+        radius = Math.min(radius, 4.2);
+      }
       const horiz = Math.cos(camPitch) * radius;
-      const targetCamX = this.px + Math.sin(this.orbitYaw) * horiz;
-      const targetCamZ = this.pz + Math.cos(this.orbitYaw) * horiz;
+      let targetCamX = this.px + Math.sin(this.orbitYaw) * horiz;
+      let targetCamZ = this.pz + Math.cos(this.orbitYaw) * horiz;
       const camFloor = this.openWorld ? this.openWorld.cameraFloor(targetCamX, targetCamZ) : 0.65;
-      const targetCamY = Math.max(camFloor, this.py + 0.45, targetY + Math.sin(camPitch) * radius);
+      let targetCamY = Math.max(camFloor, this.py + 0.45, targetY + Math.sin(camPitch) * radius);
+      if (this.openWorld && this.inMetroStationId) {
+        const clamped = this.openWorld.transit.clampMetroCamera(
+          this.inMetroStationId,
+          targetCamX,
+          targetCamY,
+          targetCamZ,
+        );
+        targetCamX = clamped.x;
+        targetCamY = clamped.y;
+        targetCamZ = clamped.z;
+      }
       _v1.set(targetCamX, targetCamY, targetCamZ);
       _v2.set(this.px, targetY, this.pz);
       if (lookUpT > 0) {
@@ -9082,9 +9253,7 @@ export class CarondeletEngine {
       isFreeRoam: this.isFreeRoam,
       freeRoamVehicle: this.freeRoamVehicle,
       vehicleSpeedKmh: this.isDriving() ? Math.round(Math.hypot(this.pvx, this.pvz) * 3.6) : 0,
-      vehicleGear: this.isDriving()
-        ? Math.min(5, Math.max(1, Math.floor((Math.hypot(this.pvx, this.pvz) * 3.6) / 22) + 1))
-        : 0,
+      vehicleGear: this.isDriving() ? this.selectedGear : undefined,
       vehicleHealth: Math.round(this.vehicleHealth),
       wanted: this.openWorld ? this.openWorld.wanted.snapshot() : null,
       radio: this.isFreeRoam ? ecuadorRadio.getState() : null,
@@ -9116,7 +9285,7 @@ export class CarondeletEngine {
               ? 'Bajarse del Trolebús'
               : nearGarage
                 ? 'TecniCar 593 · Repintar y Bajar Chapa ($25)'
-                : (this.openWorld.transit.findPrompt(this.px, this.pz)?.label ?? null))
+                : (this.openWorld.transit.findPrompt(this.px, this.pz, this.inMetroStationId)?.label ?? null))
         : null,
       ridingTrole: this.ridingTrole,
       ridingMetro: this.ridingMetro,

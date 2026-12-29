@@ -42,7 +42,7 @@ import { isTouchDevice } from '../game/native';
 import type { RadioStationId } from '../game/radio';
 import { computeAdjustedActionCost } from '../game/rules';
 import { getPlayerUpgradeModifiers } from '../game/skinsAndShop';
-import type { HudSnapshot, PostcardPose, QuickEmoteId, ShopUpgradeId, VenueTheme } from '../game/types';
+import type { HudSnapshot, PostcardPose, QuickEmoteId, ShopUpgradeId, VehicleGear, VenueTheme } from '../game/types';
 import { CalloutBanner } from './CalloutBanner';
 import { CutsceneOverlay } from './CutsceneOverlay';
 import { NowPlayingCard } from './NowPlayingCard';
@@ -93,6 +93,7 @@ interface GameHudProps {
   onToggleCamera?: () => void;
   onPhotoTaken?: () => void;
   onVehicleInput: (kind: 'gas' | 'brake', held: boolean) => void;
+  onSetVehicleGear?: (gear: VehicleGear) => void;
   onVehicleHorn: () => void;
   onExitVehicle: () => void;
   unlockedUpgrades: ShopUpgradeId[];
@@ -258,6 +259,7 @@ export function GameHud({
   onToggleCamera,
   onPhotoTaken,
   onVehicleInput,
+  onSetVehicleGear,
   onVehicleHorn,
   onExitVehicle,
   unlockedUpgrades,
@@ -834,7 +836,9 @@ export function GameHud({
                   <div className="floating-glass px-2.5 py-1 rounded-full text-[11px] font-mono-num font-black text-white border-white/25 flex items-center gap-1.5">
                     <Gauge className="w-3 h-3 text-amber-300" />
                     <span className="text-amber-300">{hud.vehicleSpeedKmh ?? 0}</span>
-                    <span className="text-sky-300">M{hud.vehicleGear ?? 1}</span>
+                    <span className={hud.vehicleGear === 'R' ? 'text-rose-400' : hud.vehicleGear === 4 ? 'text-amber-300' : 'text-sky-300'}>
+                      {hud.vehicleGear === 'R' ? 'R' : `M${hud.vehicleGear ?? 2}`}
+                    </span>
                     {(hud.vehicleHealth ?? 100) < 95 && (
                       <span
                         className={`flex items-center gap-0.5 ${
@@ -1196,8 +1200,10 @@ export function GameHud({
           <VehicleControls
             vehicle={vehicle}
             touch={false}
+            gear={hud.vehicleGear}
             radioLabel={hud.radio?.freq}
             onInput={onVehicleInput}
+            onSetGear={onSetVehicleGear}
             onHorn={onVehicleHorn}
             onNextRadio={onNextRadio}
             onExit={onExitVehicle}
@@ -1296,6 +1302,7 @@ export function GameHud({
           onEcuavoleyAttack={onEcuavoleyAttack}
           onKartAction={onKartAction}
           onVehicleInput={onVehicleInput}
+          onSetVehicleGear={onSetVehicleGear}
           onVehicleHorn={onVehicleHorn}
           onNextRadio={onNextRadio}
           onExitVehicle={onExitVehicle}

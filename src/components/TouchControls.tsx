@@ -9,7 +9,7 @@ import {
   Utensils,
   Zap,
 } from 'lucide-react';
-import type { HudSnapshot } from '../game/types';
+import type { HudSnapshot, VehicleGear } from '../game/types';
 import { VehicleControls } from './VehicleControls';
 
 interface TouchControlsProps {
@@ -29,6 +29,7 @@ interface TouchControlsProps {
   onEcuavoleyAttack?: (isSpike: boolean) => void;
   onKartAction?: (kind: 'turbo' | 'brake' | 'shove') => void;
   onVehicleInput: (kind: 'gas' | 'brake', held: boolean) => void;
+  onSetVehicleGear?: (gear: VehicleGear) => void;
   onVehicleHorn: () => void;
   onNextRadio?: () => void;
   onExitVehicle: () => void;
@@ -54,6 +55,7 @@ export function TouchControls({
   onEcuavoleyAttack,
   onKartAction,
   onVehicleInput,
+  onSetVehicleGear,
   onVehicleHorn,
   onNextRadio,
   onExitVehicle,
@@ -242,8 +244,10 @@ export function TouchControls({
           <VehicleControls
             vehicle={hud.freeRoamVehicle}
             touch
+            gear={hud.vehicleGear}
             radioLabel={hud.radio?.freq}
             onInput={onVehicleInput}
+            onSetGear={onSetVehicleGear}
             onHorn={onVehicleHorn}
             onNextRadio={onNextRadio}
             onExit={onExitVehicle}

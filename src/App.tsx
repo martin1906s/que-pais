@@ -45,6 +45,7 @@ import type {
   RunStats,
   SaveProgress,
   ShopUpgradeId,
+  VehicleGear,
   VenueTheme,
 } from './game/types';
 
@@ -643,6 +644,10 @@ export default function App() {
     engineRef.current?.setVehicleInput(kind, held);
   }, []);
 
+  const handleSetVehicleGear = useCallback((gear: VehicleGear) => {
+    engineRef.current?.setVehicleGear(gear);
+  }, []);
+
   const handleVehicleHorn = useCallback(() => {
     engineRef.current?.triggerVehicleHorn();
   }, []);
@@ -871,6 +876,7 @@ export default function App() {
           onToggleCamera={handleToggleCamera}
           onPhotoTaken={handlePhotoTaken}
           onVehicleInput={handleVehicleInput}
+          onSetVehicleGear={handleSetVehicleGear}
           onVehicleHorn={handleVehicleHorn}
           onExitVehicle={handleExitVehicle}
           unlockedUpgrades={save.unlockedUpgrades}

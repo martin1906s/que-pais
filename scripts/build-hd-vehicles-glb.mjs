@@ -2,12 +2,15 @@
 /**
  * Procedural Sculpted PBR GLB Generator for Crónicas de Carondelet.
  *
- * Builds 5 ultra-detailed, multi-part, baked-PBR glTF 2.0 vehicle models:
+ * Builds 8 ultra-detailed, multi-part, baked-PBR glTF 2.0 vehicle models:
  *   1. TaxiQuito_HD           (Yellow Quito sedan with sloped hood, cabin, interior, checkered trim, TAXI sign)
  *   2. Camioneta4x4_HD        (Andean 4x4 double-cab pickup with bullbar, roof rack + spotlights, roll-bar, spare wheel)
  *   3. ChivaRumbera_HD        (Festive Ecuadorian open-air party bus with benches, railings, tricolor livery, bulbs, roof rack)
  *   4. HelicopteroTricolor_HD (Aerodynamic teardrop fuselage, bubble cockpit, skids, 4-blade HELI_ROTOR, tricolor tail)
  *   5. CocheMadera_HD         (Fiestas de Quito handcrafted wooden soapbox racer with steering rope, roll-bar, tricolor flag)
+ *   6. MotoEcuatoriana_HD     (Street/touring motorcycle with trellis frame, sculpted red/black tank, LED cowl, finned engine, chrome exhaust)
+ *   7. LanchaCostera_HD       (Ecuadorian coastal/Galápagos fiberglass V-hull speedboat with wrap windshield, console, bimini, outboard motor)
+ *   8. BicicletaUrbana_HD     (Andean road/MTB bicycle with diamond aluminum frame, suspension fork, crankset, disc-brake spoked wheels, pannier rack)
  *
  * Coordinate convention:
  *   +Z = forward, +Y = up, Y = 0 at ground contact (tire/skid bottom).
@@ -54,6 +57,12 @@ const MAT_DEFS = {
   Paint_EcuadorYellow:  { color: 0xfacc15, metallic: 0.26, roughness: 0.26 },
   Paint_EcuadorBlue:    { color: 0x1d4ed8, metallic: 0.28, roughness: 0.26 },
   Paint_EcuadorRed:     { color: 0xdc2626, metallic: 0.30, roughness: 0.25 },
+  Paint_MotoRed:        { color: 0xb91c1c, metallic: 0.64, roughness: 0.18 },
+  Paint_BoatGold:       { color: 0xd97706, metallic: 0.62, roughness: 0.24 },
+  Paint_BikeEmerald:    { color: 0x0d9488, metallic: 0.56, roughness: 0.22 },
+  Engine_DarkMetal:     { color: 0x334155, metallic: 0.78, roughness: 0.36 },
+  Seat_BlackLeather:    { color: 0x1a1d24, metallic: 0.06, roughness: 0.58 },
+  Cushion_Cream:        { color: 0xf3eee3, metallic: 0.02, roughness: 0.76 },
   Glass_Tinted:         { color: 0x162b42, alpha: 0.44, metallic: 0.15, roughness: 0.06, blend: true, doubleSided: true },
   Glass_Cockpit:        { color: 0x1a3854, alpha: 0.36, metallic: 0.12, roughness: 0.05, blend: true, doubleSided: true },
   Chrome_Mirror:        { color: 0xe2e8f0, metallic: 0.96, roughness: 0.09 },
@@ -1100,6 +1109,608 @@ function buildCocheMaderaHD() {
 }
 
 // ============================================================================
+// 8. VEHICLE 6: MOTO ECUATORIANA HD (Street/Touring Motorcycle)
+// ============================================================================
+
+/**
+ * Helper for spoked two-wheeler wheels (motorcycle or bicycle) centered at axle origin.
+ * Axle is along X so .rotation.x spins forward along +Z.
+ */
+function buildSpokedTwoWheelerWheel(parent, name, pos, {
+  radius = 0.33,
+  tireWidth = 0.13,
+  rimRatio = 0.72,
+  spokeCount = 12,
+  spokeRadius = 0.0045,
+  hubWidth = 0.12,
+  discRadius = 0.145,
+  discSide = -1,
+  caliper = true,
+  latheSegs = 18,
+} = {}) {
+  const wheel = parent.child(name, pos);
+  const hw = tireWidth / 2;
+  const rRim = radius * rimRatio;
+  const rMid = (radius + rRim) * 0.5;
+
+  // Rounded street/MTB tire cross-section via LatheGeometry
+  const tirePts = [
+    new THREE.Vector2(rRim, -hw * 0.72),
+    new THREE.Vector2(rMid, -hw),
+    new THREE.Vector2(radius * 0.96, -hw * 0.78),
+    new THREE.Vector2(radius, -hw * 0.28),
+    new THREE.Vector2(radius,  hw * 0.28),
+    new THREE.Vector2(radius * 0.96,  hw * 0.78),
+    new THREE.Vector2(rMid,  hw),
+    new THREE.Vector2(rRim,  hw * 0.72),
+    new THREE.Vector2(rRim, -hw * 0.72),
+  ];
+  wheel.add('Rubber_Tire', new THREE.LatheGeometry(tirePts, latheSegs), { rot: [0, 0, Math.PI / 2] });
+
+  // Alloy rim hoop
+  const rimPts = [
+    new THREE.Vector2(rRim * 0.90, -hw * 0.55),
+    new THREE.Vector2(rRim * 1.01, -hw * 0.68),
+    new THREE.Vector2(rRim * 1.01,  hw * 0.68),
+    new THREE.Vector2(rRim * 0.90,  hw * 0.55),
+    new THREE.Vector2(rRim * 0.90, -hw * 0.55),
+  ];
+  wheel.add('Alloy_Rim', new THREE.LatheGeometry(rimPts, latheSegs), { rot: [0, 0, Math.PI / 2] });
+
+  // Central hub & axle nut
+  wheel.addCyl('Engine_DarkMetal', rRim * 0.19, rRim * 0.19, hubWidth, 10, { rot: [0, 0, Math.PI / 2] });
+  wheel.addCyl('Chrome_Mirror', rRim * 0.08, rRim * 0.08, hubWidth * 1.24, 8, { rot: [0, 0, Math.PI / 2] });
+
+  // Crossed laced spokes (alternating flange sides)
+  const flangeX = hubWidth * 0.36;
+  for (let i = 0; i < spokeCount; i++) {
+    const aRim = (i / spokeCount) * Math.PI * 2;
+    const aHub = aRim + (i % 2 === 0 ? 0.38 : -0.38);
+    const side = i % 2 === 0 ? flangeX : -flangeX;
+    const pHub = [side, Math.sin(aHub) * rRim * 0.17, Math.cos(aHub) * rRim * 0.17];
+    const pRim = [0, Math.sin(aRim) * rRim * 0.91, Math.cos(aRim) * rRim * 0.91];
+    wheel.addStraightPipe('Chrome_Mirror', pHub, pRim, spokeRadius, 5);
+  }
+
+  // Ventilated brake rotor disc
+  const discX = discSide * (hubWidth * 0.44);
+  wheel.addCyl('Brake_Disc', discRadius, discRadius, 0.012, 16, {
+    pos: [discX, 0, 0],
+    rot: [0, 0, Math.PI / 2],
+  });
+  wheel.addCyl('Engine_DarkMetal', discRadius * 0.56, discRadius * 0.56, 0.016, 12, {
+    pos: [discX, 0, 0],
+    rot: [0, 0, Math.PI / 2],
+  });
+  if (caliper) {
+    wheel.addBox('Brake_Caliper', 0.042, discRadius * 0.44, discRadius * 0.32, {
+      pos: [discX, discRadius * 0.48, -discRadius * 0.58],
+    });
+  }
+
+  return wheel;
+}
+
+function buildMotoEcuatorianaHD() {
+  const root = new PartCollector('MotoEcuatoriana_HD');
+
+  // --- Tubular Steel Trellis Frame ---
+  const headTop = [0, 0.92, 0.50];
+  const headBot = [0, 0.76, 0.54];
+  root.addStraightPipe('Engine_DarkMetal', headBot, headTop, 0.032, 10);
+
+  for (const sx of [-1, 1]) {
+    // Upper & lower trellis main rails
+    const midTop = [sx * 0.13, 0.78,  0.14];
+    const midBot = [sx * 0.14, 0.60,  0.18];
+    const pivot  = [sx * 0.13, 0.43, -0.18];
+    const seatJ  = [sx * 0.12, 0.74, -0.20];
+    const tailPt = [sx * 0.09, 0.84, -0.76];
+    const cradle = [sx * 0.13, 0.36,  0.22];
+
+    root.addStraightPipe('Paint_MotoRed', [sx * 0.03, 0.89, 0.49], midTop, 0.016, 6);
+    root.addStraightPipe('Paint_MotoRed', midTop, seatJ, 0.016, 6);
+    root.addStraightPipe('Paint_MotoRed', [sx * 0.03, 0.78, 0.52], midBot, 0.016, 6);
+    root.addStraightPipe('Paint_MotoRed', midBot, pivot, 0.016, 6);
+    // Trellis diagonal triangulation struts
+    root.addStraightPipe('Paint_MotoRed', midTop, midBot, 0.013, 5);
+    root.addStraightPipe('Paint_MotoRed', midTop, pivot, 0.013, 5);
+    root.addStraightPipe('Paint_MotoRed', midBot, seatJ, 0.013, 5);
+    root.addStraightPipe('Paint_MotoRed', seatJ, pivot, 0.015, 6);
+    // Lower engine cradle & rear subframe
+    root.addStraightPipe('Engine_DarkMetal', [sx * 0.03, 0.76, 0.53], cradle, 0.015, 6);
+    root.addStraightPipe('Engine_DarkMetal', cradle, pivot, 0.015, 6);
+    root.addStraightPipe('Engine_DarkMetal', seatJ, tailPt, 0.014, 6);
+    root.addStraightPipe('Engine_DarkMetal', pivot, [sx * 0.10, 0.74, -0.64], 0.013, 5);
+  }
+
+  // --- Sculpted Metallic-Red / Black Fuel Tank ---
+  const tankStations = [
+    { z: -0.10, pts: roundedRectProfile(0.11, 0.13, 0.09, 0.76, 0.83, 0.89, 0.03) },
+    { z:  0.04, pts: roundedRectProfile(0.15, 0.21, 0.15, 0.75, 0.88, 0.99, 0.04) },
+    { z:  0.22, pts: roundedRectProfile(0.17, 0.24, 0.17, 0.76, 0.91, 1.03, 0.05) },
+    { z:  0.38, pts: roundedRectProfile(0.15, 0.20, 0.14, 0.78, 0.90, 0.98, 0.04) },
+    { z:  0.48, pts: roundedRectProfile(0.09, 0.12, 0.08, 0.80, 0.86, 0.91, 0.03) },
+  ];
+  root.add('Paint_MotoRed', createLoft(tankStations));
+  // Black center tank spine & knee grip pads + chrome fuel cap
+  root.add('Trim_DarkPlastic', createBeveledBox(0.09, 0.035, 0.48, 0.02, 0.01, 1), { pos: [0, 1.025, 0.19] });
+  root.addCyl('Chrome_Mirror', 0.044, 0.046, 0.022, 10, { pos: [0, 1.04, 0.25] });
+  for (const sx of [-1, 1]) {
+    root.add('Trim_DarkPlastic', createBeveledBox(0.03, 0.10, 0.28, 0.02, 0.008, 1), { pos: [sx * 0.22, 0.86, 0.14] });
+    // Sculpted radiator side shrouds
+    root.add('Paint_MotoRed', createBeveledBox(0.04, 0.20, 0.22, 0.02, 0.01, 1), {
+      pos: [sx * 0.18, 0.72, 0.40],
+      rot: [0.22, sx * 0.18, 0],
+    });
+  }
+  // Front radiator core
+  root.add('Trim_DarkPlastic', createBeveledBox(0.28, 0.24, 0.05, 0.015, 0.008, 1), { pos: [0, 0.62, 0.43], rot: [0.22, 0, 0] });
+
+  // --- Headlight Cowl + Glowing LED Headlamp + Flyscreen ---
+  const cowlStations = [
+    { z: 0.48, pts: roundedRectProfile(0.13, 0.15, 0.12, 0.78, 0.92, 1.04, 0.03) },
+    { z: 0.62, pts: roundedRectProfile(0.11, 0.13, 0.10, 0.80, 0.91, 1.00, 0.03) },
+    { z: 0.70, pts: roundedRectProfile(0.08, 0.09, 0.07, 0.82, 0.89, 0.94, 0.025) },
+  ];
+  root.add('Paint_MotoRed', createLoft(cowlStations));
+  root.add('Glass_Tinted', createBeveledBox(0.22, 0.18, 0.025, 0.03, 0.008), {
+    pos: [0, 1.06, 0.56],
+    rot: [-0.48, 0, 0],
+  });
+  const headNode = root.child('Headlights');
+  root.addCyl('Chrome_Mirror', 0.095, 0.095, 0.06, 14, { pos: [0, 0.88, 0.68], rot: [Math.PI / 2, 0, 0] });
+  headNode.addCyl('Emissive_Headlight', 0.080, 0.080, 0.03, 14, { pos: [0, 0.88, 0.71], rot: [Math.PI / 2, 0, 0] });
+  for (const sx of [-0.15, 0.15]) {
+    root.addCyl('Emissive_Amber', 0.024, 0.020, 0.05, 8, { pos: [sx, 0.86, 0.60], rot: [0, 0, Math.PI / 2] });
+  }
+
+  // --- Front Telescopic Forks + Triple Clamps + Handlebar + Mirrors ---
+  root.add('Alloy_Rim', createBeveledBox(0.25, 0.035, 0.10, 0.015, 0.008, 1), { pos: [0, 0.94, 0.51] });
+  root.add('Alloy_Rim', createBeveledBox(0.25, 0.035, 0.10, 0.015, 0.008, 1), { pos: [0, 0.76, 0.55] });
+  for (const sx of [-0.105, 0.105]) {
+    // Upper stanchion (gold anodized) + lower chrome slider
+    root.addStraightPipe('Paint_BoatGold', [sx, 0.95, 0.51], [sx, 0.64, 0.61], 0.024, 8);
+    root.addStraightPipe('Chrome_Mirror',  [sx, 0.64, 0.61], [sx, 0.33, 0.72], 0.020, 8);
+    root.addBox('Engine_DarkMetal', 0.04, 0.07, 0.06, { pos: [sx, 0.33, 0.72] });
+  }
+  // Curved front fender hugging tire
+  root.add('Paint_MotoRed', new THREE.TorusGeometry(0.355, 0.032, 6, 12, Math.PI * 0.52), {
+    pos: [0, 0.33, 0.72],
+    rot: [0, Math.PI / 2, 0.72],
+    scale: [1, 1, 2.2],
+  });
+
+  // Handlebar, grips, levers, gauge cluster, mirrors
+  root.addTube('Chrome_Mirror', [
+    [-0.36, 1.03, 0.42], [-0.14, 1.02, 0.49], [0, 1.00, 0.50], [0.14, 1.02, 0.49], [0.36, 1.03, 0.42],
+  ], 0.016, 14, 6);
+  for (const sx of [-1, 1]) {
+    root.addCyl('Rubber_Tire', 0.022, 0.022, 0.13, 8, {
+      pos: [sx * 0.32, 1.03, 0.43],
+      rot: [0, sx * 0.28, Math.PI / 2],
+    });
+    // Brake / clutch lever
+    root.addStraightPipe('Alloy_Rim', [sx * 0.24, 1.02, 0.48], [sx * 0.35, 1.01, 0.47], 0.008, 5);
+    // Stalked rear-view mirrors
+    root.addStraightPipe('Trim_DarkPlastic', [sx * 0.21, 1.03, 0.48], [sx * 0.33, 1.16, 0.50], 0.009, 5);
+    root.add('Trim_DarkPlastic', createBeveledBox(0.11, 0.065, 0.035, 0.02, 0.008), {
+      pos: [sx * 0.35, 1.17, 0.50],
+      rot: [0, sx * -0.18, 0],
+    });
+    root.addBox('Chrome_Mirror', 0.095, 0.052, 0.012, { pos: [sx * 0.35, 1.17, 0.482], rot: [0, sx * -0.18, 0] });
+  }
+  // Digital dash cluster
+  root.add('Trim_DarkPlastic', createBeveledBox(0.14, 0.05, 0.09, 0.015, 0.008), { pos: [0, 1.00, 0.55], rot: [0.45, 0, 0] });
+  root.addBox('Emissive_BulbCyan', 0.10, 0.012, 0.055, { pos: [0, 1.024, 0.54], rot: [0.45, 0, 0] });
+
+  // --- Finned Engine Block + Chrome Exhaust Pipe ---
+  root.add('Engine_DarkMetal', createBeveledBox(0.26, 0.24, 0.34, 0.03, 0.015), { pos: [0, 0.45, 0.06] });
+  // Angled cylinder block + 7 cooling fins
+  root.add('Engine_DarkMetal', createBeveledBox(0.22, 0.22, 0.20, 0.02, 0.01), { pos: [0, 0.62, 0.18], rot: [0.22, 0, 0] });
+  for (let i = 0; i < 7; i++) {
+    root.addBox('Alloy_Rim', 0.26, 0.012, 0.23, { pos: [0, 0.54 + i * 0.028, 0.17 + i * 0.006], rot: [0.22, 0, 0] });
+  }
+  // Side clutch & stator round covers + footpegs
+  for (const sx of [-1, 1]) {
+    root.addCyl('Alloy_Rim', 0.095, 0.095, 0.04, 12, { pos: [sx * 0.14, 0.43, 0.04], rot: [0, 0, Math.PI / 2] });
+    root.addCyl('Engine_DarkMetal', 0.06, 0.06, 0.05, 10, { pos: [sx * 0.15, 0.43, 0.04], rot: [0, 0, Math.PI / 2] });
+    root.addCyl('Rubber_Tire', 0.016, 0.016, 0.09, 6, { pos: [sx * 0.20, 0.36, -0.06], rot: [0, 0, Math.PI / 2] });
+    root.addCyl('Alloy_Rim', 0.014, 0.014, 0.07, 6, { pos: [sx * 0.19, 0.48, -0.36], rot: [0, 0, Math.PI / 2] });
+  }
+  // Swept chrome exhaust header + angled megaphone muffler on right side
+  root.addTube('Chrome_Mirror', [
+    [0.06, 0.62, 0.28], [0.14, 0.42, 0.30], [0.17, 0.27, 0.10], [0.19, 0.29, -0.22], [0.21, 0.41, -0.44],
+  ], 0.024, 18, 8);
+  root.addCyl('Chrome_Mirror', 0.048, 0.036, 0.44, 12, {
+    pos: [0.22, 0.50, -0.62],
+    rot: [Math.PI / 2 - 0.36, 0, 0],
+  });
+  root.addCyl('Trim_DarkPlastic', 0.036, 0.036, 0.04, 10, {
+    pos: [0.22, 0.58, -0.82],
+    rot: [Math.PI / 2 - 0.36, 0, 0],
+  });
+
+  // --- Stepped Leather Seat + Tail Cowl ---
+  root.add('Seat_BlackLeather', createBeveledBox(0.24, 0.08, 0.38, 0.03, 0.015, 1), { pos: [0, 0.78, -0.24], rot: [-0.06, 0, 0] });
+  root.add('Seat_BlackLeather', createBeveledBox(0.21, 0.08, 0.30, 0.03, 0.015, 1), { pos: [0, 0.86, -0.56], rot: [-0.10, 0, 0] });
+  const tailStations = [
+    { z: -0.84, pts: roundedRectProfile(0.06, 0.08, 0.05, 0.78, 0.84, 0.88, 0.02) },
+    { z: -0.54, pts: roundedRectProfile(0.11, 0.14, 0.11, 0.72, 0.79, 0.85, 0.03) },
+    { z: -0.18, pts: roundedRectProfile(0.12, 0.15, 0.12, 0.68, 0.74, 0.78, 0.03) },
+  ];
+  root.add('Paint_MotoRed', createLoft(tailStations));
+  // Passenger grab rail
+  root.addTube('Trim_DarkPlastic', [
+    [-0.10, 0.84, -0.66], [-0.10, 0.89, -0.84], [0.10, 0.89, -0.84], [0.10, 0.84, -0.66],
+  ], 0.013, 12, 6);
+
+  // --- Rear Swingarm + Mono-Shock + Chain ---
+  for (const sx of [-0.115, 0.115]) {
+    root.addStraightPipe('Engine_DarkMetal', [sx, 0.43, -0.18], [sx, 0.33, -0.68], 0.024, 6);
+  }
+  // Central mono-shock absorber with red coil spring
+  root.addStraightPipe('Chrome_Mirror', [0, 0.72, -0.22], [0, 0.42, -0.36], 0.016, 6);
+  for (let i = 0; i < 5; i++) {
+    const t = 0.18 + i * 0.15;
+    root.add('Paint_EcuadorRed', new THREE.TorusGeometry(0.034, 0.009, 4, 8), {
+      pos: [0, 0.72 - 0.30 * t, -0.22 - 0.14 * t],
+      rot: [Math.PI / 2 - 0.42, 0, 0],
+    });
+  }
+  // Drive chain & guard (left side)
+  root.addStraightPipe('Trim_DarkPlastic', [-0.10, 0.41, -0.12], [-0.095, 0.42, -0.68], 0.011, 5);
+  root.addStraightPipe('Trim_DarkPlastic', [-0.10, 0.34, -0.12], [-0.095, 0.24, -0.68], 0.011, 5);
+
+  // --- License Plate + Red Taillight + Rear Fender ---
+  root.addStraightPipe('Trim_DarkPlastic', [0, 0.79, -0.82], [0, 0.61, -0.94], 0.018, 6);
+  root.addBox('Trim_DarkPlastic', 0.16, 0.12, 0.02, { pos: [0, 0.60, -0.95], rot: [0.35, 0, 0] });
+  root.addBox('Paint_WhiteGloss', 0.14, 0.095, 0.016, { pos: [0, 0.60, -0.96], rot: [0.35, 0, 0] });
+  const tailNode = root.child('Taillights');
+  tailNode.add('Emissive_Taillight', createBeveledBox(0.14, 0.055, 0.05, 0.015, 0.008), { pos: [0, 0.82, -0.85] });
+  for (const sx of [-0.11, 0.11]) {
+    root.addCyl('Emissive_Amber', 0.020, 0.016, 0.045, 8, { pos: [sx, 0.72, -0.89], rot: [0, 0, Math.PI / 2] });
+  }
+
+  // --- Front & Rear Spoked Rubber Tires with Brake Discs (y = radius = 0.33) ---
+  buildSpokedTwoWheelerWheel(root, 'Wheel_FL', [0, 0.33,  0.72], {
+    radius: 0.33, tireWidth: 0.125, rimRatio: 0.68, spokeCount: 10, spokeRadius: 0.005, hubWidth: 0.13, discRadius: 0.16, discSide: -1, caliper: true, latheSegs: 14,
+  });
+  buildSpokedTwoWheelerWheel(root, 'Wheel_RL', [0, 0.33, -0.68], {
+    radius: 0.33, tireWidth: 0.16,  rimRatio: 0.68, spokeCount: 10, spokeRadius: 0.005, hubWidth: 0.15, discRadius: 0.135, discSide: 1, caliper: true, latheSegs: 14,
+  });
+
+  return root;
+}
+
+// ============================================================================
+// 9. VEHICLE 7: LANCHA COSTERA HD (Ecuadorian Coastal/Galápagos Speedboat)
+// ============================================================================
+
+/**
+ * Symmetric V-hull cross-section profile (10 CCW points) for a realistic fiberglass speedboat.
+ */
+function vHullProfile(halfBeam, yKeel, yChine, yGunwale, chineRatio = 0.86) {
+  const xc = halfBeam * chineRatio;
+  const xMid = halfBeam * 0.45;
+  const yMid = yKeel + (yChine - yKeel) * 0.42;
+  return [
+    [0, yKeel],
+    [xMid, yMid],
+    [xc, yChine],
+    [halfBeam, yGunwale * 0.72 + yChine * 0.28],
+    [halfBeam * 0.96, yGunwale],
+    [0, yGunwale - 0.04],
+    [-halfBeam * 0.96, yGunwale],
+    [-halfBeam, yGunwale * 0.72 + yChine * 0.28],
+    [-xc, yChine],
+    [-xMid, yMid],
+  ];
+}
+
+function buildLanchaCosteraHD() {
+  const root = new PartCollector('LanchaCostera_HD');
+
+  // --- Sculpted Fiberglass V-Hull (White upper topsides + Navy lower hull) ---
+  const hullStations = [
+    { z: -2.42, pts: vHullProfile(1.06, 0.02, 0.32, 0.88, 0.88) },
+    { z: -1.45, pts: vHullProfile(1.12, 0.00, 0.31, 0.90, 0.88) },
+    { z: -0.25, pts: vHullProfile(1.14, 0.00, 0.32, 0.92, 0.87) },
+    { z:  0.95, pts: vHullProfile(1.08, 0.02, 0.35, 0.96, 0.85) },
+    { z:  1.95, pts: vHullProfile(0.84, 0.08, 0.42, 1.02, 0.80) },
+    { z:  2.65, pts: vHullProfile(0.46, 0.22, 0.56, 1.08, 0.74) },
+    { z:  3.08, pts: vHullProfile(0.10, 0.48, 0.78, 1.12, 0.65) },
+  ];
+  root.add('Paint_WhiteGloss', createLoft(hullStations));
+
+  // Navy lower V-hull bottom (slightly proud of waterline)
+  const lowerHullStations = [
+    { z: -2.43, pts: vHullProfile(0.97, 0.00, 0.30, 0.44, 0.92) },
+    { z: -1.45, pts: vHullProfile(1.03, 0.00, 0.29, 0.44, 0.92) },
+    { z: -0.25, pts: vHullProfile(1.05, 0.00, 0.30, 0.45, 0.91) },
+    { z:  0.95, pts: vHullProfile(0.98, 0.01, 0.33, 0.48, 0.89) },
+    { z:  1.95, pts: vHullProfile(0.73, 0.07, 0.40, 0.55, 0.84) },
+    { z:  2.62, pts: vHullProfile(0.38, 0.21, 0.54, 0.68, 0.78) },
+    { z:  3.04, pts: vHullProfile(0.08, 0.47, 0.74, 0.84, 0.70) },
+  ];
+  root.add('Paint_Navy', createLoft(lowerHullStations));
+
+  // Maritime Navy & Gold sheer stripes + black rubber rub-rail along both sides
+  for (const sx of [-1, 1]) {
+    root.addTube('Paint_Navy', [
+      [sx * 1.06, 0.72, -2.40], [sx * 1.14, 0.74, -0.25], [sx * 1.06, 0.78, 1.05], [sx * 0.78, 0.86, 2.05], [sx * 0.14, 0.98, 3.00],
+    ], 0.042, 12, 5);
+    root.addTube('Paint_BoatGold', [
+      [sx * 1.06, 0.64, -2.40], [sx * 1.13, 0.66, -0.25], [sx * 1.05, 0.70, 1.05], [sx * 0.77, 0.78, 2.05], [sx * 0.14, 0.91, 2.98],
+    ], 0.024, 12, 5);
+    root.addTube('Rubber_Tire', [
+      [sx * 1.04, 0.88, -2.42], [sx * 1.12, 0.92, -0.25], [sx * 1.06, 0.96, 0.95], [sx * 0.82, 1.02, 1.95], [sx * 0.44, 1.08, 2.65], [0, 1.12, 3.09],
+    ], 0.032, 14, 5);
+  }
+
+  // Non-skid teak-accent cockpit deck & recessed gunwale coaming
+  root.add('Wood_Pine', createBeveledBox(1.56, 0.06, 3.70, 0.04, 0.015, 1), { pos: [0, 0.84, -0.32] });
+  for (const sx of [-0.96, 0.96]) {
+    root.add('Paint_WhiteGloss', createBeveledBox(0.18, 0.12, 3.55, 0.03, 0.015, 1), { pos: [sx, 0.91, -0.52] });
+  }
+  // Stern transom wall
+  root.add('Paint_WhiteGloss', createBeveledBox(2.04, 0.24, 0.16, 0.03, 0.015, 1), { pos: [0, 0.93, -2.38] });
+
+  // --- Curved Transparent Tinted Wrap-Around Windshield ---
+  const wsCurvePts = [
+    [-0.90, 0.45], [-0.88, 0.82], [-0.72, 1.06], [-0.36, 1.20], [0, 1.24],
+    [0.36, 1.20], [0.72, 1.06], [0.88, 0.82], [0.90, 0.45],
+  ];
+  for (let i = 0; i < wsCurvePts.length - 1; i++) {
+    const [x1, z1] = wsCurvePts[i];
+    const [x2, z2] = wsCurvePts[i + 1];
+    const dx = x2 - x1;
+    const dz = z2 - z1;
+    const segLen = Math.hypot(dx, dz);
+    const yaw = Math.atan2(dx, dz);
+    root.addBox('Glass_Cockpit', 0.025, 0.46, segLen + 0.015, {
+      pos: [(x1 + x2) * 0.5, 1.18, (z1 + z2) * 0.5],
+      rot: [0, yaw, 0],
+    });
+    // Top & bottom chrome windshield frame tubes
+    root.addStraightPipe('Chrome_Mirror', [x1, 1.42, z1 - 0.06], [x2, 1.42, z2 - 0.06], 0.018, 5);
+    root.addStraightPipe('Chrome_Mirror', [x1, 0.95, z1],        [x2, 0.95, z2],        0.020, 5);
+  }
+  // Windshield corner mullions
+  for (const [mx, mz] of [[-0.90, 0.45], [-0.72, 1.06], [0.72, 1.06], [0.90, 0.45]]) {
+    root.addStraightPipe('Chrome_Mirror', [mx, 0.95, mz], [mx, 1.42, mz - 0.06], 0.018, 6);
+  }
+
+  // --- Center Steering Console with Wheel, Gauges & Throttle ---
+  root.add('Paint_WhiteGloss', createBeveledBox(0.76, 0.62, 0.54, 0.05, 0.02), { pos: [0, 1.14, 0.42] });
+  root.add('Trim_DarkPlastic', createBeveledBox(0.68, 0.28, 0.14, 0.03, 0.015), { pos: [0, 1.32, 0.22], rot: [0.35, 0, 0] });
+  // Marine GPS screen & glowing dial gauges
+  root.addBox('Emissive_BulbCyan', 0.22, 0.13, 0.02, { pos: [-0.14, 1.35, 0.14], rot: [0.35, 0, 0] });
+  for (const gx of [0.06, 0.18, 0.28]) {
+    root.addCyl('Chrome_Mirror', 0.044, 0.044, 0.025, 10, { pos: [gx, 1.35, 0.15], rot: [Math.PI / 2 + 0.35, 0, 0] });
+    root.addCyl('Emissive_Amber', 0.034, 0.034, 0.028, 10, { pos: [gx, 1.35, 0.145], rot: [Math.PI / 2 + 0.35, 0, 0] });
+  }
+  // Stainless 5-spoke marine steering wheel
+  const wheelPos = [0.14, 1.24, 0.04];
+  root.add('Chrome_Mirror', new THREE.TorusGeometry(0.16, 0.018, 8, 16), { pos: wheelPos, rot: [0.32, 0, 0] });
+  root.addCyl('Trim_DarkPlastic', 0.045, 0.05, 0.08, 10, { pos: [0.14, 1.25, 0.10], rot: [Math.PI / 2 + 0.32, 0, 0] });
+  for (let i = 0; i < 5; i++) {
+    const a = (i / 5) * Math.PI * 2;
+    root.addStraightPipe('Chrome_Mirror', wheelPos, [
+      wheelPos[0] + Math.cos(a) * 0.15,
+      wheelPos[1] + Math.sin(a) * 0.14,
+      wheelPos[2] - Math.sin(a) * 0.045,
+    ], 0.009, 5);
+  }
+  // Chrome throttle lever + red knob
+  root.addStraightPipe('Chrome_Mirror', [0.39, 1.24, 0.24], [0.41, 1.44, 0.34], 0.012, 6);
+  root.addSphere('Paint_EcuadorRed', 0.028, 8, 6, { pos: [0.41, 1.45, 0.34] });
+
+  // --- Cushioned Bow & Stern Bench Seats + Helm Bench ---
+  // Bow U-shaped lounge cushions
+  root.add('Cushion_Cream', createBeveledBox(0.92, 0.14, 0.85, 0.04, 0.02, 1), { pos: [0, 0.96, 1.98] });
+  for (const sx of [-0.62, 0.62]) {
+    root.add('Cushion_Cream', createBeveledBox(0.38, 0.14, 0.96, 0.04, 0.02, 1), { pos: [sx, 0.96, 1.44] });
+    root.add('Paint_Navy', createBeveledBox(0.10, 0.18, 0.92, 0.03, 0.015, 1), { pos: [sx * 1.32, 1.06, 1.44] });
+  }
+  // Captain's leaning post / helm seat
+  root.add('Cushion_Cream', createBeveledBox(0.94, 0.14, 0.42, 0.04, 0.02, 1), { pos: [0, 1.08, -0.46] });
+  root.add('Cushion_Cream', createBeveledBox(0.92, 0.30, 0.12, 0.04, 0.02, 1), { pos: [0, 1.32, -0.66], rot: [-0.15, 0, 0] });
+  for (const sx of [-0.40, 0.40]) {
+    root.addStraightPipe('Chrome_Mirror', [sx, 0.84, -0.34], [sx, 1.08, -0.34], 0.018, 5);
+    root.addStraightPipe('Chrome_Mirror', [sx, 0.84, -0.62], [sx, 1.32, -0.68], 0.018, 5);
+  }
+  // Stern aft cushioned bench seat
+  root.add('Cushion_Cream', createBeveledBox(1.66, 0.16, 0.48, 0.04, 0.02, 1), { pos: [0, 0.98, -1.78] });
+  root.add('Cushion_Cream', createBeveledBox(1.66, 0.34, 0.12, 0.04, 0.02, 1), { pos: [0, 1.18, -2.02], rot: [-0.16, 0, 0] });
+  root.add('Paint_Navy', createBeveledBox(1.68, 0.06, 0.13, 0.02, 0.01, 1), { pos: [0, 1.34, -2.05] });
+
+  // --- Chrome Bow Rails & Deck Cleats ---
+  for (const sx of [-1, 1]) {
+    root.addTube('Chrome_Mirror', [
+      [sx * 0.84, 1.14, 1.35], [sx * 0.68, 1.24, 2.05], [sx * 0.34, 1.30, 2.66], [sx * 0.08, 1.32, 2.94],
+    ], 0.017, 14, 6);
+    root.addStraightPipe('Chrome_Mirror', [sx * 0.84, 0.96, 1.35], [sx * 0.84, 1.14, 1.35], 0.014, 6);
+    root.addStraightPipe('Chrome_Mirror', [sx * 0.68, 1.02, 2.05], [sx * 0.68, 1.24, 2.05], 0.014, 6);
+    root.addStraightPipe('Chrome_Mirror', [sx * 0.34, 1.08, 2.66], [sx * 0.34, 1.30, 2.66], 0.014, 6);
+    // Mooring cleats
+    root.addBox('Chrome_Mirror', 0.04, 0.035, 0.16, { pos: [sx * 0.98, 0.98, -1.95] });
+    root.addBox('Chrome_Mirror', 0.04, 0.035, 0.16, { pos: [sx * 0.72, 1.06,  2.15] });
+  }
+
+  // --- Bimini Shade Frame & Navy Canopy ---
+  for (const sx of [-0.94, 0.94]) {
+    root.addStraightPipe('Chrome_Mirror', [sx, 0.94, -0.78], [sx, 2.04, -0.18], 0.018, 6);
+    root.addStraightPipe('Chrome_Mirror', [sx, 0.94, -0.78], [sx, 2.04, -1.68], 0.018, 6);
+    root.addStraightPipe('Chrome_Mirror', [sx, 1.44, -1.20], [sx, 0.94, -1.92], 0.014, 6);
+  }
+  root.addStraightPipe('Chrome_Mirror', [-0.94, 2.04, -0.18], [0.94, 2.04, -0.18], 0.018, 6);
+  root.addStraightPipe('Chrome_Mirror', [-0.94, 2.04, -1.68], [0.94, 2.04, -1.68], 0.018, 6);
+  const biminiStations = [
+    { z: -1.72, pts: [[-0.96, 2.03], [-0.48, 2.11], [0, 2.14], [0.48, 2.11], [0.96, 2.03], [0.96, 2.00], [0, 2.11], [-0.96, 2.00]] },
+    { z: -0.14, pts: [[-0.96, 2.03], [-0.48, 2.11], [0, 2.14], [0.48, 2.11], [0.96, 2.03], [0.96, 2.00], [0, 2.11], [-0.96, 2.00]] },
+  ];
+  root.add('Paint_Navy', createLoft(biminiStations));
+
+  // --- Navigation Lights (Port Red, Starboard Green, Bow Lamp, Stern Mast) ---
+  const headNode = root.child('Headlights');
+  headNode.addCyl('Emissive_Headlight', 0.065, 0.065, 0.05, 10, { pos: [0, 1.10, 3.04], rot: [Math.PI / 2, 0, 0] });
+  root.addStraightPipe('Chrome_Mirror', [0.82, 0.98, -2.32], [0.82, 1.62, -2.32], 0.012, 6);
+  headNode.addSphere('Emissive_Headlight', 0.042, 8, 6, { pos: [0.82, 1.64, -2.32] });
+
+  const tailNode = root.child('Taillights');
+  tailNode.addSphere('Emissive_Taillight', 0.055, 8, 6, { pos: [-0.88, 1.02, 1.42] }); // Port Red
+  root.addSphere('Emissive_NavGreen',      0.055, 8, 6, { pos: [ 0.88, 1.02, 1.42] }); // Starboard Green
+
+  // --- Detailed Rear Outboard Motor with 3-Blade Propeller ---
+  // Transom clamp bracket + tilt cylinders
+  root.add('Engine_DarkMetal', createBeveledBox(0.32, 0.28, 0.16, 0.02, 0.01), { pos: [0, 0.86, -2.50] });
+  for (const sx of [-0.10, 0.10]) {
+    root.addStraightPipe('Chrome_Mirror', [sx, 0.72, -2.44], [sx, 0.94, -2.62], 0.016, 6);
+  }
+  // Sculpted aerodynamic outboard cowling
+  const motorCowl = [
+    { z: -2.98, pts: roundedRectProfile(0.14, 0.18, 0.14, 0.96, 1.16, 1.32, 0.04) },
+    { z: -2.68, pts: roundedRectProfile(0.17, 0.22, 0.18, 0.92, 1.18, 1.38, 0.05) },
+    { z: -2.48, pts: roundedRectProfile(0.14, 0.18, 0.15, 0.94, 1.14, 1.30, 0.04) },
+  ];
+  root.add('Paint_Navy', createLoft(motorCowl));
+  root.addBox('Paint_BoatGold', 0.45, 0.045, 0.36, { pos: [0, 1.16, -2.72] });
+  root.addBox('Paint_WhiteGloss', 0.44, 0.06, 0.32, { pos: [0, 1.23, -2.72] });
+  // Lower leg, cavitation plate, skeg & torpedo gearcase
+  root.add('Engine_DarkMetal', createBeveledBox(0.12, 0.68, 0.24, 0.03, 0.01), { pos: [0, 0.62, -2.66] });
+  root.add('Engine_DarkMetal', createBeveledBox(0.28, 0.03, 0.34, 0.02, 0.008), { pos: [0, 0.42, -2.68] });
+  root.add('Engine_DarkMetal', createBeveledBox(0.03, 0.20, 0.18, 0.01, 0.005), { pos: [0, 0.16, -2.66] });
+  root.addCyl('Engine_DarkMetal', 0.065, 0.055, 0.36, 12, { pos: [0, 0.28, -2.70], rot: [Math.PI / 2, 0, 0] });
+  // 3-Blade Propeller
+  root.addCyl('Alloy_Rim', 0.045, 0.038, 0.10, 10, { pos: [0, 0.28, -2.92], rot: [Math.PI / 2, 0, 0] });
+  for (let i = 0; i < 3; i++) {
+    const a = (i / 3) * Math.PI * 2;
+    const bx = Math.cos(a) * 0.12;
+    const by = 0.28 + Math.sin(a) * 0.12;
+    root.add('Alloy_Rim', createBeveledBox(0.16, 0.065, 0.016, 0.02, 0.005), {
+      pos: [bx, by, -2.92],
+      rot: [0.35, 0, a],
+    });
+  }
+
+  return root;
+}
+
+// ============================================================================
+// 10. VEHICLE 8: BICICLETA URBANA HD (Andean Road/MTB Bicycle)
+// ============================================================================
+
+function buildBicicletaUrbanaHD() {
+  const root = new PartCollector('BicicletaUrbana_HD');
+
+  // --- Diamond Aluminum Frame (Top Tube, Down Tube, Seat Tube, Stays) ---
+  const headBot = [0, 0.72,  0.41];
+  const headTop = [0, 0.87,  0.37];
+  const bb      = [0, 0.35, -0.07];
+  const seatTop = [0, 0.82, -0.18];
+  const seatMid = [0, 0.78, -0.17];
+  const rearL   = [-0.062, 0.35, -0.54];
+  const rearR   = [ 0.062, 0.35, -0.54];
+
+  root.addStraightPipe('Paint_BikeEmerald', headBot, headTop, 0.023, 10); // Head tube
+  root.addStraightPipe('Paint_BikeEmerald', [0, 0.84, 0.38], seatMid, 0.018, 8); // Top tube
+  root.addStraightPipe('Paint_BikeEmerald', [0, 0.74, 0.40], bb, 0.022, 8); // Down tube
+  root.addStraightPipe('Paint_BikeEmerald', bb, seatTop, 0.019, 8); // Seat tube
+  root.addCyl('Engine_DarkMetal', 0.028, 0.028, 0.085, 10, { pos: bb, rot: [0, 0, Math.PI / 2] }); // Bottom bracket
+
+  // Chainstays & seatstays
+  root.addStraightPipe('Paint_BikeEmerald', [-0.026, 0.35, -0.07], rearL, 0.012, 6);
+  root.addStraightPipe('Paint_BikeEmerald', [ 0.026, 0.35, -0.07], rearR, 0.012, 6);
+  root.addStraightPipe('Paint_BikeEmerald', [-0.018, 0.78, -0.17], rearL, 0.010, 6);
+  root.addStraightPipe('Paint_BikeEmerald', [ 0.018, 0.78, -0.17], rearR, 0.010, 6);
+
+  // Water bottle cage & yellow sports bottle on down tube
+  root.addCyl('Paint_EcuadorYellow', 0.036, 0.036, 0.19, 10, { pos: [0, 0.58, 0.13], rot: [-0.88, 0, 0] });
+  root.addCyl('Trim_DarkPlastic', 0.022, 0.034, 0.04, 10, { pos: [0, 0.65, 0.21], rot: [-0.88, 0, 0] });
+
+  // --- Front Suspension Fork ---
+  root.add('Trim_DarkPlastic', createBeveledBox(0.13, 0.032, 0.05, 0.012, 0.006), { pos: [0, 0.71, 0.42] });
+  for (const sx of [-0.056, 0.056]) {
+    root.addStraightPipe('Chrome_Mirror',    [sx, 0.71, 0.42], [sx, 0.54, 0.475], 0.015, 8);
+    root.addStraightPipe('Trim_DarkPlastic', [sx, 0.54, 0.475], [sx, 0.35, 0.54], 0.019, 8);
+  }
+  // Fork brace arch
+  root.add('Trim_DarkPlastic', new THREE.TorusGeometry(0.058, 0.011, 5, 10, Math.PI), {
+    pos: [0, 0.54, 0.48],
+    rot: [0.30, 0, 0],
+  });
+
+  // --- Stem, Riser Handlebars, Grips, Brake Levers & LED Bike Light ---
+  root.addStraightPipe('Trim_DarkPlastic', headTop, [0, 0.96, 0.35], 0.016, 8);
+  root.addStraightPipe('Trim_DarkPlastic', [0, 0.96, 0.35], [0, 0.98, 0.41], 0.017, 8);
+  root.addTube('Trim_DarkPlastic', [
+    [-0.32, 1.00, 0.35], [-0.12, 0.99, 0.40], [0, 0.98, 0.41], [0.12, 0.99, 0.40], [0.32, 1.00, 0.35],
+  ], 0.012, 14, 6);
+  for (const sx of [-1, 1]) {
+    root.addCyl('Rubber_Tire', 0.017, 0.017, 0.12, 8, {
+      pos: [sx * 0.27, 1.00, 0.365],
+      rot: [0, sx * 0.22, Math.PI / 2],
+    });
+    // Brake levers
+    root.addStraightPipe('Alloy_Rim', [sx * 0.18, 0.99, 0.40], [sx * 0.27, 0.97, 0.41], 0.006, 5);
+  }
+  // Front handlebar LED headlight
+  const headNode = root.child('Headlights');
+  root.addCyl('Trim_DarkPlastic', 0.024, 0.024, 0.075, 10, { pos: [0, 1.02, 0.43], rot: [Math.PI / 2, 0, 0] });
+  headNode.addCyl('Emissive_Headlight', 0.021, 0.021, 0.016, 10, { pos: [0, 1.02, 0.47], rot: [Math.PI / 2, 0, 0] });
+
+  // --- Contoured Saddle + Seatpost ---
+  root.addStraightPipe('Alloy_Rim', seatTop, [0, 0.97, -0.215], 0.013, 8);
+  root.addCyl('Trim_DarkPlastic', 0.022, 0.022, 0.026, 8, { pos: seatTop });
+  const saddleStations = [
+    { z: -0.34, pts: roundedRectProfile(0.068, 0.074, 0.060, 0.97, 0.99, 1.01, 0.015) },
+    { z: -0.22, pts: roundedRectProfile(0.044, 0.048, 0.038, 0.97, 0.99, 1.005, 0.012) },
+    { z: -0.09, pts: roundedRectProfile(0.018, 0.022, 0.016, 0.975, 0.99, 1.00, 0.008) },
+  ];
+  root.add('Seat_BlackLeather', createLoft(saddleStations));
+
+  // --- Chainring + Crankset + Pedals + Chain + Rear Cassette ---
+  root.addCyl('Alloy_Rim', 0.095, 0.095, 0.008, 16, { pos: [0.052, 0.35, -0.07], rot: [0, 0, Math.PI / 2] });
+  root.addCyl('Engine_DarkMetal', 0.068, 0.068, 0.010, 12, { pos: [0.052, 0.35, -0.07], rot: [0, 0, Math.PI / 2] });
+  // Right crank down-forward, left crank up-back
+  root.addStraightPipe('Engine_DarkMetal', [ 0.062, 0.35, -0.07], [ 0.068, 0.21,  0.03], 0.011, 6);
+  root.addStraightPipe('Engine_DarkMetal', [-0.062, 0.35, -0.07], [-0.068, 0.49, -0.17], 0.011, 6);
+  // Platform pedals + amber reflectors
+  root.add('Trim_DarkPlastic', createBeveledBox(0.095, 0.022, 0.085, 0.008, 0.004), { pos: [ 0.115, 0.21,  0.03] });
+  root.add('Trim_DarkPlastic', createBeveledBox(0.095, 0.022, 0.085, 0.008, 0.004), { pos: [-0.115, 0.49, -0.17] });
+  root.addBox('Emissive_Amber', 0.05, 0.012, 0.012, { pos: [ 0.115, 0.21,  0.075] });
+  root.addBox('Emissive_Amber', 0.05, 0.012, 0.012, { pos: [-0.115, 0.49, -0.215] });
+  // Chain runs + rear cassette
+  root.addStraightPipe('Engine_DarkMetal', [0.052, 0.44, -0.07], [0.044, 0.40, -0.54], 0.006, 5);
+  root.addStraightPipe('Engine_DarkMetal', [0.052, 0.26, -0.07], [0.044, 0.30, -0.54], 0.006, 5);
+  root.addCyl('Alloy_Rim', 0.052, 0.052, 0.024, 12, { pos: [0.042, 0.35, -0.54], rot: [0, 0, Math.PI / 2] });
+
+  // --- Rear Pannier Rack + Rear Safety Taillight ---
+  for (const sx of [-0.072, 0.072]) {
+    root.addStraightPipe('Trim_DarkPlastic', [sx, 0.74, -0.34], [sx, 0.74, -0.74], 0.008, 6);
+    root.addStraightPipe('Trim_DarkPlastic', [sx, 0.74, -0.72], [sx * 0.88, 0.36, -0.54], 0.007, 6);
+    root.addStraightPipe('Trim_DarkPlastic', [sx, 0.74, -0.46], [sx * 0.88, 0.36, -0.54], 0.007, 6);
+    root.addStraightPipe('Trim_DarkPlastic', [sx, 0.74, -0.34], [sx * 0.45, 0.77, -0.18], 0.007, 6);
+  }
+  for (const rz of [-0.36, -0.54, -0.73]) {
+    root.addStraightPipe('Trim_DarkPlastic', [-0.072, 0.74, rz], [0.072, 0.74, rz], 0.007, 6);
+  }
+  const tailNode = root.child('Taillights');
+  tailNode.add('Emissive_Taillight', createBeveledBox(0.06, 0.032, 0.024, 0.008, 0.004), { pos: [0, 0.74, -0.755] });
+
+  // --- Slim Spoked Wheels with Rubber Tires & Disc Rotors (y = radius = 0.35) ---
+  buildSpokedTwoWheelerWheel(root, 'Wheel_FL', [0, 0.35,  0.54], {
+    radius: 0.35, tireWidth: 0.052, rimRatio: 0.84, spokeCount: 12, spokeRadius: 0.0028, hubWidth: 0.095, discRadius: 0.095, discSide: -1, caliper: true, latheSegs: 16,
+  });
+  buildSpokedTwoWheelerWheel(root, 'Wheel_RL', [0, 0.35, -0.54], {
+    radius: 0.35, tireWidth: 0.052, rimRatio: 0.84, spokeCount: 12, spokeRadius: 0.0028, hubWidth: 0.11, discRadius: 0.095, discSide: -1, caliper: true, latheSegs: 16,
+  });
+
+  return root;
+}
+
+// ============================================================================
 // 8. GLTF 2.0 BINARY (.GLB) SERIALIZER
 // ============================================================================
 
@@ -1288,6 +1899,9 @@ const vehicles = [
   buildChivaRumberaHD(),
   buildHelicopteroTricolorHD(),
   buildCocheMaderaHD(),
+  buildMotoEcuatorianaHD(),
+  buildLanchaCosteraHD(),
+  buildBicicletaUrbanaHD(),
 ];
 
 const { glb, stats, materialCount, nodeCount } = exportCollectorsToGLB(vehicles);
