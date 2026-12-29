@@ -7,10 +7,10 @@ import {
   Sparkles,
   Trophy,
   Wind,
-  X,
   type LucideIcon,
 } from 'lucide-react';
 import type { QuickEmoteId } from '../game/types';
+import { RadialWheel } from './ui/RadialWheel';
 
 export interface EmoteOption {
   id: QuickEmoteId;
@@ -36,62 +36,17 @@ interface EmoteWheelModalProps {
   onClose: () => void;
 }
 
-/**
- * 8-slot radial emote/dance selector wheel with 100% Ecuadorian moves and crisp vector icons.
- */
+/** Rueda de gestos y bailes ecuatorianos (misma rueda compartida que los vehículos). */
 export function EmoteWheelModal({ open, onSelect, onClose }: EmoteWheelModalProps) {
-  if (!open) return null;
-
-  const radius = 104;
-
   return (
-    <div
-      className="fixed inset-0 z-40 pointer-events-auto flex items-center justify-center bg-black/35 backdrop-blur-[2px]"
-      onClick={onClose}
-      role="dialog"
-      aria-label="Selector de emotes y bailes"
-    >
-      <div
-        className="relative w-[276px] h-[276px] rounded-full bg-slate-950/75 border-2 border-amber-400/50 shadow-2xl flex items-center justify-center"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <button
-          type="button"
-          onClick={onClose}
-          className="w-14 h-14 rounded-full bg-slate-900 border-2 border-white/30 text-white flex items-center justify-center hover:bg-slate-800 shadow-lg"
-          aria-label="Cerrar rueda de emotes"
-        >
-          <X className="w-6 h-6" />
-        </button>
-
-        {EMOTE_WHEEL_OPTIONS.map((opt, idx) => {
-          const Icon = opt.icon;
-          const angle = (idx / EMOTE_WHEEL_OPTIONS.length) * Math.PI * 2 - Math.PI / 2;
-          const x = Math.cos(angle) * radius;
-          const y = Math.sin(angle) * radius;
-          return (
-            <button
-              key={opt.id}
-              type="button"
-              onClick={() => {
-                onSelect(opt.id);
-                onClose();
-              }}
-              className="absolute w-16 h-16 -ml-8 -mt-8 rounded-full bg-slate-900/95 border-2 flex flex-col items-center justify-center gap-1 shadow-lg hover:scale-110 active:scale-95 transition-transform"
-              style={{
-                left: `calc(50% + ${x}px)`,
-                top: `calc(50% + ${y}px)`,
-                borderColor: opt.color,
-              }}
-            >
-              <Icon className="w-5 h-5" style={{ color: opt.color }} aria-hidden="true" />
-              <span className="text-[9px] font-black uppercase tracking-tight text-white leading-none">
-                {opt.label}
-              </span>
-            </button>
-          );
-        })}
-      </div>
-    </div>
+    <RadialWheel
+      open={open}
+      title="Gestos"
+      label="Selector de emotes y bailes"
+      options={EMOTE_WHEEL_OPTIONS}
+      onSelect={onSelect}
+      onClose={onClose}
+      radius={108}
+    />
   );
 }

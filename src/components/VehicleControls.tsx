@@ -2,6 +2,8 @@ import { useEffect, useRef } from 'react';
 import { BellRing, Footprints, Gauge, Hand, Megaphone, Radio, Zap } from 'lucide-react';
 import type { EcuadorVehicleKind } from '../game/engine/openWorldTraffic';
 import type { VehicleGear } from '../game/types';
+import { Button } from './ui';
+import type { CSSProperties } from 'react';
 
 const GEARS: readonly VehicleGear[] = ['R', 1, 2, 3, 4];
 
@@ -68,32 +70,27 @@ export function VehicleControls({ vehicle, touch, gear = 2, radioLabel, onInput,
   const hornLabel = bike ? 'Timbre' : 'Bocina';
   const HornIcon = bike ? BellRing : Megaphone;
 
-  const gearButtonClass = (g: VehicleGear, active: boolean) =>
-    active
-      ? g === 'R'
-        ? 'bg-rose-500 text-white border-rose-200 shadow-md'
-        : g === 4
-          ? 'bg-amber-400 text-slate-950 border-amber-100 shadow-md'
-          : 'bg-sky-400 text-slate-950 border-sky-100 shadow-md'
-      : 'bg-slate-950/75 text-white/80 hover:bg-slate-800 border-white/15';
+  const gearAccent = (g: VehicleGear) => (g === 'R' ? 'var(--ec-red)' : g === 4 ? 'var(--ec-yellow)' : '#38bdf8');
+  const gearStyle = (g: VehicleGear) => ({ '--gear-accent': gearAccent(g) }) as CSSProperties;
 
   if (!touch) {
     return (
       <div className="pointer-events-auto flex items-center gap-1.5 flex-wrap justify-center">
         {onSetGear && (
           <div
-            className="flex items-center gap-1 px-1.5 py-1 rounded-xl bg-slate-950/80 border border-white/20 shadow-lg"
+            className="gearbox"
             role="group"
             aria-label="Selector de marchas (Q/E)"
             title="Cambiar marcha (Q / E)"
           >
-            <Gauge className="w-3.5 h-3.5 text-amber-300 ml-0.5 mr-0.5" />
+            <Gauge className="w-4 h-4 text-[var(--ec-yellow)] mx-1" aria-hidden="true" />
             {GEARS.map((g) => (
               <button
                 key={String(g)}
                 type="button"
                 onClick={() => onSetGear(g)}
-                className={`w-7 h-6 rounded-lg border text-[11px] font-mono-num font-black transition active:scale-95 ${gearButtonClass(g, gear === g)}`}
+                className={`gearbox-btn w-9 h-9 ${gear === g ? 'is-on' : ''}`}
+                style={gearStyle(g)}
                 aria-pressed={gear === g}
                 aria-label={g === 'R' ? 'Reversa' : `Marcha ${g}`}
               >
@@ -102,28 +99,23 @@ export function VehicleControls({ vehicle, touch, gear = 2, radioLabel, onInput,
             ))}
           </div>
         )}
-        <button type="button" {...hold('gas')} className="game-btn game-btn-gold text-xs px-3 py-1.5 flex items-center gap-1">
-          <Gauge className="w-3.5 h-3.5" />
-          <span>{gasLabel} / Turbo (Shift)</span>
-        </button>
-        <button type="button" {...hold('brake')} className="game-btn game-btn-blue text-xs px-3 py-1.5 flex items-center gap-1">
-          <Hand className="w-3.5 h-3.5" />
-          <span>{brakeLabel} (Espacio)</span>
-        </button>
-        <button type="button" onClick={onHorn} className="game-btn game-btn-emerald text-xs px-3 py-1.5 flex items-center gap-1">
-          <HornIcon className="w-3.5 h-3.5" />
-          <span>{hornLabel} (H)</span>
-        </button>
+        <Button variant="primary" size="sm" icon={Gauge} {...hold('gas')}>
+          {gasLabel} / Turbo <kbd className="font-mono-num text-[12px] opacity-70">Shift</kbd>
+        </Button>
+        <Button variant="dark" size="sm" icon={Hand} {...hold('brake')}>
+          {brakeLabel} <kbd className="font-mono-num text-[12px] opacity-70">Espacio</kbd>
+        </Button>
+        <Button variant="success" size="sm" icon={HornIcon} onClick={onHorn}>
+          {hornLabel} <kbd className="font-mono-num text-[12px] opacity-70">H</kbd>
+        </Button>
         {onNextRadio && (
-          <button type="button" onClick={onNextRadio} className="game-btn game-btn-blue text-xs px-3 py-1.5 flex items-center gap-1">
-            <Radio className="w-3.5 h-3.5" />
-            <span>{radioLabel ?? 'Radio'} (R)</span>
-          </button>
+          <Button variant="info" size="sm" icon={Radio} onClick={onNextRadio}>
+            {radioLabel ?? 'Radio'} <kbd className="font-mono-num text-[12px] opacity-70">R</kbd>
+          </Button>
         )}
-        <button type="button" onClick={onExit} className="game-btn game-btn-crimson text-xs px-3 py-1.5 flex items-center gap-1">
-          <Footprints className="w-3.5 h-3.5" />
-          <span>Bajarse (F)</span>
-        </button>
+        <Button variant="danger" size="sm" icon={Footprints} onClick={onExit}>
+          Bajarse <kbd className="font-mono-num text-[12px] opacity-70">F</kbd>
+        </Button>
       </div>
     );
   }
@@ -132,11 +124,11 @@ export function VehicleControls({ vehicle, touch, gear = 2, radioLabel, onInput,
     <div className="pointer-events-auto flex flex-col items-end gap-1.5">
       {onSetGear && (
         <div
-          className="flex items-center gap-1 px-1.5 py-1 rounded-xl bg-slate-950/80 border border-white/25 shadow-xl"
+          className="gearbox"
           role="group"
           aria-label="Selector de marchas"
         >
-          <Gauge className="w-3.5 h-3.5 text-amber-300 mx-0.5" />
+          <Gauge className="w-4 h-4 text-[var(--ec-yellow)] mx-1" aria-hidden="true" />
           {GEARS.map((g) => (
             <button
               key={String(g)}
@@ -146,7 +138,8 @@ export function VehicleControls({ vehicle, touch, gear = 2, radioLabel, onInput,
                 e.stopPropagation();
                 onSetGear(g);
               }}
-              className={`w-10 h-8 rounded-lg border text-xs font-mono-num font-black transition active:scale-95 ${gearButtonClass(g, gear === g)}`}
+              className={`gearbox-btn w-10 h-9 ${gear === g ? 'is-on' : ''}`}
+              style={gearStyle(g)}
               aria-pressed={gear === g}
               aria-label={g === 'R' ? 'Reversa' : `Marcha ${g}`}
             >
@@ -160,7 +153,7 @@ export function VehicleControls({ vehicle, touch, gear = 2, radioLabel, onInput,
       <button
         type="button"
         onClick={onExit}
-        className="touch-btn absolute left-0 top-1 w-12 h-12 border-rose-300/80 text-rose-100"
+        className="touch-btn absolute left-0 top-1 w-12 h-12 !border-[var(--ec-red)] text-rose-100"
         aria-label="Bajarse"
       >
         <Footprints className="w-4 h-4" />
@@ -175,7 +168,7 @@ export function VehicleControls({ vehicle, touch, gear = 2, radioLabel, onInput,
           e.stopPropagation();
           onHorn();
         }}
-        className="touch-btn absolute left-[58px] top-1 w-12 h-12 border-emerald-300/80 text-emerald-200"
+        className="touch-btn absolute left-[58px] top-1 w-12 h-12 !border-[#34d399] text-emerald-200"
         aria-label={hornLabel}
       >
         <HornIcon className="w-4 h-4" />
@@ -186,7 +179,7 @@ export function VehicleControls({ vehicle, touch, gear = 2, radioLabel, onInput,
       <button
         type="button"
         {...hold('gas')}
-        className="touch-btn absolute left-[116px] top-1 w-12 h-12 bg-gradient-to-br from-orange-500 to-amber-400 border-amber-100 text-slate-950"
+        className="touch-btn absolute left-[116px] top-1 w-12 h-12 !bg-[#fb923c] !border-[var(--ink)] text-[var(--ink)]"
         aria-label="Turbo"
       >
         <Zap className="w-5 h-5 fill-current" />
@@ -198,7 +191,7 @@ export function VehicleControls({ vehicle, touch, gear = 2, radioLabel, onInput,
         <button
           type="button"
           onClick={onNextRadio}
-          className="touch-btn absolute right-0 top-1 w-12 h-12 border-sky-300/80 text-sky-200"
+          className="touch-btn absolute right-0 top-1 w-12 h-12 !border-[#38bdf8] text-sky-200"
           aria-label="Radio"
         >
           <Radio className="w-4 h-4" />
@@ -210,25 +203,25 @@ export function VehicleControls({ vehicle, touch, gear = 2, radioLabel, onInput,
       <button
         type="button"
         {...hold('brake')}
-        className="absolute left-4 bottom-1 w-24 h-16 rounded-xl bg-gradient-to-b from-slate-700 via-slate-800 to-slate-950 border-2 border-rose-400/80 shadow-xl flex flex-col items-center justify-center gap-0.5 active:scale-95 active:brightness-125 text-rose-200"
+        className="pedal pedal-brake absolute left-4 bottom-1 w-24 h-16"
         aria-label={brakeLabel}
       >
-        <div className="w-16 h-1 rounded-full bg-white/25" />
-        <span className="text-[10px] font-black uppercase tracking-wider">{brakeLabel}</span>
-        <div className="w-16 h-1 rounded-full bg-white/25" />
+        <span className="pedal-grip" aria-hidden="true" />
+        <span>{brakeLabel}</span>
+        <span className="pedal-grip" aria-hidden="true" />
       </button>
 
       {/* Realistic Gas / Accelerator Pedal (tall vertical aluminum pedal) */}
       <button
         type="button"
         {...hold('gas')}
-        className="absolute right-1 bottom-1 w-20 h-24 rounded-xl bg-gradient-to-b from-amber-300 via-amber-400 to-amber-600 border-2 border-amber-100 shadow-2xl flex flex-col items-center justify-center gap-1 active:scale-95 active:brightness-110 text-slate-950"
+        className="pedal pedal-gas absolute right-1 bottom-1 w-20 h-24"
         aria-label={gasLabel}
       >
-        <div className="w-12 h-1 rounded-full bg-slate-950/35" />
-        <Gauge className="w-6 h-6" />
-        <span className="text-[10px] font-black uppercase tracking-wider leading-none">{gasLabel}</span>
-        <div className="w-12 h-1 rounded-full bg-slate-950/35" />
+        <span className="pedal-grip" aria-hidden="true" />
+        <Gauge className="w-6 h-6" aria-hidden="true" />
+        <span>{gasLabel}</span>
+        <span className="pedal-grip" aria-hidden="true" />
       </button>
       </div>
     </div>

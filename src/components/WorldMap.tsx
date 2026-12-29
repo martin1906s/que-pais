@@ -182,8 +182,8 @@ export function WorldMap({ world, onFastTravel }: WorldMapProps) {
         </svg>
       </button>
       {open && (
-        <div className="fixed inset-0 z-[60] pointer-events-auto flex gap-3 p-3 bg-slate-950/90" role="dialog" aria-label="Mapa del Ecuador">
-          <svg viewBox={`${WORLD_BOUNDS.minX} ${WORLD_BOUNDS.minZ} ${WIDTH} ${HEIGHT}`} className="flex-1 min-w-0 h-full rounded-lg">
+        <div className="modal-backdrop fixed inset-0 z-[60] pointer-events-auto flex gap-3 p-3 bg-black/90 safe-hud" role="dialog" aria-label="Mapa del Ecuador">
+          <svg viewBox={`${WORLD_BOUNDS.minX} ${WORLD_BOUNDS.minZ} ${WIDTH} ${HEIGHT}`} className="flex-1 min-w-0 h-full rounded-[10px] border-2 border-white/85 shadow-[3px_3px_0_rgba(0,0,0,0.9)] bg-[#0f1a12]">
             <Terrain roadWidth={12} />
             {WORLD_VENUES.map((v) => {
               const seen = world.visited.includes(v.id);
@@ -212,10 +212,10 @@ export function WorldMap({ world, onFastTravel }: WorldMapProps) {
             ))}
           </svg>
           <div className="w-52 flex flex-col gap-1.5 overflow-y-auto">
-            <button type="button" onClick={() => setOpen(false)} className="floating-glass px-3 py-2 rounded-full text-sm font-black text-sky-300">
+            <button type="button" onClick={() => setOpen(false)} className="poster-btn poster-btn-paper h-11 px-3 text-[16px] shrink-0" autoFocus>
               Cerrar mapa
             </button>
-            <p className="text-[11px] text-slate-300 px-1">
+            <p className="text-[12px] text-white/75 px-1 font-semibold">
               Viaje rápido a lugares visitados ({world.visited.length}/{WORLD_VENUES.length})
             </p>
             {WORLD_VENUES.filter((v) => world.visited.includes(v.id)).map((v) => (
@@ -223,8 +223,8 @@ export function WorldMap({ world, onFastTravel }: WorldMapProps) {
                 key={v.id}
                 type="button"
                 onClick={() => travel(v.id)}
-                className="floating-glass px-3 py-1.5 rounded-lg text-left text-[12px] font-bold"
-                style={{ color: COLORS[v.region] }}
+                className="poster-panel shrink-0 min-h-10 px-3 py-1.5 text-left text-[13px] font-bold border-l-[6px] active:translate-x-[2px] active:translate-y-[2px]"
+                style={{ borderLeftColor: COLORS[v.region] }}
               >
                 {v.name}
                 {world.venueId === v.id && ' · aquí'}
