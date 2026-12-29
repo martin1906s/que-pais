@@ -57,6 +57,17 @@ import { WorldMap } from './WorldMap';
 import { Button, HudChip, Modal } from './ui';
 import { useOverlay } from './ui/overlayStack';
 
+/** Señal de PARE (octágono rojo) para los botones de salir de las barras. */
+function StopSign() {
+  return (
+    <svg viewBox="0 0 32 32" className="hud-stop" aria-hidden="true">
+      <polygon points="10.2,1.5 21.8,1.5 30.5,10.2 30.5,21.8 21.8,30.5 10.2,30.5 1.5,21.8 1.5,10.2" fill="var(--ec-red)" stroke="#111" strokeWidth="2.5" strokeLinejoin="round" />
+      <polygon points="11.2,4.5 20.8,4.5 27.5,11.2 27.5,20.8 20.8,27.5 11.2,27.5 4.5,20.8 4.5,11.2" fill="none" stroke="#fff" strokeWidth="1.6" strokeLinejoin="round" />
+      <path d="M11.5 11.5l9 9M20.5 11.5l-9 9" stroke="#fff" strokeWidth="3" strokeLinecap="round" />
+    </svg>
+  );
+}
+
 interface GameHudProps {
   hud: HudSnapshot;
   showMinimap: boolean;
@@ -502,7 +513,7 @@ export function GameHud({
             title="Salir"
             aria-label="Salir del modo postal"
           >
-            <X />
+            <StopSign />
           </button>
         </div>
       </div>
@@ -722,7 +733,11 @@ export function GameHud({
                     aria-label={`Hora ${hud.timeOfDay.clockText}. Cambiar hora`}
                   >
                     <Clock />
-                    <span className="font-mono-num">{hud.timeOfDay.clockText}</span>
+                    <span className="hud-led">
+                      {hud.timeOfDay.clockText.split(':')[0]}
+                      <span className="hud-led-colon">:</span>
+                      {hud.timeOfDay.clockText.split(':')[1]}
+                    </span>
                   </button>
                 )}
                 {onTogglePhotoPro && (
@@ -806,7 +821,7 @@ export function GameHud({
                   title="Salir"
                   aria-label="Salir"
                 >
-                  <X />
+                  <StopSign />
                 </button>
               </div>
             </>
@@ -838,31 +853,34 @@ export function GameHud({
                   </HudChip>
                 )}
                 {vehicle && (
-                  <HudChip icon={Gauge} accent="var(--ec-yellow)">
-                    <HudChip.Value>{hud.vehicleSpeedKmh ?? 0}</HudChip.Value>
-                    <span className="text-[10px] uppercase tracking-wider text-white/60 -ml-1">km/h</span>
-                    <HudChip.Sep />
+                  <div
+                    className="taximeter"
+                    role="status"
+                    aria-label={`${hud.vehicleSpeedKmh ?? 0} kilómetros por hora, ${
+                      hud.vehicleGear === 'R' ? 'reversa' : `marcha ${hud.vehicleGear ?? 2}`
+                    }`}
+                  >
+                    {hud.freeRoamVehicle === 'taxi' && <span className="taximeter-flag">Libre</span>}
+                    <span className="taximeter-screen">
+                      <span className="taximeter-digits">{String(Math.min(999, hud.vehicleSpeedKmh ?? 0)).padStart(3, '0')}</span>
+                      <span className="taximeter-unit">km/h</span>
+                    </span>
                     <span
-                      className={`font-headline text-[15px] tracking-wide ${
-                        hud.vehicleGear === 'R' ? 'text-rose-400' : hud.vehicleGear === 4 ? 'text-[var(--ec-yellow)]' : 'text-sky-300'
-                      }`}
+                      className={`taximeter-gear ${hud.vehicleGear === 'R' ? 'is-r' : hud.vehicleGear === 4 ? 'is-top' : ''}`}
                     >
-                      {hud.vehicleGear === 'R' ? 'R' : `M${hud.vehicleGear ?? 2}`}
+                      {hud.vehicleGear === 'R' ? 'R' : hud.vehicleGear ?? 2}
                     </span>
                     {(hud.vehicleHealth ?? 100) < 95 && (
-                      <>
-                        <HudChip.Sep />
-                        <span
-                          className={`flex items-center gap-0.5 font-mono-num ${
-                            (hud.vehicleHealth ?? 100) < 55 ? 'text-rose-400' : 'text-emerald-300'
-                          }`}
-                        >
-                          <Wrench className="w-3.5 h-3.5" aria-hidden="true" />
-                          {hud.vehicleHealth}%
-                        </span>
-                      </>
+                      <span
+                        className={`taximeter-health ${
+                          (hud.vehicleHealth ?? 100) < 55 ? 'text-rose-400' : 'text-emerald-300'
+                        }`}
+                      >
+                        <Wrench className="w-3.5 h-3.5" aria-hidden="true" />
+                        {hud.vehicleHealth}%
+                      </span>
                     )}
-                  </HudChip>
+                  </div>
                 )}
                 {hud.activeGig && (
                   <HudChip icon={MapPin} accent="#34d399">
@@ -1367,7 +1385,7 @@ export function GameHud({
               title="Salir"
               aria-label="Salir del modo foto"
             >
-              <X />
+              <StopSign />
             </button>
           </div>
         </div>

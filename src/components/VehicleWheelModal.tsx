@@ -44,13 +44,14 @@ export function VehicleWheelModal({ open, current, onSelect, onClose }: VehicleW
   return (
     <RadialWheel
       open={open}
-      title="Vehículos"
+      title="¿En qué nos vamos?"
       label="Selector radial de vehículos"
       options={VEHICLE_WHEEL_OPTIONS}
       current={current}
       onSelect={onSelect}
       onClose={onClose}
-      radius={116}
+      radius={128}
+      variant="plates"
     />
   );
 }

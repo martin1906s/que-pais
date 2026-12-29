@@ -24,6 +24,25 @@ export interface RadialWheelProps<T extends string> {
   onClose: () => void;
   /** Distancia del centro a cada casilla, en px. */
   radius?: number;
+  /**
+   * `disc`: casillas redondas sobre un disco (gestos).
+   * `plates`: redondel con placas ecuatorianas y un volante al centro (vehículos).
+   */
+  variant?: 'disc' | 'plates';
+}
+
+/** Volante de carro (botón central para cerrar la rueda de vehículos). */
+function SteeringWheel() {
+  return (
+    <svg viewBox="0 0 48 48" className="wheel-steer" aria-hidden="true">
+      <circle cx="24" cy="24" r="20" fill="none" stroke="#111" strokeWidth="7" />
+      <circle cx="24" cy="24" r="20" fill="none" stroke="#2b2b2b" strokeWidth="4" />
+      <path d="M6 22h12M30 22h12M24 30v13" stroke="#111" strokeWidth="6" strokeLinecap="round" />
+      <path d="M6 22h12M30 22h12M24 30v13" stroke="#3a3a3a" strokeWidth="3" strokeLinecap="round" />
+      <circle cx="24" cy="24" r="8.5" fill="var(--ec-yellow)" stroke="#111" strokeWidth="2.5" />
+      <path d="M20.5 20.5l7 7M27.5 20.5l-7 7" stroke="#111" strokeWidth="2.6" strokeLinecap="round" />
+    </svg>
+  );
 }
 
 /**
@@ -39,13 +58,15 @@ export function RadialWheel<T extends string>({
   onSelect,
   onClose,
   radius = 112,
+  variant = 'disc',
 }: RadialWheelProps<T>) {
   const wheelRef = useRef<HTMLDivElement>(null);
   useOverlay(open, onClose, wheelRef);
 
   if (!open) return null;
 
-  const size = radius * 2 + 84;
+  const plates = variant === 'plates';
+  const size = radius * 2 + (plates ? 96 : 84);
 
   return (
     <div
@@ -57,23 +78,31 @@ export function RadialWheel<T extends string>({
         role="dialog"
         aria-modal="true"
         aria-label={label}
-        className="wheel flex items-center justify-center"
-        style={{ width: size, height: size }}
+        className={cx('wheel flex items-center justify-center', plates && 'is-plates')}
+        style={{ width: size, height: size, '--lane-r': `${radius}px` } as CSSProperties}
         onClick={(e) => e.stopPropagation()}
       >
         <span className="wheel-title sticker" aria-hidden="true">
           {title}
         </span>
 
-        <button
-          type="button"
-          onClick={onClose}
-          className="wheel-center poster-btn poster-btn-paper p-0"
-          aria-label="Cerrar"
-          autoFocus
-        >
-          <X className="w-6 h-6" aria-hidden="true" />
-        </button>
+        {plates ? (
+          <span className="wheel-island">
+            <button type="button" onClick={onClose} className="wheel-hub" aria-label="Cerrar" autoFocus>
+              <SteeringWheel />
+            </button>
+          </span>
+        ) : (
+          <button
+            type="button"
+            onClick={onClose}
+            className="wheel-center poster-btn poster-btn-paper p-0"
+            aria-label="Cerrar"
+            autoFocus
+          >
+            <X className="w-6 h-6" aria-hidden="true" />
+          </button>
+        )}
 
         {options.map((opt, idx) => {
           const Icon = opt.icon;
@@ -91,7 +120,7 @@ export function RadialWheel<T extends string>({
                 onClose();
               }}
               aria-pressed={current === undefined ? undefined : active}
-              className={cx('wheel-slot', active && 'is-on')}
+              className={cx(plates ? 'plate-slot' : 'wheel-slot', active && 'is-on')}
               style={
                 {
                   left: `calc(50% + ${x.toFixed(1)}px)`,
@@ -101,10 +130,29 @@ export function RadialWheel<T extends string>({
                 } as CSSProperties
               }
             >
-              <span className="wheel-slot-icon" aria-hidden="true">
-                <Icon />
-              </span>
-              <span className="wheel-slot-label">{opt.label}</span>
+              {plates ? (
+                <>
+                  <span className="plate-band" aria-hidden="true">
+                    Ecuador
+                  </span>
+                  <span className="plate-body">
+                    <Icon aria-hidden="true" />
+                    <span className="plate-label">{opt.label}</span>
+                  </span>
+                  {active && (
+                    <span className="plate-stamp" aria-hidden="true">
+                      En uso
+                    </span>
+                  )}
+                </>
+              ) : (
+                <>
+                  <span className="wheel-slot-icon" aria-hidden="true">
+                    <Icon />
+                  </span>
+                  <span className="wheel-slot-label">{opt.label}</span>
+                </>
+              )}
             </button>
           );
         })}

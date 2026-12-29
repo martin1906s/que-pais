@@ -2935,9 +2935,8 @@ button.stall-item:active { transform: translate(2px, 2px); box-shadow: 0 0 0 var
   --np-accent: #ffd100;
   display: inline-flex;
   align-items: center;
-  gap: 9px;
   max-width: min(360px, 100%);
-  padding: 4px 5px 4px 4px;
+  padding: 3px;
   color: var(--ink);
   text-align: left;
   background: var(--paper);
@@ -2947,19 +2946,86 @@ button.stall-item:active { transform: translate(2px, 2px); box-shadow: 0 0 0 var
   transition: transform 120ms ease-out;
   -webkit-tap-highlight-color: transparent;
 }
-.now-playing:active {
-  transform: scale(0.97);
+.now-playing-toggle {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+  padding: 0;
+  color: inherit;
+  text-align: left;
+  background: none;
+  border: 0;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: transform 120ms ease-out;
 }
-.now-playing:focus-visible {
-  outline: 2px solid var(--np-accent);
+.now-playing-toggle:active {
+  transform: scale(0.96);
+}
+.now-playing-toggle:focus-visible,
+.now-playing-action:focus-visible {
+  outline: 2px solid var(--ink);
   outline-offset: 2px;
+}
+/* Plegado: cada parte abre/cierra su ancho con grid 0fr ↔ 1fr */
+.now-playing-fold {
+  display: grid;
+  grid-template-columns: 0fr;
+  min-width: 0;
+  opacity: 0;
+  transition:
+    grid-template-columns 300ms cubic-bezier(0.2, 0.9, 0.3, 1),
+    opacity 180ms ease-out;
+}
+.now-playing-fold-inner {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  overflow: hidden;
+}
+.now-playing-fold.is-mini,
+.now-playing.is-open .now-playing-fold.is-full {
+  grid-template-columns: 1fr;
+  opacity: 1;
+}
+.now-playing.is-open .now-playing-fold.is-mini {
+  grid-template-columns: 0fr;
+  opacity: 0;
+}
+.now-playing-fold.is-full {
+  pointer-events: none;
+}
+.now-playing.is-open .now-playing-fold.is-full {
+  pointer-events: auto;
+}
+.now-playing-mini {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 10px 0 8px;
+  white-space: nowrap;
+}
+.now-playing-mini-title {
+  max-width: 118px;
+  overflow: hidden;
+  font-family: var(--font-headline);
+  font-size: 14px;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  text-overflow: ellipsis;
+}
+.now-playing-chev {
+  width: 12px;
+  height: 12px;
+  margin-left: 1px;
+  stroke-width: 3;
 }
 .now-playing-disc {
   position: relative;
   display: grid;
   place-items: center;
-  width: 38px;
-  height: 38px;
+  width: 32px;
+  height: 32px;
   flex-shrink: 0;
   border-radius: 50%;
   background:
@@ -2994,7 +3060,10 @@ button.stall-item:active { transform: translate(2px, 2px); box-shadow: 0 0 0 var
   display: flex;
   flex-direction: column;
   min-width: 0;
+  max-width: 270px;
+  padding: 1px 4px 1px 9px;
   line-height: 1.1;
+  white-space: nowrap;
 }
 .now-playing-kicker {
   display: inline-flex;
@@ -3058,7 +3127,8 @@ button.stall-item:active { transform: translate(2px, 2px); box-shadow: 0 0 0 var
   width: 30px;
   height: 30px;
   flex-shrink: 0;
-  margin-left: 2px;
+  margin: 0 1px 0 4px;
+  padding: 0;
   color: var(--ink);
   background: var(--np-accent);
   border: 2px solid var(--ink);
@@ -3067,18 +3137,28 @@ button.stall-item:active { transform: translate(2px, 2px); box-shadow: 0 0 0 var
 .now-playing-action svg {
   fill: currentColor;
 }
+.now-playing-action {
+  cursor: pointer;
+  transition: transform 120ms ease-out;
+}
+.now-playing-action:active {
+  transform: scale(0.9);
+}
 @media (prefers-reduced-motion: reduce) {
   .now-playing-disc,
   .now-playing.is-playing .now-playing-eq i,
   .now-playing-title {
     animation: none;
   }
+  .now-playing-fold {
+    transition: opacity 120ms linear;
+  }
   .now-playing.is-playing .now-playing-eq i {
     transform: scaleY(0.8);
   }
 }
 /* En celulares la barra queda solo con íconos para que quepa entera (salir incluido). */
-@media (max-width: 900px) {
+@media (max-width: 1060px) {
   .hud-dock-label {
     display: none;
   }
@@ -3397,4 +3477,328 @@ button.hud-chip:active { transform: translate(2px, 2px); box-shadow: 1px 1px 0 r
 .pedal-brake { color: #fff; background: #2a2a2a; }
 @media (prefers-reduced-motion: reduce) {
   .pedal, .gearbox-btn { transition: none; }
+}
+
+/* ── Rueda de vehículos: redondel con placas ecuatorianas ───────────── */
+.wheel.is-plates {
+  background:
+    radial-gradient(circle, rgba(255, 255, 255, 0.05) 0 1px, transparent 1.5px) 0 0 / 9px 9px,
+    #2a2a2a;
+  box-shadow:
+    inset 0 0 0 2px rgba(255, 255, 255, 0.85),
+    inset 0 0 0 7px #2a2a2a,
+    inset 0 0 0 9px var(--ec-yellow),
+    5px 5px 0 rgba(0, 0, 0, 0.9);
+}
+/* Línea de carril discontinua por donde «circulan» las placas */
+.wheel.is-plates::before {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: calc(var(--lane-r) * 2);
+  height: calc(var(--lane-r) * 2);
+  transform: translate(-50%, -50%);
+  border: 3px dashed rgba(255, 255, 255, 0.4);
+  border-radius: 50%;
+  pointer-events: none;
+}
+/* Isla central con bordillo rojo y blanco */
+.wheel-island {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 104px;
+  height: 104px;
+  border-radius: 50%;
+  background: repeating-conic-gradient(var(--ec-red) 0 15deg, #fff 15deg 30deg);
+  border: 2px solid var(--ink);
+  box-shadow: 2px 2px 0 rgba(0, 0, 0, 0.9);
+}
+.wheel-island::before {
+  content: '';
+  position: absolute;
+  inset: 6px;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at 30% 30%, #5fbf4a, #2f8a2a 70%);
+  border: 2px solid var(--ink);
+}
+.wheel-hub {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  padding: 0;
+  background: none;
+  border: 0;
+  border-radius: 50%;
+  cursor: pointer;
+  transition: transform 160ms ease-out;
+}
+.wheel-steer { width: 64px; height: 64px; filter: drop-shadow(2px 2px 0 rgba(0, 0, 0, 0.7)); }
+@media (hover: hover) and (pointer: fine) {
+  .wheel-hub:hover { transform: rotate(-25deg); }
+}
+.wheel-hub:active { transform: rotate(-45deg) scale(0.94); }
+.wheel-hub:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+
+.plate-slot {
+  --slot-accent: var(--ec-yellow);
+  position: absolute;
+  width: 76px;
+  height: 46px;
+  margin: -23px 0 0 -38px;
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  color: var(--ink);
+  background: #f4f2ea;
+  border: 2px solid var(--ink);
+  border-radius: 6px;
+  box-shadow:
+    inset 0 0 0 1.5px #fff,
+    2px 2px 0 rgba(0, 0, 0, 0.9);
+  cursor: pointer;
+  animation: wheelSlotIn 280ms cubic-bezier(0.2, 0.9, 0.3, 1.3) backwards;
+  animation-delay: calc(60ms + var(--i, 0) * 22ms);
+  transition: transform 120ms ease-out;
+}
+/* Tornillos de la placa */
+.plate-slot::before,
+.plate-slot::after {
+  content: '';
+  position: absolute;
+  bottom: 4px;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: #9a978e;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.35);
+}
+.plate-slot::before { left: 4px; }
+.plate-slot::after { right: 4px; }
+.plate-band {
+  display: block;
+  height: 12px;
+  font-family: var(--font-headline);
+  font-size: 8.5px;
+  line-height: 12px;
+  letter-spacing: 0.32em;
+  text-transform: uppercase;
+  text-align: center;
+  padding-left: 0.32em;
+  color: var(--ink);
+  background: var(--slot-accent);
+  border-bottom: 1.5px solid var(--ink);
+  border-radius: 4px 4px 0 0;
+}
+.plate-body {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  padding: 0 5px;
+}
+.plate-body > svg { width: 13px; height: 13px; flex-shrink: 0; stroke-width: 2.5; }
+.plate-label {
+  min-width: 0;
+  overflow: hidden;
+  font-family: var(--font-headline);
+  font-size: 14px;
+  line-height: 1;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+@media (hover: hover) and (pointer: fine) {
+  .plate-slot:hover { transform: translateY(-2px) rotate(-2deg); }
+}
+.plate-slot:active { transform: scale(0.94); }
+.plate-slot:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+.plate-slot.is-on {
+  background: #fff8d6;
+  box-shadow:
+    inset 0 0 0 1.5px #fff,
+    0 0 0 3px var(--ec-yellow),
+    2px 2px 0 3px rgba(0, 0, 0, 0.9);
+}
+.plate-stamp {
+  position: absolute;
+  right: -10px;
+  top: -9px;
+  z-index: 1;
+  padding: 1px 4px 0;
+  font-family: var(--font-headline);
+  font-size: 10px;
+  line-height: 13px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #fff;
+  background: var(--ec-red);
+  border: 1.5px solid var(--ink);
+  border-radius: 3px;
+  box-shadow: 1px 1px 0 var(--ink);
+  transform: rotate(8deg);
+}
+/* Pantallas bajas: la rueda se encoge un poco para caber entera */
+@media (max-height: 400px) {
+  .wheel.is-plates { zoom: 0.9; }
+}
+
+/* ── Barra de arriba: rótulo de bus con stickers ────────────────────── */
+.hud-dock {
+  padding: 5px;
+  background:
+    radial-gradient(circle, rgba(255, 255, 255, 0.04) 0 1px, transparent 1.5px) 0 0 / 8px 8px,
+    #151515;
+  box-shadow:
+    inset 0 0 0 2px #151515,
+    inset 0 0 0 3.5px rgba(255, 209, 0, 0.75),
+    3px 3px 0 rgba(0, 0, 0, 0.85);
+}
+.hud-dock-btn {
+  font-family: var(--font-headline);
+  font-size: 15px;
+  font-weight: 400;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+/* Íconos como stickers troquelados, un poco chuecos */
+.hud-dock-btn > svg {
+  box-shadow:
+    0 0 0 2px #fff,
+    2px 2px 0 2px rgba(0, 0, 0, 0.55);
+  transform: rotate(-4deg);
+  transition: transform 160ms cubic-bezier(0.2, 0.9, 0.3, 1.4);
+}
+.hud-dock-btn:nth-child(even) > svg { transform: rotate(3deg); }
+@media (hover: hover) and (pointer: fine) {
+  .hud-dock-btn:hover > svg { transform: rotate(0deg) scale(1.08); }
+}
+.hud-dock-btn:active > svg { transform: rotate(0deg) scale(0.92); }
+/* Reloj de pantalla LED */
+.hud-led {
+  position: relative;
+  padding: 3px 6px 2px;
+  font-family: var(--font-mono);
+  font-size: 15px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: #ffb000;
+  text-shadow: 0 0 6px rgba(255, 150, 0, 0.75);
+  background: #1e1203;
+  border: 2px solid var(--ink);
+  border-radius: 6px;
+  box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.8), 0 0 0 1px rgba(255, 255, 255, 0.12);
+}
+.hud-led-colon { animation: ledBlink 1s steps(1) infinite; }
+@keyframes ledBlink { 50% { opacity: 0.15; } }
+/* Salir: señal de PARE */
+.hud-dock-btn > svg.hud-stop {
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  background: none;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  filter: drop-shadow(2px 2px 0 rgba(0, 0, 0, 0.6));
+}
+.hud-dock-btn.is-exit:active > svg.hud-stop { transform: rotate(22.5deg) scale(0.92); }
+
+/* ── Taxímetro (velocidad y marcha en vehículo) ─────────────────────── */
+.taximeter {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px;
+  background: #151515;
+  border: 2px solid var(--ink);
+  border-radius: 9px;
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.16),
+    3px 3px 0 rgba(0, 0, 0, 0.85);
+}
+.taximeter-flag {
+  padding: 3px 5px 2px;
+  font-family: var(--font-headline);
+  font-size: 12px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: #ff3b3b;
+  text-shadow: 0 0 6px rgba(255, 40, 40, 0.8);
+  background: #2a0505;
+  border: 2px solid var(--ink);
+  border-radius: 5px;
+}
+.taximeter-screen {
+  position: relative;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 3px;
+  padding: 2px 7px 1px;
+  background: #1e1203;
+  border: 2px solid var(--ink);
+  border-radius: 5px;
+  box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.8);
+}
+.taximeter-digits {
+  position: relative;
+  font-family: var(--font-mono);
+  font-size: 19px;
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: 0.06em;
+  color: #ffb000;
+  text-shadow: 0 0 7px rgba(255, 150, 0, 0.8);
+}
+/* Segmentos apagados detrás de los números, como en un display real */
+.taximeter-digits::before {
+  content: '888';
+  position: absolute;
+  inset: 0;
+  color: rgba(255, 176, 0, 0.1);
+  text-shadow: none;
+}
+.taximeter-unit {
+  font-size: 9px;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: rgba(255, 176, 0, 0.7);
+}
+.taximeter-gear {
+  display: grid;
+  place-items: center;
+  min-width: 30px;
+  height: 28px;
+  padding: 0 4px;
+  font-family: var(--font-headline);
+  font-size: 17px;
+  color: var(--ink);
+  background: #38bdf8;
+  border: 2px solid var(--ink);
+  border-radius: 50% 50% 8px 8px;
+}
+.taximeter-gear.is-r { color: #fff; background: var(--ec-red); }
+.taximeter-gear.is-top { background: var(--ec-yellow); }
+.taximeter-health {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding-right: 4px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 800;
+}
+@media (prefers-reduced-motion: reduce) {
+  .plate-slot { animation: none; }
+  .plate-slot, .wheel-hub, .hud-dock-btn > svg { transition: none; }
+  .hud-led-colon { animation: none; }
 }
