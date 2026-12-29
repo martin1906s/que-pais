@@ -11,7 +11,7 @@ import { setSettlementNightFactor } from './openWorldSettlements';
 import { surfaceAt } from './openWorldZones';
 import { CockpitInterior, type CockpitUpdateInput } from './cockpitInterior';
 import { WORLD_VENUES } from './openWorldLayout';
-import { applyVehicleTuning, buildEcuadorVehicleMesh, getVehicleDisplayName, preloadHdVehicles, type EcuadorVehicleKind, type VehicleTuningSpec } from './openWorldTraffic';
+import { applyVehicleTuning, buildEcuadorVehicleMesh, getVehicleDisplayName, preloadHdVehicles, setHdVehicleShaderWarmup, type EcuadorVehicleKind, type VehicleTuningSpec } from './openWorldTraffic';
 import { WaterFx } from './waterFx';
 import { ambientDrivingAudio } from '../ambientDrivingAudio';
 import { ecuadorRadio, type RadioStationId } from '../radio';
@@ -825,6 +825,7 @@ export class CarondeletEngine {
     preloadChullaGlb();
     preloadCoreLandmarks();
     preloadHdVehicles();
+    setHdVehicleShaderWarmup((obj) => this.renderer.compileAsync(obj, this.camera, this.scene));
     const initialLook = getSkinById(this.selectedSkinId).look;
     this.playerRig = buildAnimatedCharacter(
       initialLook,
@@ -9415,6 +9416,7 @@ export class CarondeletEngine {
 
   public dispose(): void {
     this.disposed = true;
+    setHdVehicleShaderWarmup(null);
     this.cockpitInterior?.dispose();
     this.waterFx?.dispose();
     this.closeFreeWorld();

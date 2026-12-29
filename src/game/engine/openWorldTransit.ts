@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
+import { batchStaticMeshes, markDynamic } from './staticBatch';
 
 const TRANSIT_GLB_URL = new URL('../../../assets/models/pack_transit_quito.glb', import.meta.url).href;
 
@@ -136,11 +137,17 @@ export class OpenWorldTransit {
     // 1) Build Metro de Quito surface portals + subterranean chambers + continuous tunnel + 6-car CAF Inneo MQ117 train
     for (let i = 0; i < METRO_STATIONS.length; i++) {
       const sg = this.buildMetroStation(METRO_STATIONS[i], i);
+      batchStaticMeshes(sg);
       this.metroStationGroups.push(sg);
       this.group.add(sg);
     }
-    this.group.add(this.buildSubterraneanTunnel());
+    const tunnel = this.buildSubterraneanTunnel();
+    batchStaticMeshes(tunnel);
+    this.group.add(tunnel);
     this.metroTrain = this.buildMetroTrain();
+    // Las puertas se deslizan: quedan sueltas; el resto del tren viaja como pocas mallas.
+    for (const door of this.metroDoors) markDynamic(door.mesh);
+    batchStaticMeshes(this.metroTrain);
     const startTrack = this.getStationTrackPos(this.metroStationIdx);
     this.metroX = startTrack.x;
     this.metroY = startTrack.y;

@@ -36,6 +36,25 @@ export function preloadHdVehicles(): Promise<unknown> {
   return loadHdVehiclesPack();
 }
 
+type ShaderWarmup = (obj: THREE.Object3D) => Promise<unknown>;
+let hdShaderWarmup: ShaderWarmup | null = null;
+let hdWarmed: Promise<unknown> | null = null;
+
+/**
+ * El motor registra cómo precompilar shaders (`renderer.compileAsync` con las luces de la escena).
+ * Así los carros HD se cambian cuando sus shaders ya están listos, sin congelar el juego.
+ */
+export function setHdVehicleShaderWarmup(fn: ShaderWarmup | null): void {
+  hdShaderWarmup = fn;
+  hdWarmed = null;
+}
+
+function warmHdPack(pack: THREE.Object3D): Promise<unknown> {
+  if (!hdShaderWarmup) return Promise.resolve();
+  if (!hdWarmed) hdWarmed = hdShaderWarmup(pack).catch(() => undefined);
+  return hdWarmed;
+}
+
 function disposeNonSharedObjects(objects: readonly THREE.Object3D[]): void {
   const geos = new Set<THREE.BufferGeometry>();
   const mats = new Set<THREE.Material>();
@@ -129,9 +148,10 @@ function attachHdVehicleAsync(root: THREE.Group, kind: EcuadorVehicleKind | 'kar
   if (isPolice) return;
   const nodeName = HD_VEHICLE_NODE_MAP[kind];
   if (!nodeName) return;
-  void loadHdVehiclesPack().then((pack) => {
+  void loadHdVehiclesPack().then(async (pack) => {
     const hd = pack?.getObjectByName(nodeName);
-    if (!hd) return;
+    if (!hd || !pack) return;
+    await warmHdPack(pack);
     mountHdVehicleModel(root, hd);
   });
 }
