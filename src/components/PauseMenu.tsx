@@ -44,6 +44,7 @@ interface PauseMenuProps {
   onToggleMute: () => void;
   onToggleCamera: () => void;
   onPhotoMode: () => void;
+  isFreeRoam?: boolean;
 }
 
 const CAMERA_LABELS: Record<CameraMode, { icon: LucideIcon; label: string; spoken: string }> = {
@@ -99,6 +100,7 @@ export function PauseMenu({
   onToggleMute,
   onToggleCamera,
   onPhotoMode,
+  isFreeRoam,
 }: PauseMenuProps) {
   const rootRef = useRef<HTMLDivElement>(null);
   useOverlay(true, onResume, rootRef);
@@ -235,7 +237,7 @@ export function PauseMenu({
           </button>
 
           <div className="grid grid-cols-3 gap-2">
-            <Tool icon={BookOpen} label="Resumen" onClick={() => onOpenSummary(era.id)} />
+            {!isFreeRoam && <Tool icon={BookOpen} label="Resumen" onClick={() => onOpenSummary(era.id)} />}
             <Tool icon={HelpCircle} label="Cómo jugar" onClick={onOpenHelp} />
             <Tool icon={Settings} label="Ajustes" onClick={onOpenSettings} />
             <Tool

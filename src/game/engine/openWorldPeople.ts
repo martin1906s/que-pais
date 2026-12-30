@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { disposeOwnedObject } from './assetCache';
 import { ERAS } from '../eras';
 import type { CharacterLook } from '../types';
 import { animateCharacterRig, buildAnimatedCharacter, type AnimatedCharacterRig } from './characters';
@@ -531,12 +532,7 @@ export class OpenWorldPeople {
   }
 
   dispose(): void {
-    for (const ped of this.peds) {
-      (ped.rig.shadowMesh.material as THREE.Material).dispose();
-      ped.rig.root.traverse((o) => {
-        if ((o as THREE.SkinnedMesh).isSkinnedMesh) (o as THREE.SkinnedMesh).skeleton.dispose();
-      });
-    }
+    disposeOwnedObject(this.group);
     for (const bubble of this.bubbles) {
       bubble.texture?.dispose();
       bubble.sprite.material.dispose();

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { clamp, damp } from './mathUtils';
 
 export type VehicleSurface = 'asphalt' | 'cobble' | 'dirt' | 'water' | 'air';
 
@@ -24,10 +25,6 @@ export interface ChassisSuspensionState {
   frontWheelSteerRad: number;
   brakeGlow: number;
 }
-
-const clamp = (v: number, lo: number, hi: number): number => Math.max(lo, Math.min(hi, v));
-const damp = (current: number, target: number, lambda: number, dt: number): number =>
-  current + (target - current) * (1 - Math.exp(-lambda * dt));
 
 const WHEEL_RADIUS = 0.34;
 const MAX_FRONT_STEER_RAD = 0.52;
@@ -488,6 +485,22 @@ export class VehicleVisualFx {
 
   public getState(): ChassisSuspensionState {
     return { ...this.state };
+  }
+
+  public setVisible(visible: boolean): void {
+    this.root.visible = visible;
+  }
+
+  public reset(): void {
+    for (let i = 0; i < this.skids.length; i++) this.skids[i].active = false;
+    for (let i = 0; i < this.particles.length; i++) this.particles[i].active = false;
+    this.skidMesh.visible = false;
+    this.particleMesh.visible = false;
+    this.state.pitchRad = 0;
+    this.state.rollRad = 0;
+    this.state.bounceY = 0;
+    this.state.frontWheelSteerRad = 0;
+    this.state.brakeGlow = 0.15;
   }
 
   public dispose(): void {

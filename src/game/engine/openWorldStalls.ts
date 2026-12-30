@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { disposeOwnedObject } from './assetCache';
 import { WORLD_VENUES } from './openWorldLayout';
 
 export type StallKind = 'food' | 'workshop';
@@ -155,14 +156,7 @@ export class OpenWorldStallsAndLights {
   }
 
   dispose(): void {
-    this.group.traverse((o) => {
-      const m = o as THREE.Mesh;
-      if (m.isMesh) {
-        m.geometry.dispose();
-        if (Array.isArray(m.material)) m.material.forEach((mat) => mat.dispose());
-        else m.material.dispose();
-      }
-    });
+    disposeOwnedObject(this.group);
     this.stallMeshes = [];
     this.group.removeFromParent();
   }

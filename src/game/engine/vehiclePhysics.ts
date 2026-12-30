@@ -1,4 +1,5 @@
 import type { VehicleGear } from '../types';
+import { clamp } from './mathUtils';
 
 export type DriveVehicleType = 'bike' | 'kart' | 'taxi' | 'pickup' | 'bus' | 'moto' | 'helicopter' | 'boat';
 
@@ -39,8 +40,6 @@ export interface CrashImpactResult {
   cameraTrauma: number;
   reboundSpeed: number;
 }
-
-const clamp = (v: number, lo: number, hi: number): number => Math.max(lo, Math.min(hi, v));
 
 const SPEED_MULT: Record<DriveVehicleType, number> = {
   helicopter: 5.6,

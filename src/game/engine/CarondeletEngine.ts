@@ -1,8 +1,48 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { refreshSharedTexturesForNewRenderer } from './assetCache';
+import { MotionBlurOverlay } from './motionBlurOverlay';
+import { isNearMetroStation } from './openWorldTransit';
 import { getLandmarkWalk, getPendingLandmark, landmarkLocalToWorld, LANDMARK_STEP, preloadCoreLandmarks, type LandmarkWalk } from './glbLandmarks';
 import { LandmarkNpcs } from './landmarkNpcs';
 import { OpenWorld } from './openWorld';
+import { terrainHeight } from './openWorldTerrain';
+import { SafePositionTracker } from './structureSafety';
+import { computeLandmarkCamClearance, resolveLandmarkMoveStep } from './engineCamera';
+import { checkEcuavoleySetWinner, computeEcuavoleyShot, evaluateEcuavoleyLanding } from './engineEcuavoley';
+import { buildObjectiveActorMesh, spawnRoleNpcActors } from './engineEraScene';
+import {
+  createParticlePool,
+  createProjectilePool,
+  spawnFloatingTextSprite,
+  spawnParticleBurstInPool,
+  stepParticlePool,
+  type FloatingTextItem,
+} from './engineFxPools';
+import { computeNearbyPrompt } from './engineHudBuilder';
+import {
+  ALLY_LOOKS,
+  detectSoftwareGl,
+  FALLBACK_ENEMY_LOOKS,
+  FREE_CAM_MIN_ORBIT,
+  FREE_CAM_SKY_PITCH,
+  HITCH_SECONDS,
+  LANDMARK_STEP_DOWN,
+  SCENE_LOAD_TIMEOUT_MS,
+  SUN_OFFSET,
+  SUN_SCALE,
+  type AllyActor,
+  type BonusPickup,
+  type EnemyActor,
+  type EngineCallbacks,
+  type ObjectiveActor,
+  type Particle,
+  type Projectile,
+  type RoleNpcActor,
+  type RoleNpcKind,
+} from './engineTypes';
+
+export type { EngineCallbacks };
 import { computeCrashImpact, computeSlopeGrade, stepVehicleKinematics, type DriveVehicleType } from './vehiclePhysics';
 import type { EcuadorEventKind } from './openWorldAttractions';
 import { evaluateDayNight } from './openWorldDayNight';
@@ -11,7 +51,7 @@ import { setSettlementNightFactor } from './openWorldSettlements';
 import { surfaceAt } from './openWorldZones';
 import { CockpitInterior, type CockpitUpdateInput } from './cockpitInterior';
 import { WORLD_VENUES } from './openWorldLayout';
-import { applyVehicleTuning, buildEcuadorVehicleMesh, getVehicleDisplayName, preloadHdVehicles, type EcuadorVehicleKind, type VehicleTuningSpec } from './openWorldTraffic';
+import { applyVehicleTuning, buildEcuadorVehicleMesh, getVehicleDisplayName, preloadHdVehicles, setHdVehicleShaderWarmup, type EcuadorVehicleKind, type VehicleTuningSpec } from './openWorldTraffic';
 import { WaterFx } from './waterFx';
 import { ambientDrivingAudio } from '../ambientDrivingAudio';
 import { ecuadorRadio, type RadioStationId } from '../radio';
@@ -105,217 +145,10 @@ import { buildPlazaWorld, releaseGpuBuffers, type PlazaWorldHandles } from './pl
 import { photoTexturesReady } from './photoTextures';
 import { createContactShadowTexture, createSoccerBallTexture } from './textures';
 
-export interface EngineCallbacks {
-  onPhaseChange: (phase: GamePhase, outcome: GameOutcome, stats: RunStats, eraIndex: number) => void;
-  onHudUpdate: (hud: HudSnapshot) => void;
-  onDialogueChange: (dialogue: ActiveDialogue | null) => void;
-  onProgressUnlock: (completedEra: number, score: number, stars?: number) => void;
-  onWalletChange: (deltaPlatica: number) => void;
-  onRelicFound?: (eraId: string) => void;
-  onEndlessWave?: (wave: number) => void;
-  onAchievement?: (achievementId: string) => void;
-  onDailyComplete?: () => void;
-  onToggleSummary?: () => void;
-  onSceneLoading?: (loading: boolean) => void;
-  onArcadeComplete?: (mode: 'ecuavoley' | 'coches', won: boolean, place?: number) => void;
-}
-
-interface ObjectiveActor {
-  spec: EraObjectiveSpec;
-  group: THREE.Group;
-  collected: boolean;
-  hp: number;
-  beaconRing: THREE.Mesh;
-  citizenRig?: AnimatedCharacterRig;
-}
-
-interface EnemyActor {
-  archetype: EnemyArchetype;
-  name: string;
-  rig: AnimatedCharacterRig;
-  x: number;
-  z: number;
-  vx: number;
-  vz: number;
-  homeX: number;
-  homeZ: number;
-  patrolRadius: number;
-  patrolAngle: number;
-  facing: number;
-  walkPhase: number;
-  state: 'patrol' | 'chase' | 'windup' | 'attack' | 'recover' | 'stunned';
-  stateTimer: number;
-  attackCooldown: number;
-  chargeDirX: number;
-  chargeDirZ: number;
-  telegraphRing: THREE.Mesh;
-  visionCone?: THREE.Mesh;
-  hasToken: boolean;
-  hp: number;
-  maxHp: number;
-  hpBarGroup: THREE.Group;
-  hpBarFill: THREE.Mesh;
-  hpBarMat: THREE.MeshBasicMaterial;
-  hasShield?: boolean;
-}
-
-interface AllyActor {
-  rig: AnimatedCharacterRig;
-  x: number;
-  z: number;
-  facing: number;
-  walkPhase: number;
-  life: number; // < 0 means permanent for this era (recruited citizen!)
-  bumpCooldown: number;
-  role: 'empuje' | 'distractor' | 'apoyo';
-  roleCd: number;
-}
-
-type RoleNpcKind = 'vendedor' | 'reportero' | 'musico' | 'ciudadano';
-
-interface RoleNpcActor {
-  kind: RoleNpcKind;
-  label: string;
-  rig: AnimatedCharacterRig;
-  halo: THREE.Mesh;
-  x: number;
-  z: number;
-  homeX: number;
-  homeZ: number;
-  facing: number;
-  walkPhase: number;
-  cooldown: number;
-}
-
-interface BonusPickup {
-  mesh: THREE.Mesh;
-  x: number;
-  z: number;
-  collected: boolean;
-  life: number;
-}
-
-interface Projectile {
-  active: boolean;
-  mesh: THREE.Mesh;
-  x: number;
-  y: number;
-  z: number;
-  vx: number;
-  vz: number;
-  life: number;
-  deflected?: boolean;
-}
-
-interface Particle {
-  active: boolean;
-  x: number;
-  y: number;
-  z: number;
-  vx: number;
-  vy: number;
-  vz: number;
-  life: number;
-  maxLife: number;
-  scale: number;
-  colorHex: number;
-}
-
 // Reusable scratch vectors (zero GC in hot loop)
-/** Max drop the player follows while walking down (stairs/ramps); more than this is a fall. */
-const LANDMARK_STEP_DOWN = 0.75;
 const _v1 = new THREE.Vector3();
 const _v2 = new THREE.Vector3();
 const _v3 = new THREE.Vector3();
-/** Free camera: lowest orbit pitch above the horizon, and how far below it the input goes to look straight up. */
-const FREE_CAM_MIN_ORBIT = 0.08;
-const FREE_CAM_SKY_PITCH = 1.2;
-const _dummy = new THREE.Object3D();
-const _color = new THREE.Color();
-/** Key light strength per unit of era.sunIntensity (physically based lighting, r155+). */
-const SUN_SCALE = 1.55;
-const SCENE_LOAD_TIMEOUT_MS = 20000;
-const HITCH_SECONDS = 0.25;
-/** Sun position relative to the point it lights: front-right and ~45° up for readable shadows. */
-const SUN_OFFSET = new THREE.Vector3(19, 26, 15);
-
-const FALLBACK_ENEMY_LOOKS: Record<EnemyArchetype, CharacterLook> = {
-  pipon: {
-    skinColor: 0xe0b28e,
-    coatColor: 0x4b5563,
-    pantsColor: 0x1f2430,
-    accentColor: 0xf4c430,
-    hatStyle: 'banker_hair',
-    hatColor: 0x2b241d,
-    hasMustache: true,
-    propType: 'briefcase',
-  },
-  troll: {
-    skinColor: 0xdca580,
-    coatColor: 0xd62828,
-    pantsColor: 0x232533,
-    accentColor: 0xfde047,
-    hatStyle: 'beanie',
-    hatColor: 0x14161f,
-    hasGlasses: true,
-    propType: 'megaphone',
-  },
-  contraloria: {
-    skinColor: 0xd9a786,
-    coatColor: 0x1c2541,
-    pantsColor: 0x12182b,
-    accentColor: 0xd62828,
-    hatStyle: 'military_cap',
-    hatColor: 0x1c2541,
-    hasMustache: true,
-    propType: 'shield',
-  },
-};
-
-const ALLY_LOOKS: CharacterLook[] = [
-  {
-    skinColor: 0xd9a17b,
-    coatColor: 0x1e3a8a,
-    pantsColor: 0xf5f5f4,
-    accentColor: 0xf4c430,
-    hatStyle: 'andino',
-    hatColor: 0x2b211a,
-    outfitStyle: 'poncho',
-    propType: 'flag_sign',
-  },
-  {
-    skinColor: 0xdfa984,
-    coatColor: 0xfefce8,
-    pantsColor: 0xbe123c,
-    accentColor: 0xf4c430,
-    hatStyle: 'panama',
-    hatColor: 0xf7ecd2,
-    outfitStyle: 'pollera',
-    hairStyle: 'braids',
-    propType: 'flag_sign',
-  },
-  {
-    skinColor: 0xc98b63,
-    coatColor: 0xf8fafc,
-    pantsColor: 0x1e293b,
-    accentColor: 0xd62828,
-    hatStyle: 'cap',
-    hatColor: 0x0284c7,
-    outfitStyle: 'guayabera',
-    propType: 'megaphone',
-  },
-];
-
-function detectSoftwareGl(): boolean {
-  const probeCanvas = document.createElement('canvas');
-  const gl = probeCanvas.getContext('webgl2');
-  if (!gl) return true;
-  const ext = gl.getExtension('WEBGL_debug_renderer_info');
-  const param = ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER;
-  const gpu = String(gl.getParameter(param));
-  gl.getExtension('WEBGL_lose_context')?.loseContext();
-  return /SwiftShader|llvmpipe|softpipe|Software|Basic Render/i.test(gpu);
-}
 
 export class CarondeletEngine {
   private mountEl: HTMLElement;
@@ -469,6 +302,9 @@ export class CarondeletEngine {
   private vehicleTuning: VehicleTuningSpec = { neonHex: null, spoiler: false };
   private baseEnvTarget: THREE.WebGLRenderTarget | null = null;
   private cockpitInterior: CockpitInterior | null = null;
+  private motionBlur!: MotionBlurOverlay;
+  private lastCamYaw = 0;
+  private reduceFlashes = false;
   private readonly cockpitInput: CockpitUpdateInput = {
     speedMps: 0,
     gear: 1,
@@ -493,6 +329,11 @@ export class CarondeletEngine {
   private ridingMetro = false;
   private inMetroStationId: string | null = null;
   private metroStairCooldown = 0;
+  private metroCabinX = 0;
+  private metroCabinZ = 0;
+  private metroCardValidatedStation: string | null = null;
+  private cachedOpenWorld: OpenWorld | null = null;
+  private safePosTracker = new SafePositionTracker();
   private cinematicCam = false;
   private photoMode = false;
   private photoYaw = 0.6;
@@ -619,6 +460,7 @@ export class CarondeletEngine {
   private maxComboInEra = 0;
   private isEndless = false;
   private isFreeRoam = false;
+  private storyRunActive = false;
   private relicMesh: THREE.Mesh | null = null;
   private relicCollected = false;
 
@@ -773,16 +615,15 @@ export class CarondeletEngine {
     this.scene.background = new THREE.Color(ERAS[0].skyHex);
     this.scene.fog = new THREE.FogExp2(ERAS[0].fogHex, 0.008);
 
-    const pmrem = new THREE.PMREMGenerator(this.renderer);
-    this.baseEnvTarget = pmrem.fromScene(new RoomEnvironment(), 0.04);
-    this.scene.environment = this.baseEnvTarget.texture;
-    // Unified studio IBL fill so PBR materials and water reflect naturally across all modes.
-    this.scene.environmentIntensity = 0.72;
-    pmrem.dispose();
+    this.rebuildBaseEnvironment();
+    refreshSharedTexturesForNewRenderer();
 
     this.camera = new THREE.PerspectiveCamera(46, width / height, 0.2, 240);
     this.camera.position.copy(this.camPos);
     this.camera.lookAt(this.camLook);
+    this.motionBlur = new MotionBlurOverlay();
+    this.camera.add(this.motionBlur.mesh);
+    this.scene.add(this.camera);
 
     this.hemiLight = new THREE.HemisphereLight(
       ERAS[0].hemiSkyHex,
@@ -825,6 +666,10 @@ export class CarondeletEngine {
     preloadChullaGlb();
     preloadCoreLandmarks();
     preloadHdVehicles();
+    setHdVehicleShaderWarmup((obj) => {
+      this.renderer.compile(obj, this.camera, this.scene);
+      return Promise.resolve();
+    });
     const initialLook = getSkinById(this.selectedSkinId).look;
     this.playerRig = buildAnimatedCharacter(
       initialLook,
@@ -893,11 +738,13 @@ export class CarondeletEngine {
     document.addEventListener('visibilitychange', this.handleVisibilityChange);
     this.renderer.domElement.addEventListener('pointerdown', this.handleCanvasClick);
     this.renderer.domElement.addEventListener('webglcontextlost', this.handleContextLost);
+    this.renderer.domElement.addEventListener('webglcontextrestored', this.handleContextRestored);
 
     this.resizeObserver = new ResizeObserver(() => this.handleResize());
     this.resizeObserver.observe(mountEl);
 
     this.lastTimeMs = performance.now();
+    this.installDiagnostics();
     this.emitHud(true);
     this.scheduleNextTick();
   }
@@ -1310,20 +1157,26 @@ export class CarondeletEngine {
 
   public exitMetro(): void {
     if (!this.ridingMetro || !this.openWorld) return;
+    const stopped = this.openWorld.transit.isMetroStoppedAtStation();
+    if (!stopped) {
+      this.showCallout('ESPERA A QUE EL TREN SE DETENGA EN UNA ESTACIÓN', '#F59E0B');
+      return;
+    }
     this.ridingMetro = false;
-    const st = this.openWorld.transit.nearestMetroStation();
-    const plat = this.openWorld.transit.enterMetroStation(st.id);
+    const plat = this.openWorld.transit.enterMetroStation(stopped.id);
     if (plat) {
-      this.inMetroStationId = st.id;
-      this.openWorld.activeMetroStationId = st.id;
+      this.inMetroStationId = stopped.id;
+      this.openWorld.activeMetroStationId = stopped.id;
       this.metroStairCooldown = 1.6;
       this.pFacing = plat.yaw;
+      this.playerRig.root.visible = this.cameraMode !== 'first';
       this.placeInFreeWorld(plat.x, plat.y, plat.z);
-      this.showCallout(`BAJASTE AL ANDÉN · ${st.name.toUpperCase()}`, '#38BDF8');
+      this.showCallout(`BAJASTE AL ANDÉN · ${stopped.name.toUpperCase()}`, '#38BDF8');
     } else {
-      const y = this.openWorld.groundY(st.x + 5, st.z + 5, 0);
-      this.placeInFreeWorld(st.x + 5, y, st.z + 5);
-      this.showCallout(`SALISTE EN ${st.name.toUpperCase()}`, '#38BDF8');
+      const y = this.openWorld.groundY(stopped.x + 5, stopped.z + 5, 0);
+      this.playerRig.root.visible = this.cameraMode !== 'first';
+      this.placeInFreeWorld(stopped.x + 5, y, stopped.z + 5);
+      this.showCallout(`SALISTE EN ${stopped.name.toUpperCase()}`, '#38BDF8');
     }
     this.emitHud(true);
   }
@@ -1394,20 +1247,7 @@ export class CarondeletEngine {
       this.exitMetroStationToStreet();
       return;
     }
-    if (prompt.kind === 'metro') {
-      const next = this.openWorld.transit.boardMetroAt(prompt.id);
-      if (this.freeRoamVehicle !== 'foot') this.exitFreeRoamVehicle();
-      this.openWorld.extras.cancelRace();
-      this.openWorld.soapbox.cancel();
-      this.inMetroStationId = null;
-      this.openWorld.activeMetroStationId = null;
-      this.ridingMetro = true;
-      if (this.openWorld.wanted.getStars() > 0) {
-        this.openWorld.wanted.clear();
-      }
-      this.audio.playPickup();
-      this.showCallout(`METRO SUBTERRÁNEO · PRÓXIMA: ${next.name.toUpperCase()}`, '#38BDF8');
-    } else if (prompt.kind === 'trole') {
+    if (prompt.kind === 'trole') {
       if (this.freeRoamVehicle !== 'foot') this.exitFreeRoamVehicle();
       this.openWorld.extras.cancelRace();
       this.openWorld.soapbox.cancel();
@@ -1534,16 +1374,6 @@ export class CarondeletEngine {
       this.audio.playOnomatopoeia('aplauso');
       this.spawnParticleBurst(this.px, this.py + 2, this.pz, 18, [0x38bdf8, 0x10b981], 4.2);
       this.showCallout('¡COLUMPIO DEL FIN DEL MUNDO!', '#38BDF8');
-    } else if (prompt.kind === 'glider') {
-      if (this.freeRoamVehicle !== 'foot') this.exitFreeRoamVehicle();
-      this.pvy = 15.5;
-      this.pvx = Math.sin(this.pFacing) * 16;
-      this.pvz = Math.cos(this.pFacing) * 16;
-      this.grounded = false;
-      this.gliding = true;
-      this.audio.playPickup();
-      this.spawnParticleBurst(this.px, this.py + 1.8, this.pz, 22, [0xf97316, 0xfacc15], 4.5);
-      this.showCallout('¡VUELO EN PONCHO-ALA!', '#F97316');
     } else if (prompt.kind === 'monigote') {
       if (this.openWorld.attractions.burnMonigote(prompt.id)) {
         this.walletPlatica += 100;
@@ -1661,6 +1491,14 @@ export class CarondeletEngine {
 
   private mountFreeRoamVehicle(next: 'foot' | 'bike' | 'kart' | EcuadorVehicleKind): void {
     if (!this.isFreeRoam || this.phase !== 'playing') return;
+    if (next !== 'foot' && this.openWorld) {
+      const forbid = this.openWorld.isVehicleForbiddenAt(this.px, this.pz, this.py);
+      if (forbid) {
+        this.showCallout(forbid, '#F87171');
+        void hapticTap('light');
+        return;
+      }
+    }
     if (this.ridingMetro) this.exitMetro();
     if (this.ridingTrole) this.exitTrole();
     if (next !== 'kart' && this.openWorld?.soapbox.isActive()) {
@@ -1793,10 +1631,10 @@ export class CarondeletEngine {
       this.adjustPhotoCamera(-deltaX * 0.008, deltaY * 0.006, 0);
       return;
     }
-    if (this.cameraMode === 'first') {
+    if (this.cameraMode === 'first' || this.ridingMetro) {
       this.fpYaw -= deltaX * 0.0055 * this.fpSensitivity;
       this.fpPitch = clamp(this.fpPitch - deltaY * 0.004 * this.fpSensitivity, -0.52, 0.42);
-      this.pFacing = this.fpYaw;
+      if (!this.ridingMetro) this.pFacing = this.fpYaw;
     } else if (this.cameraMode === 'free') {
       // Full 360° horizontal orbit; vertical pitch clamped strictly above the ground plane (0.08..1.48 rad)
       this.orbitYaw -= deltaX * 0.0068 * this.fpSensitivity;
@@ -1813,11 +1651,14 @@ export class CarondeletEngine {
   /** Comodidad visual: fuerza de la sacudida de cámara y destellos. */
   public setComfort(options: { shakeStrength: number; reduceFlashes: boolean }): void {
     this.shakeScale = clamp(options.shakeStrength, 0, 1);
+    this.reduceFlashes = options.reduceFlashes;
     this.world.setReduceFlashes(options.reduceFlashes);
   }
 
   public startDailyChallenge(eraIndex: number, modifier: 'first_person' | 'rain' | 'double_speed'): void {
     this.isEndless = false;
+    this.isFreeRoam = false;
+    this.storyRunActive = false;
     this.isDailyRun = true;
     this.dailyModifier = modifier;
     this.startNewGame(eraIndex, true);
@@ -1840,6 +1681,7 @@ export class CarondeletEngine {
   }
 
   public setMenuScreen(screen: 'title' | 'episodes' | 'shop'): void {
+    this.storyRunActive = false;
     if (this.openWorld) {
       this.isFreeRoam = false;
       this.loadEraScene(this.eraIndex);
@@ -1866,60 +1708,11 @@ export class CarondeletEngine {
   }
 
   private initProjectilePool(): void {
-    const geo = new THREE.OctahedronGeometry(0.3, 0);
-    const mat = new THREE.MeshStandardMaterial({
-      color: 0xfde047,
-      emissive: 0xd62828,
-      emissiveIntensity: 0.75,
-      roughness: 0.3,
-    });
-    for (let i = 0; i < 14; i++) {
-      const mesh = new THREE.Mesh(geo, mat);
-      mesh.visible = false;
-      this.scene.add(mesh);
-      this.projectiles.push({
-        active: false,
-        mesh,
-        x: 0,
-        y: 1.2,
-        z: 0,
-        vx: 0,
-        vz: 0,
-        life: 0,
-      });
-    }
+    this.projectiles.push(...createProjectilePool(this.scene, 14));
   }
 
   private initParticlePool(): THREE.InstancedMesh {
-    const capacity = 76;
-    const geo = new THREE.OctahedronGeometry(0.16, 0);
-    const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.45 });
-    const inst = new THREE.InstancedMesh(geo, mat, capacity);
-    inst.frustumCulled = false;
-    for (let i = 0; i < capacity; i++) {
-      _dummy.position.set(0, -100, 0);
-      _dummy.scale.setScalar(0.001);
-      _dummy.updateMatrix();
-      inst.setMatrixAt(i, _dummy.matrix);
-      inst.setColorAt(i, _color.setHex(0xf4c430));
-      this.particles.push({
-        active: false,
-        x: 0,
-        y: -100,
-        z: 0,
-        vx: 0,
-        vy: 0,
-        vz: 0,
-        life: 0,
-        maxLife: 0.4,
-        scale: 1,
-        colorHex: 0xf4c430,
-      });
-    }
-    inst.instanceMatrix.needsUpdate = true;
-    if (inst.instanceColor) inst.instanceColor.needsUpdate = true;
-    this.scene.add(inst);
-    return inst;
+    return createParticlePool(this.scene, this.particles, 76);
   }
 
   private spawnParticleBurst(
@@ -1930,23 +1723,16 @@ export class CarondeletEngine {
     colors: number[],
     speedBase = 4.5,
   ): void {
-    for (let i = 0; i < count; i++) {
-      const p = this.particles[this.particleCursor];
-      this.particleCursor = (this.particleCursor + 1) % this.particles.length;
-      const ang = Math.random() * Math.PI * 2;
-      const spd = speedBase * (0.45 + Math.random() * 0.85);
-      p.active = true;
-      p.x = x;
-      p.y = y;
-      p.z = z;
-      p.vx = Math.cos(ang) * spd;
-      p.vy = 2.6 + Math.random() * 3.8;
-      p.vz = Math.sin(ang) * spd;
-      p.maxLife = 0.32 + Math.random() * 0.28;
-      p.life = p.maxLife;
-      p.scale = 0.7 + Math.random() * 0.85;
-      p.colorHex = colors[i % colors.length];
-    }
+    this.particleCursor = spawnParticleBurstInPool(
+      this.particles,
+      this.particleCursor,
+      x,
+      y,
+      z,
+      count,
+      colors,
+      speedBase,
+    );
   }
 
   private clearInputs(): void {
@@ -2186,6 +1972,7 @@ export class CarondeletEngine {
 
   public startEndlessMode(): void {
     this.isFreeRoam = false;
+    this.storyRunActive = false;
     this.isEndless = true;
     const idx = ERAS.findIndex((e) => e.id === 'era_2010_30s');
     this.startNewGame(idx >= 0 ? idx : 0, true);
@@ -2196,6 +1983,7 @@ export class CarondeletEngine {
     this.isEndless = false;
     this.isDailyRun = false;
     this.dailyModifier = 'none';
+    this.storyRunActive = false;
     this.isFreeRoam = true;
     this.startNewGame(Math.max(0, ERAS.findIndex((e) => e.venue === 'carondelet')), true);
     this.showCallout('TURISMO LIBRE · RECORRE EL ECUADOR', '#38BDF8');
@@ -2230,6 +2018,10 @@ export class CarondeletEngine {
     this.petZ = z + 1.2;
     this.playerRig.root.position.set(x, y, z);
     this.playerRig.shadowMesh.position.y = 0.018;
+    this.playerRig.root.visible = this.cameraMode !== 'first' && !this.ridingMetro;
+    this.safePosTracker.reset(x, y, z);
+    this.orbitYaw = 0;
+    this.orbitPitch = 0.44;
     this.camPos.set(x, y + 9.4, z + 10.6);
     this.camLook.set(x, y + 1.8, z - 2.4);
     this.camera.position.copy(this.camPos);
@@ -2237,11 +2029,33 @@ export class CarondeletEngine {
   }
 
   private openFreeWorld(): void {
+    this.storyRunActive = false;
     this.setDialogue(null);
     this.clearEraActors();
+    // Always rebuild hero rig cleanly when entering Free Roam (e.g. from Chapters screen)
+    // so bone textures, shared weave textures, and visibility start in a guaranteed valid GPU state.
+    this.rebuildPlayerRig(this.selectedSkinId);
+    refreshSharedTexturesForNewRenderer();
     this.camera.far = 1500;
     this.camera.updateProjectionMatrix();
     (this.scene.fog as THREE.FogExp2).density = 0.0022;
+    this.ridingTrole = false;
+    this.ridingMetro = false;
+    this.inMetroStationId = null;
+    this.metroCabinX = 0;
+    this.metroCabinZ = 0;
+    this.metroCardValidatedStation = null;
+    this.cinematicCam = false;
+    this.photoMode = false;
+    this.openWorldHour = 11.2;
+    if (this.cachedOpenWorld) {
+      this.openWorld = this.cachedOpenWorld;
+      this.openWorld.resetSession();
+      this.world.setOpenWorld(new THREE.Vector3(PLAYER_SPAWN.x, this.openWorld.spawnY, PLAYER_SPAWN.z));
+      this.activeGig = null;
+      this.placeInFreeWorld(PLAYER_SPAWN.x, this.openWorld.spawnY, PLAYER_SPAWN.z);
+      return;
+    }
     const openWorld = new OpenWorld({
       scene: this.scene,
       camera: this.camera,
@@ -2310,20 +2124,29 @@ export class CarondeletEngine {
         this.emitHud(true);
       },
     });
+    this.cachedOpenWorld = openWorld;
     this.openWorld = openWorld;
     this.activeGig = null;
     this.placeInFreeWorld(PLAYER_SPAWN.x, openWorld.spawnY, PLAYER_SPAWN.z);
     this.holdSceneUntilReady(openWorld.spawnReady);
   }
 
-  private closeFreeWorld(): void {
-    if (!this.openWorld) return;
-    this.openWorld.dispose();
-    this.openWorld = null;
+  private closeFreeWorld(destroy = false): void {
+    if (this.openWorld) {
+      this.openWorld.setSuspended(true);
+      this.openWorld = null;
+    }
+    if (destroy && this.cachedOpenWorld) {
+      this.cachedOpenWorld.dispose();
+      this.cachedOpenWorld = null;
+    }
     this.activeGig = null;
     this.ridingTrole = false;
     this.ridingMetro = false;
     this.inMetroStationId = null;
+    this.metroCabinX = 0;
+    this.metroCabinZ = 0;
+    this.metroCardValidatedStation = null;
     this.cinematicCam = false;
     this.photoMode = false;
     this.dayNightSummary = null;
@@ -2332,8 +2155,13 @@ export class CarondeletEngine {
     this.renderer.toneMappingExposure = 1.06;
     this.renderer.shadowMap.enabled = !this.isSoftwareGl;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-    this.scene.environment = this.baseEnvTarget?.texture ?? null;
-    this.scene.environmentIntensity = 0.72;
+    this.setShadowsActive(!this.isSoftwareGl && this.appliedQuality !== 'media' && this.lowFpsStrikes !== -99);
+    if (!this.baseEnvTarget) this.rebuildBaseEnvironment();
+    else {
+      this.scene.environment = this.baseEnvTarget.texture;
+      this.scene.environmentIntensity = 0.72;
+    }
+    this.world.setOpenWorld(null);
     ecuadorRadio.stop();
     ambientDrivingAudio.stop();
     streetVoiceEngine.stopAll();
@@ -2370,109 +2198,7 @@ export class CarondeletEngine {
   }
 
   private buildObjectiveActor(spec: EraObjectiveSpec, era: EraDefinition, idx: number): ObjectiveActor {
-    const g = new THREE.Group();
-    let citizenRig: AnimatedCharacterRig | undefined;
-
-    const ringColor =
-      era.missionMode === 'sabotaje_corrupcion'
-        ? 0xd62828
-        : era.missionMode === 'encender_protesta'
-          ? 0xa855f7
-          : era.missionMode === 'escolta_pueblo'
-            ? 0x22c55e
-            : 0xf4c430;
-
-    const ring = new THREE.Mesh(
-      new THREE.RingGeometry(0.85, 1.18, 22),
-      new THREE.MeshBasicMaterial({
-        color: ringColor,
-        side: THREE.DoubleSide,
-        transparent: true,
-        opacity: 0.85,
-        depthWrite: false,
-      }),
-    );
-    ring.rotation.x = -Math.PI / 2;
-    ring.position.y = 0.05;
-    g.add(ring);
-
-    if (spec.shape === 'citizen') {
-      // Actual 3D Ecuadorian citizen waiting to join your protest march!
-      const look = ALLY_LOOKS[idx % ALLY_LOOKS.length];
-      citizenRig = buildAnimatedCharacter(look, 'ally', this.shadowTex, 0.98);
-      g.add(citizenRig.root);
-    } else {
-      const mainMat = new THREE.MeshStandardMaterial({
-        color: spec.color,
-        roughness: 0.34,
-        metalness: 0.3,
-        emissive: spec.color,
-        emissiveIntensity: 0.28,
-      });
-      const goldMat = new THREE.MeshStandardMaterial({
-        color: 0xf4c430,
-        roughness: 0.25,
-        metalness: 0.7,
-      });
-      const darkMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.4, metalness: 0.5 });
-
-      const bodyGroup = new THREE.Group();
-      bodyGroup.position.y = spec.shape === 'barrier' || spec.shape === 'candle' ? 0.65 : 1.08;
-      g.add(bodyGroup);
-      g.userData.bodyGroup = bodyGroup;
-
-      if (spec.shape === 'scroll') {
-        const cyl = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.85, 10), mainMat);
-        cyl.rotation.z = 0.4;
-        bodyGroup.add(cyl);
-      } else if (spec.shape === 'rail') {
-        const beam = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.26, 0.32), mainMat);
-        beam.rotation.z = 0.22;
-        bodyGroup.add(beam);
-      } else if (spec.shape === 'barrel') {
-        bodyGroup.add(new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.38, 0.9, 12), mainMat));
-      } else if (spec.shape === 'camera') {
-        bodyGroup.add(new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.46, 0.44), darkMat));
-        const lens = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.21, 0.42, 10), mainMat);
-        lens.rotation.x = Math.PI / 2;
-        lens.position.z = 0.32;
-        bodyGroup.add(lens);
-      } else if (spec.shape === 'mic') {
-        const stand = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.12, 0.9, 8), darkMat);
-        const head = new THREE.Mesh(new THREE.SphereGeometry(0.26, 10, 8), mainMat);
-        head.position.y = 0.48;
-        bodyGroup.add(stand, head);
-      } else if (spec.shape === 'candle') {
-        const base = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.55, 0.4, 8), darkMat);
-        const candle = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.2, 0.85, 10), mainMat);
-        candle.position.y = 0.55;
-        const flame = new THREE.Mesh(new THREE.OctahedronGeometry(0.2, 0), goldMat);
-        flame.position.y = 1.15;
-        bodyGroup.add(base, candle, flame);
-      } else if (spec.shape === 'barrier') {
-        const box = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.95, 0.72), mainMat);
-        const stripe = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.2, 0.76), goldMat);
-        stripe.position.y = 0.2;
-        bodyGroup.add(box, stripe);
-      } else {
-        bodyGroup.add(new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.56, 0.32), mainMat));
-        const top = new THREE.Mesh(new THREE.OctahedronGeometry(0.22, 0), goldMat);
-        top.position.y = 0.45;
-        bodyGroup.add(top);
-      }
-    }
-
-    g.position.set(spec.x, 0, spec.z);
-    this.eraActorsGroup.add(g);
-
-    return {
-      spec,
-      group: g,
-      collected: false,
-      hp: era.missionMode === 'sabotaje_corrupcion' ? 2 : 1,
-      beaconRing: ring,
-      citizenRig,
-    };
+    return buildObjectiveActorMesh(this.eraActorsGroup, this.shadowTex, spec, era, idx);
   }
 
   private spawnAlly(x: number, z: number, permanent: boolean, lookIdx = 0, partOfMinigame = false): void {
@@ -2517,7 +2243,14 @@ export class CarondeletEngine {
 
   /** True when the current run is a story chapter, which opens with its newspaper summary. */
   public isStoryRun(): boolean {
-    return !this.isFreeRoam && !this.isEndless && !this.isDailyRun && this.arcadeEraOverride === null;
+    return (
+      this.storyRunActive &&
+      !this.isFreeRoam &&
+      !this.openWorld &&
+      !this.isEndless &&
+      !this.isDailyRun &&
+      this.arcadeEraOverride === null
+    );
   }
 
   public setPet(petId: PetId): void {
@@ -2638,36 +2371,7 @@ export class CarondeletEngine {
 
   /** 1.3 Floating 3D pop-up damage / Platica / reaction text */
   private spawnFloatingText(x: number, y: number, z: number, text: string, colorHex = '#FACC15'): void {
-    if (typeof document === 'undefined') return;
-    const c = document.createElement('canvas');
-    c.width = 256;
-    c.height = 72;
-    const ctx = c.getContext('2d');
-    if (!ctx) return;
-    ctx.font = '900 34px sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.lineWidth = 7;
-    ctx.strokeStyle = '#09090b';
-    ctx.strokeText(text, 128, 36);
-    ctx.fillStyle = colorHex;
-    ctx.fillText(text, 128, 36);
-    const tex = new THREE.CanvasTexture(c);
-    tex.colorSpace = THREE.SRGBColorSpace;
-    const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false });
-    const sprite = new THREE.Sprite(mat);
-    sprite.position.set(x, y, z);
-    sprite.scale.set(2.3, 0.65, 1);
-    this.scene.add(sprite);
-    this.floatingTexts.push({ sprite, vy: 1.65, life: 0.95, maxLife: 0.95 });
-    if (this.floatingTexts.length > 14) {
-      const old = this.floatingTexts.shift();
-      if (old) {
-        this.scene.remove(old.sprite);
-        old.sprite.material.map?.dispose();
-        old.sprite.material.dispose();
-      }
-    }
+    spawnFloatingTextSprite(this.scene, this.floatingTexts, x, y, z, text, colorHex);
   }
 
   /** 2.2 Trigger nearby neighbors to cheer and react to player's cool moves */
@@ -2769,6 +2473,7 @@ export class CarondeletEngine {
   public startArcadeMode(mode: 'ecuavoley' | 'coches'): void {
     this.isEndless = false;
     this.isFreeRoam = false;
+    this.storyRunActive = false;
     this.isDailyRun = false;
     this.arcadeEraOverride = mode === 'ecuavoley' ? ARCADE_ECUAVOLEY_ERA : ARCADE_COCHES_ERA;
     this.stats = createInitialRunStats(this.difficulty, this.unlockedUpgrades);
@@ -3025,8 +2730,13 @@ export class CarondeletEngine {
     this.renderer.toneMappingExposure = 1.06;
     this.renderer.shadowMap.enabled = !this.isSoftwareGl;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-    this.scene.environment = this.baseEnvTarget?.texture ?? null;
-    this.scene.environmentIntensity = 0.72;
+    this.setShadowsActive(!this.isSoftwareGl && this.appliedQuality !== 'media' && this.lowFpsStrikes !== -99);
+    if (!this.baseEnvTarget) this.rebuildBaseEnvironment();
+    else {
+      this.scene.environment = this.baseEnvTarget.texture;
+      this.scene.environmentIntensity = 0.72;
+    }
+    this.world.setOpenWorld(null);
     // Giant walkable landmarks (Cerro Santa Ana ×3) need thinner haze so the summit stays readable.
     const fogDensity = era.venue === 'las_penas_guayaquil' ? 0.0038 : 0.0075;
     (this.scene.fog as THREE.FogExp2).density = era.isBlackoutEra ? 0.011 : fogDensity;
@@ -3037,6 +2747,7 @@ export class CarondeletEngine {
     this.blackoutCycle = 0;
     this.blackoutDark = false;
 
+    this.world.setOpenWorld(null);
     this.world.updateEraVisuals(era, this.renderer.capabilities.getMaxAnisotropy());
 
     // 1.1 Colonial church bell on historic Sierra plazas + 3.1 Plaza pigeons & Espumilla cart
@@ -3926,7 +3637,8 @@ export class CarondeletEngine {
     const warmUp = (): void => {
       window.requestAnimationFrame(() => {
         if (this.disposed || token !== this.sceneLoadToken) return;
-        void this.renderer.compileAsync(this.scene, this.camera).then(reveal, reveal);
+        this.renderer.compile(this.scene, this.camera);
+        reveal();
       });
     };
     window.setTimeout(reveal, SCENE_LOAD_TIMEOUT_MS);
@@ -3951,15 +3663,31 @@ export class CarondeletEngine {
     this.outcome = 'none';
     this.phase = 'playing';
     this.clearInputs();
-    this.loadEraScene(startEraIndex);
-    this.callbacks.onPhaseChange('playing', 'none', { ...this.stats }, this.eraIndex);
-
-    const era = this.getActiveEra();
     if (this.isFreeRoam) {
+      if (this.freeRoamVehicle !== 'foot') this.exitFreeRoamVehicle();
+      this.ridingTrole = false;
+      this.ridingMetro = false;
+      this.inMetroStationId = null;
+      this.metroCabinX = 0;
+      this.metroCabinZ = 0;
+      this.metroCardValidatedStation = null;
+      this.cinematicCam = false;
+      this.photoMode = false;
+      this.openWorldHour = 11.2;
+      this.closeFreeWorld(false);
+      this.eraIndex = clamp(startEraIndex, 0, Math.max(0, ERAS.length - 1));
+      this.clearEraActors();
+      this.playerRig.root.visible = this.cameraMode !== 'first';
+      this.callbacks.onPhaseChange('playing', 'none', { ...this.stats }, this.eraIndex);
       this.openFreeWorld();
       this.emitHud(true);
       return;
     }
+    this.storyRunActive = !this.isEndless && !this.isDailyRun && this.arcadeEraOverride === null;
+    this.loadEraScene(startEraIndex);
+    this.callbacks.onPhaseChange('playing', 'none', { ...this.stats }, this.eraIndex);
+
+    const era = this.getActiveEra();
     if (
       era.missionMode === 'partido_gol_2001' ||
       era.missionMode === 'marcha_olimpica' ||
@@ -4012,6 +3740,7 @@ export class CarondeletEngine {
     this.arcadeEraOverride = null;
     this.isEndless = false;
     this.isFreeRoam = false;
+    this.storyRunActive = false;
     this.isDailyRun = false;
     this.dailyModifier = 'none';
     this.audio.setRainAmbient(false);
@@ -4918,7 +4647,7 @@ export class CarondeletEngine {
       return;
     }
 
-    if (code === 'KeyC' && !e.repeat && this.phase === 'playing' && !this.activeDialogue) {
+    if (code === 'KeyC' && !e.repeat && this.phase === 'playing' && !this.activeDialogue && !this.isFreeRoam && this.isStoryRun()) {
       this.openEraComicRecap();
       return;
     }
@@ -4947,7 +4676,7 @@ export class CarondeletEngine {
       if (this.boardNearbyVehicle()) return;
     }
 
-    if (code === 'KeyH' && !e.repeat && this.phase === 'playing') {
+    if (code === 'KeyH' && !e.repeat && this.phase === 'playing' && !this.isFreeRoam && this.isStoryRun()) {
       this.callbacks.onToggleSummary?.();
       return;
     }
@@ -5000,8 +4729,69 @@ export class CarondeletEngine {
     }
   };
 
+  private rebuildBaseEnvironment(): void {
+    this.baseEnvTarget?.dispose();
+    const pmrem = new THREE.PMREMGenerator(this.renderer);
+    const roomEnv = new RoomEnvironment();
+    this.baseEnvTarget = pmrem.fromScene(roomEnv, 0.04);
+    this.scene.environment = this.baseEnvTarget.texture;
+    // Unified studio IBL fill so PBR materials and water reflect naturally across all modes.
+    this.scene.environmentIntensity = 0.72;
+    roomEnv.dispose();
+    pmrem.dispose();
+  }
+
   private handleContextLost = (e: Event): void => {
+    console.warn('[WebGL] context lost');
     e.preventDefault();
+  };
+
+  /** Read-only snapshot for diagnosing GPU-specific rendering issues from the browser console. */
+  private installDiagnostics(): void {
+    (window as unknown as Record<string, unknown>).__QUE_PAIS_DIAG__ = () => {
+      const playerParts: Array<Record<string, unknown>> = [];
+      this.playerRig.root.traverse((o) => {
+        const m = o as THREE.Mesh;
+        if (!m.isMesh) return;
+        const mat = m.material as THREE.MeshStandardMaterial;
+        const sk = (m as THREE.SkinnedMesh).isSkinnedMesh ? (m as THREE.SkinnedMesh).skeleton : null;
+        playerParts.push({
+          name: m.name || '(anon)',
+          vis: m.visible,
+          skinned: Boolean(sk),
+          mat: mat?.type,
+          hasMap: Boolean(mat?.map),
+          castShadow: m.castShadow,
+          bones: sk?.bones.length ?? 0,
+        });
+      });
+      return {
+        info: { ...this.renderer.info.render, ...this.renderer.info.memory },
+        programs: this.renderer.info.programs?.length ?? 0,
+        glError: this.renderer.getContext().getError(),
+        isSoftwareGl: this.isSoftwareGl,
+        openWorld: this.openWorld ? this.openWorld.stats() : null,
+        playerVisible: this.playerRig.root.visible,
+        playerInScene: this.playerRig.root.parent === this.scene,
+        playerParts,
+      };
+    };
+  }
+
+  private handleContextRestored = (): void => {
+    if (this.disposed) return;
+    this.rebuildBaseEnvironment();
+    refreshSharedTexturesForNewRenderer();
+    this.scene.traverse((obj) => {
+      const mesh = obj as THREE.Mesh;
+      if (!mesh.isMesh) return;
+      const mats = Array.isArray(mesh.material) ? mesh.material : mesh.material ? [mesh.material] : [];
+      for (const mat of mats) {
+        if (mat) mat.needsUpdate = true;
+      }
+    });
+    this.renderer.shadowMap.needsUpdate = true;
+    this.renderer.render(this.scene, this.camera);
   };
 
   private handleResize(): void {
@@ -5286,8 +5076,10 @@ export class CarondeletEngine {
     this.updateShockwave(dt);
     this.waterFx?.update(dt);
     this.updateCamera(dt);
-    const cameraWater = this.waterSurfaceAt(this.camPos.x, this.camPos.z);
-    if (cameraWater !== null && this.camera.position.y < cameraWater + 0.5) this.camera.position.y = cameraWater + 0.5;
+    if (!this.ridingMetro && this.inMetroStationId === null) {
+      const cameraWater = this.waterSurfaceAt(this.camPos.x, this.camPos.z);
+      if (cameraWater !== null && this.camera.position.y < cameraWater + 0.5) this.camera.position.y = cameraWater + 0.5;
+    }
 
     if (this.activeCallout) {
       this.activeCallout.timer -= dt;
@@ -5389,7 +5181,6 @@ export class CarondeletEngine {
     }
     this.placeLandmarkTargets(era.venue);
     if (this.openWorld) {
-      // Cinematic Slow-Motion on Mega-Ramp stunts
       if (this.slowMoTimer > 0) {
         this.slowMoTimer = Math.max(0, this.slowMoTimer - dt);
         dt *= 0.38;
@@ -5461,8 +5252,6 @@ export class CarondeletEngine {
           this.emitHud(true);
         },
       });
-
-      // Mega-ramps removed per user request for grounded Ecuadorian realism
 
       // Party Mode (5934): keep nearby crowd dancing
       if (this.openWorld.chaos.cheats.partyMode) {
@@ -5605,26 +5394,100 @@ export class CarondeletEngine {
         }
       }
       if (this.inMetroStationId && !this.ridingMetro) {
+        const stationId = this.inMetroStationId;
+        this.openWorld.transit.nudgeTrainTowardStation(stationId);
+        if (this.openWorld.transit.checkTurnstilePass(stationId, this.px, this.pz) && this.metroCardValidatedStation !== stationId) {
+          this.metroCardValidatedStation = stationId;
+          this.audio.playPickup();
+          this.showCallout('TARJETA CIUDAD VALIDADA · $0.45 · BIENVENIDO AL METRO', '#38BDF8');
+        }
+        // Moving escalator conveyor assist (right lane = down, left lane = up)
+        const assist = this.openWorld.transit.getMetroEscalatorAssist(stationId, this.px, this.pz);
+        if (assist) {
+          const next = this.openWorld.move(this.px, this.pz, this.py, this.px + assist.vx * dt, this.pz + assist.vz * dt, 1.25);
+          this.px = next.x;
+          this.pz = next.z;
+          const nextY = this.openWorld.transit.metroPlatformStandAt(stationId, this.px, this.pz);
+          if (nextY !== null) this.py = nextY;
+        }
+        // Automatic physical walk-in boarding when the 6-car train doors are open!
+        if (this.openWorld.transit.isSteppingIntoOpenMetroTrain(stationId, this.px, this.pz)) {
+          if (this.freeRoamVehicle !== 'foot') this.exitFreeRoamVehicle();
+          this.openWorld.extras.cancelRace();
+          this.openWorld.soapbox.cancel();
+          this.inMetroStationId = null;
+          this.openWorld.activeMetroStationId = null;
+          this.ridingMetro = true;
+          this.metroCabinX = 0.2;
+          this.metroCabinZ = 0;
+          this.fpYaw = this.openWorld.transit.metroYaw + 0.35;
+          this.fpPitch = -0.04;
+          this.playerRig.root.visible = false;
+          if (this.openWorld.wanted.getStars() > 0) this.openWorld.wanted.clear();
+          this.audio.playPickup();
+          this.showCallout(`A BORDO DEL METRO DE QUITO · ${this.openWorld.transit.metroCurrentStationName.toUpperCase()}`, '#38BDF8');
+          this.emitHud(true);
+        }
         this.interiorLight.color.setHex(0xe0f2fe);
-        this.interiorLight.intensity = 4.6;
-        this.interiorLight.distance = 44;
-        this.interiorLight.position.set(this.px, this.py + 3.6, this.pz);
+        this.interiorLight.intensity = 5.2;
+        this.interiorLight.distance = 52;
+        this.interiorLight.position.set(this.px, this.py + 4.2, this.pz);
       }
 
       if (this.ridingMetro) {
-        this.px = this.openWorld.transit.metroX;
-        this.py = this.openWorld.transit.metroY + 1.35;
-        this.pz = this.openWorld.transit.metroZ;
-        this.pFacing = this.openWorld.transit.metroYaw;
-        this.pvx = 0;
-        this.pvz = 0;
-        this.grounded = true;
-        this.camera.position.set(this.px, this.py + 0.65, this.pz);
-        this.camera.lookAt(
-          this.px + Math.sin(this.pFacing + 0.28) * 14,
-          this.py + 0.45,
-          this.pz + Math.cos(this.pFacing + 0.28) * 14,
-        );
+        let mix = this.joyX;
+        let miz = this.joyY;
+        if (this.keysHeld.has('KeyW') || this.keysHeld.has('ArrowUp')) miz -= 1;
+        if (this.keysHeld.has('KeyS') || this.keysHeld.has('ArrowDown')) miz += 1;
+        if (this.keysHeld.has('KeyA') || this.keysHeld.has('ArrowLeft')) mix -= 1;
+        if (this.keysHeld.has('KeyD') || this.keysHeld.has('ArrowRight')) mix += 1;
+        const mLen = Math.hypot(mix, miz);
+        if (mLen > 0.05) {
+          const nFwd = -miz / Math.max(1, mLen);
+          const nRight = mix / Math.max(1, mLen);
+          const sinFp = Math.sin(this.fpYaw);
+          const cosFp = Math.cos(this.fpYaw);
+          const wx = nFwd * sinFp - nRight * cosFp;
+          const wz = nFwd * cosFp + nRight * sinFp;
+          const mYaw = this.openWorld.transit.metroYaw;
+          const cosM = Math.cos(-mYaw);
+          const sinM = Math.sin(-mYaw);
+          const localDx = wx * cosM + wz * sinM;
+          const localDz = -wx * sinM + wz * cosM;
+          this.metroCabinX = clamp(this.metroCabinX + localDx * 2.8 * dt, -0.85, 0.92);
+          this.metroCabinZ = clamp(this.metroCabinZ + localDz * 3.4 * dt, -12, 12);
+        }
+        const stoppedExit = this.openWorld.transit.isSteppingOutOfOpenMetroTrain(this.metroCabinX);
+        if (stoppedExit) {
+          this.ridingMetro = false;
+          this.metroCabinX = 0;
+          this.metroCabinZ = 0;
+          this.inMetroStationId = stoppedExit.id;
+          this.openWorld.activeMetroStationId = stoppedExit.id;
+          this.metroStairCooldown = 1.2;
+          const plat = this.openWorld.transit.enterMetroStation(stoppedExit.id);
+          if (plat) {
+            this.pFacing = plat.yaw;
+            this.placeInFreeWorld(plat.x, plat.y, plat.z);
+          }
+          this.playerRig.root.visible = this.cameraMode !== 'first';
+          this.showCallout(`BAJASTE AL ANDÉN · ${stoppedExit.name.toUpperCase()}`, '#38BDF8');
+          this.emitHud(true);
+        } else {
+          const cab = this.openWorld.transit.getMetroCabinWorldPos(this.metroCabinX, this.metroCabinZ);
+          this.px = cab.x;
+          this.py = cab.y;
+          this.pz = cab.z;
+          this.pFacing = cab.yaw;
+          this.pvx = 0;
+          this.pvz = 0;
+          this.grounded = true;
+          this.playerRig.root.visible = false;
+          this.interiorLight.color.setHex(0xf8fafc);
+          this.interiorLight.intensity = 5.5;
+          this.interiorLight.distance = 24;
+          this.interiorLight.position.set(this.px, this.py + 2.5, this.pz);
+        }
       }
 
       // Ride inside the Articulated Trolebús cabin when boarded
@@ -5694,14 +5557,54 @@ export class CarondeletEngine {
           );
         }
       }
-      this.openWorld.sky.update(this.px, this.pz, dn.hour, isApagon ? 1 : dn.nightFactor, dn.fogColor, dn.raining);
-      this.openWorld.atmosphere.update(dt, dn, region, this.camera.position, this.openWorld.roadMesh, this.ridingMetro || this.inMetroStationId !== null);
+      const inSubway = this.ridingMetro || this.inMetroStationId !== null;
+      const sheltered = this.isPlayerSheltered();
+      const atmWetness = this.openWorld.atmosphere.getWetness();
+      this.openWorld.atmosphere.update(dt, dn, region, this.camera.position, this.openWorld.roadMesh, inSubway, sheltered);
+      this.openWorld.sky.update(
+        this.px,
+        this.pz,
+        dn.hour,
+        isApagon ? 1 : dn.nightFactor,
+        dn.fogColor,
+        dn.raining,
+        dt,
+        atmWetness,
+        this.openWorld.atmosphere.getLightningFlash(),
+        region,
+      );
+      this.openWorld.setTerrainWetness(atmWetness);
+      this.openWorld.puddles.update(dt, this.elapsed, atmWetness, dn, this.camera.position);
       this.openWorld.atmosphere.updateSunShadow(this.keyLight, this.px, this.py, this.pz, dn);
       this.openWorld.urbanDetails.update(dt, this.elapsed, isApagon ? 1 : dn.nightFactor, dn.raining);
       setSettlementNightFactor(isApagon ? 0 : dn.nightFactor);
+      const inPuddle = !sheltered && this.openWorld.isInPuddle(this.px, this.pz);
+      if (
+        inPuddle &&
+        this.isDriving() &&
+        this.grounded &&
+        this.freeRoamVehicle !== 'helicopter' &&
+        this.freeRoamVehicle !== 'boat' &&
+        pSpeed > 8
+      ) {
+        // Subtle puddle hydroplane resistance & wheel spray burst
+        this.driveSpeed *= Math.exp(-0.55 * dt);
+        this.pvx *= Math.exp(-0.55 * dt);
+        this.pvz *= Math.exp(-0.55 * dt);
+        if (Math.random() < 0.7) {
+          this.spawnParticleBurst(
+            this.px - Math.sin(this.driveHeading) * 1.2,
+            this.py + 0.14,
+            this.pz - Math.cos(this.driveHeading) * 1.2,
+            2,
+            [0xdbeafe, 0x93c5fd],
+            2.4,
+          );
+        }
+      }
       const groundWaterY = this.openWorld.waterAt(this.px, this.pz);
       const groundSurf =
-        groundWaterY !== null && this.py <= groundWaterY + 0.35
+        inPuddle || (groundWaterY !== null && this.py <= groundWaterY + 0.35)
           ? 'water'
           : region === 'costa' || region === 'galapagos'
             ? surfaceAt(this.px, this.pz) === 'dirt'
@@ -5717,8 +5620,8 @@ export class CarondeletEngine {
         grounded: this.grounded,
         inVehicle: this.isDriving(),
         surface: groundSurf,
-        waterY: groundWaterY,
-        raining: dn.raining,
+        waterY: inPuddle ? this.py : groundWaterY,
+        raining: dn.raining && !sheltered,
       });
       this.openWorld.ocean.update(
         this.elapsed,
@@ -5752,10 +5655,10 @@ export class CarondeletEngine {
       });
       ambientDrivingAudio.updateEnvironment({
         region,
-        raining: dn.raining,
+        raining: dn.raining && !sheltered,
         inVehicle: this.isDriving(),
         firstPerson: this.cameraMode === 'first',
-        inSubway: this.ridingMetro || this.inMetroStationId !== null,
+        inSubway: sheltered,
         speed: pSpeed,
         dt,
       });
@@ -5874,7 +5777,7 @@ export class CarondeletEngine {
         INFORMANT_POS,
       ]);
     }
-    this.world.updateAmbient(this.elapsed, this.blackoutDark, this.isRaining, this.goalScored2001);
+    this.world.updateAmbient(this.elapsed, this.blackoutDark, this.isRaining && !this.isPlayerSheltered(), this.goalScored2001);
 
     if (this.leaderRig && !this.activeDialogue) {
       animateCharacterRig(this.leaderRig, dt, this.elapsed, 0, 0, {
@@ -6236,7 +6139,7 @@ export class CarondeletEngine {
     if (this.openWorld && driving) {
       resolved = this.moveVehicle(dt);
     } else if (this.openWorld) {
-      resolved = this.openWorld.move(this.px, this.pz, this.py, this.px + this.pvx * dt, this.pz + this.pvz * dt, this.grounded ? LANDMARK_STEP : 0.05);
+      resolved = this.openWorld.move(this.px, this.pz, this.py, this.px + this.pvx * dt, this.pz + this.pvz * dt, this.grounded ? LANDMARK_STEP : 0.05, !this.grounded);
     } else if (walk) {
       resolved = this.resolveLandmarkMove(walk, venue, this.px + this.pvx * dt, this.pz + this.pvz * dt);
     } else {
@@ -6256,6 +6159,32 @@ export class CarondeletEngine {
       else this.grounded = false;
     } else if (VENUE_WATER[venue] && this.grounded && this.pvy <= 0) {
       this.py = 0 - venueWaterDepth(venue, this.px, this.pz);
+    }
+
+    // Universal anti-fall-through & anti-trap recovery net for all structures (e.g. El Panecillo)
+    if (
+      this.openWorld &&
+      !this.ridingMetro &&
+      !this.ridingTrole &&
+      this.freeRoamVehicle !== 'helicopter' &&
+      this.freeRoamVehicle !== 'boat'
+    ) {
+      const standFn = (qx: number, qz: number, qy: number, r: number) => this.openWorld!.standAt(qx, qz, qy, r);
+      if (this.grounded) {
+        this.safePosTracker.recordIfSafe(this.px, this.py, this.pz, standFn);
+      }
+      if (
+        (this.pvy <= 0 || this.py < terrainHeight(this.px, this.pz) - 2.0) &&
+        this.openWorld.isTrappedAt(this.px, this.py, this.pz)
+      ) {
+        const safe = this.openWorld.rescuePosition(this.px, this.py, this.pz, this.safePosTracker.get());
+        this.px = safe.x;
+        this.py = safe.y;
+        this.pz = safe.z;
+        this.pvy = 0;
+        this.grounded = true;
+        this.safePosTracker.reset(safe.x, safe.y, safe.z);
+      }
     }
 
     const hSpeed = Math.hypot(this.pvx, this.pvz);
@@ -6564,14 +6493,14 @@ export class CarondeletEngine {
     const world = this.openWorld!;
     if (this.freeRoamVehicle === 'helicopter') {
       const terrain = (world as unknown as {
-        terrain?: { blockedByTree(x: number, z: number, radius: number): boolean };
+        terrain?: { blockedByTree(x: number, z: number, radius: number, playerY?: number): boolean };
       }).terrain;
       const heliBlocked = (cx: number, cz: number): boolean => {
         const ground = world.groundY(cx, cz, this.py);
         // 3) Cannot clip into mountains, hills, or cliffs
         if (ground > this.py + 0.4) return true;
-        // 1) Settlement buildings & tall trees (up to ground + 18m)
-        if (this.py < ground + 18 && terrain?.blockedByTree(cx, cz, 2.2)) return true;
+        // 1) Settlement buildings & tall trees (using actual building/tree topY!)
+        if (terrain?.blockedByTree(cx, cz, 2.2, this.py)) return true;
         // 2) Landmark solid 3D structures (check center + rotor envelope)
         const walk = world.walkAt(cx, cz);
         if (walk) {
@@ -6634,6 +6563,18 @@ export class CarondeletEngine {
     let z = this.pz;
     for (let i = 0; i < steps; i++) {
       const next = world.move(x, z, this.py, x + this.pvx * h, z + this.pvz * h, this.grounded ? LANDMARK_STEP : 0.05);
+      const forbid = world.isVehicleForbiddenAt(next.x, next.z, this.py);
+      if (forbid) {
+        this.driveSpeed = 0;
+        this.pvx = 0;
+        this.pvz = 0;
+        if (this.crashFxCooldown <= 0) {
+          this.crashFxCooldown = 1.2;
+          this.showCallout(forbid, '#F87171');
+          void hapticTap('light');
+        }
+        break;
+      }
       x = next.x;
       z = next.z;
       if (this.grounded && this.pvy <= 0) {
@@ -7196,38 +7137,7 @@ export class CarondeletEngine {
   }
 
   private updateParticles(dt: number): void {
-    let anyChanged = false;
-    for (let i = 0; i < this.particles.length; i++) {
-      const p = this.particles[i];
-      if (!p.active) continue;
-      anyChanged = true;
-      p.life -= dt;
-      if (p.life <= 0) {
-        p.active = false;
-        _dummy.position.set(0, -100, 0);
-        _dummy.scale.setScalar(0.001);
-        _dummy.updateMatrix();
-        this.particleInstanced.setMatrixAt(i, _dummy.matrix);
-        continue;
-      }
-      p.vy -= 14.5 * dt;
-      p.x += p.vx * dt;
-      p.y = Math.max(0.08, p.y + p.vy * dt);
-      p.z += p.vz * dt;
-      const ratio = p.life / p.maxLife;
-      _dummy.position.set(p.x, p.y, p.z);
-      _dummy.rotation.set(this.elapsed * 6 + i, this.elapsed * 4 + i, 0);
-      _dummy.scale.setScalar(p.scale * ratio);
-      _dummy.updateMatrix();
-      this.particleInstanced.setMatrixAt(i, _dummy.matrix);
-      this.particleInstanced.setColorAt(i, _color.setHex(p.colorHex));
-    }
-    if (anyChanged) {
-      this.particleInstanced.instanceMatrix.needsUpdate = true;
-      if (this.particleInstanced.instanceColor) {
-        this.particleInstanced.instanceColor.needsUpdate = true;
-      }
-    }
+    stepParticlePool(this.particles, this.particleInstanced, dt, this.elapsed);
   }
 
   private updateShockwave(dt: number): void {
@@ -7246,7 +7156,7 @@ export class CarondeletEngine {
     const inPlaza = z >= PLAZA_BOUNDS.minZ;
     if (!walk.covers(x, z)) return inPlaza ? 0 : null;
     const g = walk.standAt(x, z, fromY, reach);
-    if (g === null && inPlaza && fromY < LANDMARK_STEP) return 0;
+    if (g === null && inPlaza && (fromY < LANDMARK_STEP || walk.topAt(x, z) === -Infinity)) return 0;
     return g;
   }
 
@@ -7294,52 +7204,41 @@ export class CarondeletEngine {
 
   /** Player movement over a walkable landmark: climbs stair steps, slides along walls, columns and railings. */
   private resolveLandmarkMove(walk: LandmarkWalk, venue: VenueTheme, nx: number, nz: number): { x: number; z: number } {
-    const bounds = {
-      minX: Math.min(PLAZA_BOUNDS.minX, walk.minX),
-      maxX: Math.max(PLAZA_BOUNDS.maxX, walk.maxX),
-      minZ: Math.min(PLAZA_BOUNDS.minZ, walk.minZ),
-      maxZ: PLAZA_BOUNDS.maxZ,
-    };
-    const reach = this.grounded ? LANDMARK_STEP : 0.05;
-    const ok = (x: number, z: number): boolean => {
-      // Probe the body footprint so the player can't clip half into a wall or railing.
-      const r = 0.3;
-      const pts: [number, number][] = [[x, z], [x + r, z], [x - r, z], [x, z + r], [x, z - r]];
-      for (const [qx, qz] of pts) {
-        if (this.landmarkStandY(walk, qx, qz, this.py, reach) === null) return false;
-      }
-      return true;
-    };
-    const target = resolvePlazaPosition(nx, nz, 0.65, venue, bounds);
-    if (ok(target.x, target.z)) return target;
-    if (ok(target.x, this.pz)) return { x: target.x, z: this.pz };
-    if (ok(this.px, target.z)) return { x: this.px, z: target.z };
-    return { x: this.px, z: this.pz };
+    return resolveLandmarkMoveStep(
+      walk,
+      venue,
+      this.px,
+      this.pz,
+      this.py,
+      nx,
+      nz,
+      this.grounded ? LANDMARK_STEP : 0.05,
+      (w, x, z, fromY, r) => this.landmarkStandY(w, x, z, fromY, r),
+    );
   }
 
-  /**
-   * Fraction (0–1) of the segment from the look target to the desired camera position that is
-   * free of landmark geometry; used to keep the camera inside rooms instead of behind walls.
-   */
   private landmarkCamClearance(walk: LandmarkWalk, tx: number, ty: number, tz: number, cx: number, cy: number, cz: number): number {
-    const dx = cx - tx, dy = cy - ty, dz = cz - tz;
-    const len = Math.hypot(dx, dy, dz);
-    if (len < 0.01) return 1;
-    const steps = Math.ceil(len / 0.3);
-    let prevY = ty;
-    for (let i = 1; i <= steps; i++) {
-      const f = i / steps;
-      const y = ty + dy * f;
-      if (walk.solidBetween(tx + dx * f, tz + dz * f, Math.min(prevY, y) - 0.25, Math.max(prevY, y) + 0.25)) {
-        return Math.max(0, (i - 1) / steps - 0.45 / len);
-      }
-      prevY = y;
-    }
-    return 1;
+    return computeLandmarkCamClearance(walk, tx, ty, tz, cx, cy, cz);
   }
 
   private cameraWalk(): LandmarkWalk | null {
     return this.openWorld ? this.openWorld.walkAt(this.px, this.pz) : getLandmarkWalk(this.getActiveEra().venue);
+  }
+
+  /**
+   * True when the player is sheltered inside a roofed structure (Basílica, Carondelet,
+   * Catedral, Casa Museo, etc.) or underground inside a Metro train/station/canopy.
+   */
+  private isPlayerSheltered(): boolean {
+    if (this.ridingMetro || this.inMetroStationId !== null) return true;
+    if (this.openWorld) {
+      if (this.openWorld.lore.isInsideCasaMuseo(this.px, this.pz)) return true;
+      if (isNearMetroStation(this.px, this.pz, 9.0)) return true;
+    }
+    if (this.indoorBlend > 0.35) return true;
+    const walk = this.cameraWalk();
+    if (walk && walk.ceilingAbove(this.px, this.pz, this.py) < Infinity) return true;
+    return false;
   }
 
   private updateCamera(dt: number): void {
@@ -7350,9 +7249,21 @@ export class CarondeletEngine {
     const ceilingY = roomWalk ? roomWalk.ceilingAbove(this.px, this.pz, this.py) : Infinity;
     const indoors = ceilingY < Infinity;
     this.indoorBlend += ((indoors ? 1 : 0) - this.indoorBlend) * (1 - Math.exp(-3 * dt));
-    this.interiorLight.intensity = 7 * this.indoorBlend;
-    this.interiorLight.position.set(this.px, Math.min(this.py + 5, indoors ? ceilingY - 0.6 : this.py + 5), this.pz + 1.5);
-    this.hemiLight.intensity = 0.62 + 0.55 * this.indoorBlend;
+    if (this.ridingMetro) {
+      this.interiorLight.color.setHex(0xf8fafc);
+      this.interiorLight.intensity = 5.5;
+      this.interiorLight.distance = 24;
+      this.interiorLight.position.set(this.px, this.py + 2.5, this.pz);
+    } else if (this.inMetroStationId !== null) {
+      this.interiorLight.color.setHex(0xe0f2fe);
+      this.interiorLight.intensity = 5.2;
+      this.interiorLight.distance = 52;
+      this.interiorLight.position.set(this.px, this.py + 4.2, this.pz);
+    } else {
+      this.interiorLight.intensity = 7 * this.indoorBlend;
+      this.interiorLight.position.set(this.px, Math.min(this.py + 5, indoors ? ceilingY - 0.6 : this.py + 5), this.pz + 1.5);
+    }
+    this.hemiLight.intensity = this.ridingMetro || this.inMetroStationId !== null ? 0.95 : 0.62 + 0.55 * this.indoorBlend;
 
     if (this.phase === 'title' || this.phase === 'episodes') {
       const orbit = this.elapsed * 0.16;
@@ -7402,6 +7313,28 @@ export class CarondeletEngine {
         this.camPos.lerp(_v1, 1 - Math.exp(-6 * dt));
         this.camLook.lerp(_v2, 1 - Math.exp(-6 * dt));
       }
+    } else if (this.ridingMetro && this.openWorld) {
+      // True interior cabin camera inside the brightly lit 6-car CAF train with subtle rail sway
+      const cab = this.openWorld.transit.getMetroCabinWorldPos(this.metroCabinX, this.metroCabinZ);
+      const speedRatio = clamp(this.openWorld.transit.metroSpeed / 26, 0, 1);
+      const swayY = Math.sin(this.elapsed * 9.5) * 0.016 * speedRatio;
+      const swayX = Math.sin(this.elapsed * 4.7) * 0.012 * speedRatio;
+      const eyeX = cab.x + swayX;
+      const eyeY = cab.y + 1.2 + swayY;
+      const eyeZ = cab.z;
+      this.camPos.set(eyeX, eyeY, eyeZ);
+      const cosP = Math.cos(this.fpPitch);
+      const lookDist = 10;
+      this.camLook.set(
+        eyeX + Math.sin(this.fpYaw) * cosP * lookDist,
+        eyeY + Math.sin(this.fpPitch) * lookDist,
+        eyeZ + Math.cos(this.fpYaw) * cosP * lookDist,
+      );
+      if (Math.abs(this.camera.fov - 68) > 0.1) {
+        this.camera.fov = 68;
+        this.camera.updateProjectionMatrix();
+      }
+      this.playerRig.root.visible = false;
     } else if (this.cameraMode === 'first') {
       const hSpeed = Math.hypot(this.pvx, this.pvz);
       const bob = this.grounded && hSpeed > 0.8 ? Math.sin(this.walkPhase * 2.1) * 0.055 : 0;
@@ -7588,6 +7521,7 @@ export class CarondeletEngine {
     const driveRatio = this.isDriving() ? Math.min(1, pSpeed / 34) : 0;
     this.driveCamBlend += (driveRatio - this.driveCamBlend) * (1 - Math.exp(-3 * dt));
 
+    let turboOn = false;
     if (!this.photoMode && !this.ridingMetro) {
       const baseFov = this.phase === 'shop'
         ? 38
@@ -7599,7 +7533,7 @@ export class CarondeletEngine {
               ? 54
               : 46;
       const boostFov = this.dashTimer > 0 || this.speedBoostTimer > 0 ? baseFov + (isRaceCam ? 9 : 7) : baseFov;
-      const turboOn = this.isDriving() && (this.vehicleGas || this.keysHeld.has('ShiftLeft') || this.keysHeld.has('ShiftRight'));
+      turboOn = this.isDriving() && (this.vehicleGas || this.keysHeld.has('ShiftLeft') || this.keysHeld.has('ShiftRight'));
       const nextFov = computeDynamicFov(this.camera.fov, boostFov, this.isDriving() ? pSpeed : 0, turboOn, dt);
       if (Math.abs(nextFov - this.camera.fov) > 0.05) {
         this.camera.fov = nextFov;
@@ -7609,69 +7543,24 @@ export class CarondeletEngine {
 
     this.camera.position.set(this.camPos.x + sx, this.camPos.y + sy, this.camPos.z);
     this.camera.lookAt(this.camLook);
+
+    const camYaw = Math.atan2(this.camLook.x - this.camPos.x, this.camLook.z - this.camPos.z);
+    let yawDelta = camYaw - this.lastCamYaw;
+    while (yawDelta > Math.PI) yawDelta -= Math.PI * 2;
+    while (yawDelta < -Math.PI) yawDelta += Math.PI * 2;
+    this.lastCamYaw = camYaw;
+    this.motionBlur.update(
+      dt,
+      pSpeed,
+      yawDelta,
+      turboOn || this.dashTimer > 0 || this.speedBoostTimer > 0,
+      this.phase === 'playing' && !this.photoMode && !this.ridingMetro,
+      this.reduceFlashes,
+    );
   }
 
   private spawnRoleNpcs(era: EraDefinition): void {
-    const configs: Array<{ kind: RoleNpcKind; label: string; color: number; x: number; z: number; look: CharacterLook }> = [
-      {
-        kind: 'vendedor',
-        label: 'Encebollero (+1 Vida)',
-        color: 0x10b981,
-        x: -10.5,
-        z: 1.5,
-        look: { skinColor: 0xd9a17b, coatColor: 0xf8fafc, pantsColor: 0x1e293b, accentColor: 0x10b981, hatStyle: 'cap', hatColor: 0x10b981, propType: 'none' },
-      },
-      {
-        kind: 'reportero',
-        label: 'Reportero (+Pueblo)',
-        color: 0x38bdf8,
-        x: 10.2,
-        z: 1.2,
-        look: { skinColor: 0xe0b28e, coatColor: 0x334155, pantsColor: 0x0f172a, accentColor: 0x38bdf8, hatStyle: 'beanie', hatColor: 0x1e293b, propType: 'camera' },
-      },
-      {
-        kind: 'musico',
-        label: 'Músico (Turbo)',
-        color: 0xfacc15,
-        x: -9.5,
-        z: 13.8,
-        look: { skinColor: 0xc98b63, coatColor: 0x7c2d12, pantsColor: 0x1c1917, accentColor: 0xfacc15, hatStyle: 'andino', hatColor: 0x292524, outfitStyle: 'poncho', propType: 'guitar' },
-      },
-      {
-        kind: 'ciudadano',
-        label: era.isMemorial ? 'Vecino solidario' : 'Vecino (+$20)',
-        color: 0xe2e8f0,
-        x: 9.8,
-        z: 14.0,
-        look: { skinColor: 0xdfa984, coatColor: 0xfefce8, pantsColor: 0xbe123c, accentColor: 0xf4c430, hatStyle: 'panama', hatColor: 0xf7ecd2, outfitStyle: 'pollera', hairStyle: 'braids' },
-      },
-    ];
-    for (const cfg of configs) {
-      const safe = getSafeOutdoorAnchor(era.venue, cfg.x, cfg.z, 1.2);
-      const rig = buildAnimatedCharacter(cfg.look, 'ally', this.shadowTex, 0.94);
-      rig.root.position.set(safe.x, 0, safe.z);
-      this.eraActorsGroup.add(rig.root);
-      const halo = new THREE.Mesh(
-        new THREE.RingGeometry(0.65, 0.88, 18),
-        new THREE.MeshBasicMaterial({ color: cfg.color, transparent: true, opacity: 0.55, side: THREE.DoubleSide, depthWrite: false }),
-      );
-      halo.rotation.x = -Math.PI / 2;
-      halo.position.set(safe.x, 0.04, safe.z);
-      this.eraActorsGroup.add(halo);
-      this.roleNpcs.push({
-        kind: cfg.kind,
-        label: cfg.label,
-        rig,
-        halo,
-        x: safe.x,
-        z: safe.z,
-        homeX: safe.x,
-        homeZ: safe.z,
-        facing: Math.random() * Math.PI * 2,
-        walkPhase: Math.random() * 6,
-        cooldown: 0,
-      });
-    }
+    this.roleNpcs.push(...spawnRoleNpcActors(this.eraActorsGroup, this.shadowTex, era));
   }
 
   private interactWithRoleNpc(npc: RoleNpcActor): void {
@@ -8660,111 +8549,36 @@ export class CarondeletEngine {
   }
 
   private getNearbyPrompt(): string | null {
-    if (this.phase !== 'playing' || this.activeDialogue || this.cutscene) return null;
-    if (this.isFreeRoam) return this.openWorld?.people.prompt() ?? null;
-    const era = this.getActiveEra();
-    if (
-      era.missionMode === 'partido_gol_2001' ||
-      era.missionMode === 'marcha_olimpica' ||
-      era.missionMode === 'ciclismo_cumbre' ||
-      era.missionMode === 'coches_madera' ||
-      era.missionMode === 'ecuavoley_arcade'
-    ) return null;
-
-    if (
-      this.hasOutdoorProps &&
-      this.foodStallCooldown <= 0 &&
-      Math.hypot(this.px - this.foodPos.x, this.pz - this.foodPos.z) < 3.5
-    ) {
-      return 'Probar Comida Típica · +1 Vida';
-    }
-    if (
-      this.hasOutdoorProps &&
-      this.espumillaCooldown <= 0 &&
-      Math.hypot(this.px - this.espumillaPos.x, this.pz - this.espumillaPos.z) < 3.5
-    ) {
-      return 'Probar Espumilla · Súper Velocidad';
-    }
-    if (
-      this.hasOutdoorProps &&
-      this.musiciansCooldown <= 0 &&
-      Math.hypot(this.px - this.musiciansPos.x, this.pz - this.musiciansPos.z) < 3.6
-    ) {
-      return 'Escuchar Músicos · Reclutar Vecinos';
-    }
-    if (
-      this.hasOutdoorProps &&
-      this.hydrantCooldown <= 0 &&
-      Math.hypot(this.px - this.hydrantPos.x, this.pz - this.hydrantPos.z) < 3.4
-    ) {
-      return 'Abrir Hidrante · Mojar Guardias';
-    }
-    if (
-      this.hasOutdoorProps &&
-      this.fireworksCooldown <= 0 &&
-      Math.hypot(this.px - this.fireworksPos.x, this.pz - this.fireworksPos.z) < 3.4
-    ) {
-      return 'Encender Camaretas · Distraer Guardias';
-    }
-    if (
-      this.hasOutdoorProps &&
-      !this.easterEggFound &&
-      Math.hypot(this.px - this.easterEggPos.x, this.pz - this.easterEggPos.z) < 3.2
-    ) {
-      return 'Explorar Secreto Ecuatoriano · +$35';
-    }
-    if (
-      this.petRig &&
-      this.petPetCooldown <= 0 &&
-      Math.hypot(this.px - this.petX, this.pz - this.petZ) < 2.9
-    ) {
-      return 'Acariciar a tu Mascota · ♥';
-    }
-
-    if (era.missionMode === 'tertulia_vasija_1950') {
-      const nextStep = this.objectives.find((o) => !o.collected);
-      if (nextStep && Math.hypot(this.px - nextStep.spec.x, this.pz - nextStep.spec.z) < 3.6) {
-        if (nextStep.spec.id === 'vasija_1_cuadro') return 'Contemplar · Cuadro «El Origen»';
-        if (nextStep.spec.id === 'vasija_6_danzante') return 'Tocar · Danzante con Guitarra';
-        return `Escribir · ${nextStep.spec.label}`;
-      }
-    } else if (era.missionMode === 'encender_protesta') {
-      for (const obj of this.objectives) {
-        if (!obj.collected && this.targetDist(obj.spec) < 3.0) {
-          return `Mantén · ${obj.spec.label}`;
-        }
-      }
-    } else if (era.missionMode === 'transmision_ritmo' || era.missionMode === 'diablada_ritmo') {
-      for (const obj of this.objectives) {
-        if (!obj.collected && this.targetDist(obj.spec) < 3.4) {
-          return era.missionMode === 'diablada_ritmo'
-            ? `Ritmo · ${obj.spec.label}`
-            : `Calibrar · ${obj.spec.label}`;
-        }
-      }
-    } else if (era.missionMode === 'sabotaje_corrupcion') {
-      for (const obj of this.objectives) {
-        if (!obj.collected && this.targetDist(obj.spec) < 3.6) {
-          return `Desmantelar · ${obj.spec.label} (${obj.hp})`;
-        }
-      }
-    }
-
-    const distLeader = Math.hypot(this.px - LEADER_POS.x, this.pz - LEADER_POS.z);
-    if (distLeader < 3.6) {
-      const done = this.objectives.every((o) => o.collected);
-      return done ? `Decidir · ${era.leaderName}` : `Hablar · ${era.leaderName}`;
-    }
-    const distInformant = Math.hypot(this.px - INFORMANT_POS.x, this.pz - INFORMANT_POS.z);
-    if (distInformant < 3.3) {
-      return `Hablar · ${era.informantName}`;
-    }
-    for (const npc of this.roleNpcs) {
-      if (npc.cooldown <= 0 && Math.hypot(this.px - npc.x, this.pz - npc.z) < 2.8) {
-        return npc.label;
-      }
-    }
-    return null;
+    return computeNearbyPrompt({
+      phase: this.phase,
+      hasDialogue: Boolean(this.activeDialogue),
+      hasCutscene: Boolean(this.cutscene),
+      isFreeRoam: this.isFreeRoam,
+      freeRoamPeoplePrompt: this.openWorld?.people.prompt() ?? null,
+      era: this.getActiveEra(),
+      px: this.px,
+      pz: this.pz,
+      hasOutdoorProps: this.hasOutdoorProps,
+      foodStallCooldown: this.foodStallCooldown,
+      foodPos: this.foodPos,
+      espumillaCooldown: this.espumillaCooldown,
+      espumillaPos: this.espumillaPos,
+      musiciansCooldown: this.musiciansCooldown,
+      musiciansPos: this.musiciansPos,
+      hydrantCooldown: this.hydrantCooldown,
+      hydrantPos: this.hydrantPos,
+      fireworksCooldown: this.fireworksCooldown,
+      fireworksPos: this.fireworksPos,
+      easterEggFound: this.easterEggFound,
+      easterEggPos: this.easterEggPos,
+      hasPetRig: Boolean(this.petRig),
+      petPetCooldown: this.petPetCooldown,
+      petX: this.petX,
+      petZ: this.petZ,
+      objectives: this.objectives,
+      roleNpcs: this.roleNpcs,
+      targetDist: (spec) => this.targetDist(spec),
+    });
   }
 
   private resetEcuavoleyPoint(playerServes: boolean): void {
@@ -8812,9 +8626,9 @@ export class CarondeletEngine {
     this.emitHud(true);
 
     // Set oficial a 12 puntos (con diferencia de 2 si empatan 11-11)
-    const pWin = this.ecuavoleyPlayerPts >= 12 && this.ecuavoleyPlayerPts - this.ecuavoleyCpuPts >= 2;
-    const cWin = this.ecuavoleyCpuPts >= 12 && this.ecuavoleyCpuPts - this.ecuavoleyPlayerPts >= 2;
-    if (pWin || cWin) {
+    const setWinner = checkEcuavoleySetWinner(this.ecuavoleyPlayerPts, this.ecuavoleyCpuPts);
+    const pWin = setWinner === 'player';
+    if (setWinner) {
       if (pWin) {
         this.walletPlatica += 150;
         this.callbacks.onWalletChange(150);
@@ -8847,29 +8661,10 @@ export class CarondeletEngine {
       this.scoreEcuavoleyRally('cpu', '¡4 TOQUES!');
       return;
     }
-    // Dynamic aim based on player position & joystick (always lands cleanly INSIDE opponent court!)
-    const targetX = clamp(
-      this.px * 0.55 + this.joyX * 4.8 + (Math.random() - 0.5) * 2.2,
-      -7.2,
-      7.2,
-    );
-    const targetZ = isSpike
-      ? clamp(-2.2 + this.joyY * 2.4 + (Math.random() - 0.5) * 1.2, -4.6, 1.8)
-      : clamp(-1.2 + this.joyY * 2.2 + (Math.random() - 0.5) * 1.4, -3.8, 2.2);
-
-    // Exact ballistic parabola: clears the 2.85m net at z = 4.5 AND lands right on (targetX, targetZ)!
-    const g = 9.8;
-    const fNet = clamp((4.5 - this.vbz) / Math.min(-0.2, targetZ - this.vbz), 0.14, 0.86);
-    const minNetHeight = isSpike ? 3.18 : 3.75;
-    const linearYAtNet = this.vby + fNet * (0.36 - this.vby);
-    const neededArc = Math.max(0.18, minNetHeight - linearYAtNet);
-    const tClearNet = Math.sqrt(neededArc / Math.max(0.08, 0.5 * g * fNet * (1 - fNet)));
-    const baseFlight = isSpike ? 0.78 : 1.28;
-    const flightTime = clamp(Math.max(baseFlight, tClearNet), 0.65, 1.65);
-
-    this.vvx = (targetX - this.vbx) / flightTime;
-    this.vvz = (targetZ - this.vbz) / flightTime;
-    this.vvy = (0.36 - this.vby + 0.5 * g * flightTime * flightTime) / flightTime;
+    const shot = computeEcuavoleyShot(this.px, this.joyX, this.joyY, this.vbx, this.vby, this.vbz, isSpike);
+    this.vvx = shot.vx;
+    this.vvz = shot.vz;
+    this.vvy = shot.vy;
     if (isSpike) {
       // 1.1 Game Juice (hitstop + camera punch) + 1.3 Visual comet trail!
       this.slowMoTimer = 0.14;
@@ -9037,14 +8832,8 @@ export class CarondeletEngine {
 
     // Ground hit -> evaluar fuera de cancha y regla oficial de Cambio / Punto!
     if (this.vby <= 0.38) {
-      const outOfBounds = Math.abs(this.vbx) > 9.15 || this.vbz < -6.4 || this.vbz > 15.4;
-      if (outOfBounds) {
-        const winner: 'player' | 'cpu' = this.ecuavoleyLastTeam === 'player' ? 'cpu' : 'player';
-        this.scoreEcuavoleyRally(winner, '¡BOLA FUERA!');
-      } else {
-        const onCpuSide = this.vbz < 4.5;
-        this.scoreEcuavoleyRally(onCpuSide ? 'player' : 'cpu');
-      }
+      const outcome = evaluateEcuavoleyLanding(this.vbx, this.vbz, this.ecuavoleyLastTeam);
+      this.scoreEcuavoleyRally(outcome.winner, outcome.reason);
     }
   }
 
@@ -9280,7 +9069,12 @@ export class CarondeletEngine {
         : null,
       nearbyTransitPrompt: this.openWorld
         ? (this.ridingMetro
-            ? `Salir del Metro (${this.openWorld.transit.metroCurrentStationName})`
+            ? (() => {
+                const stopped = this.openWorld!.transit.isMetroStoppedAtStation();
+                return stopped
+                  ? `Bajar en ${stopped.name}`
+                  : `En viaje · Próxima: ${this.openWorld!.transit.metroCurrentStationName}`;
+              })()
             : this.ridingTrole
               ? 'Bajarse del Trolebús'
               : nearGarage
@@ -9415,9 +9209,11 @@ export class CarondeletEngine {
 
   public dispose(): void {
     this.disposed = true;
+    setHdVehicleShaderWarmup(null);
+    this.motionBlur.dispose();
     this.cockpitInterior?.dispose();
     this.waterFx?.dispose();
-    this.closeFreeWorld();
+    this.closeFreeWorld(true);
     this.baseEnvTarget?.dispose();
     this.baseEnvTarget = null;
     historicalAudio.stopAll();
@@ -9429,6 +9225,7 @@ export class CarondeletEngine {
     document.removeEventListener('visibilitychange', this.handleVisibilityChange);
     this.renderer.domElement.removeEventListener('pointerdown', this.handleCanvasClick);
     this.renderer.domElement.removeEventListener('webglcontextlost', this.handleContextLost);
+    this.renderer.domElement.removeEventListener('webglcontextrestored', this.handleContextRestored);
     this.resizeObserver.disconnect();
     this.renderer.dispose();
     if (this.renderer.domElement.parentNode === this.mountEl) {

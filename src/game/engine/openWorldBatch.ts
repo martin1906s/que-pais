@@ -23,7 +23,7 @@ const canBatch = (mesh: THREE.Mesh): boolean => {
 };
 
 function collect(object: THREE.Object3D, out: THREE.Mesh[]): void {
-  if (!object.visible || object.userData.dynamic) return;
+  if (!object.visible || object.userData.dynamic || object.userData.noBatch) return;
   if ((object as THREE.Mesh).isMesh && canBatch(object as THREE.Mesh)) out.push(object as THREE.Mesh);
   for (const child of object.children) collect(child, out);
 }
@@ -43,6 +43,7 @@ function colorMaterial(source: THREE.MeshStandardMaterial): { key: string; mater
       emissive: source.emissive,
       emissiveIntensity: source.emissiveIntensity,
     });
+    material.userData.sharedAsset = true;
     sharedColors.set(key, material);
   }
   return { key, material };
@@ -82,6 +83,7 @@ function flatten(mesh: THREE.Mesh, bucket: Bucket): THREE.BufferGeometry {
   }
   geometry.applyMatrix4(mesh.matrixWorld);
   if (mesh.matrixWorld.determinant() < 0) flipWinding(geometry);
+  if (source !== mesh.geometry) source.dispose();
   return geometry;
 }
 
@@ -113,10 +115,13 @@ export function* batchStatic(root: THREE.Object3D, objects: THREE.Object3D[]): B
       }
     }
     const geometry = mergeGeometries(parts, false);
+    for (const part of parts) part.dispose();
     if (!geometry) continue;
+    geometry.computeBoundingBox();
     geometry.computeBoundingSphere();
     const mesh = new THREE.Mesh(geometry, bucket.material);
     mesh.receiveShadow = true;
+    mesh.frustumCulled = false;
     for (const original of bucket.meshes) original.removeFromParent();
     root.add(mesh);
     merged.push(mesh);

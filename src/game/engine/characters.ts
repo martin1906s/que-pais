@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { CharacterLook, ShopUpgradeId } from '../types';
+import { disposeOwnedObject, markSharedGeometry, markSharedMaterial, markSharedTexture } from './assetCache';
 import { attachChullaGlbAsync } from './glbCharacter';
 import { releaseRiderRig } from './riderPose';
 import {
@@ -15,11 +16,15 @@ import { createFabricBumpTexture, createSkinBumpTexture } from './textures';
 let _fabricBump: THREE.CanvasTexture | null = null;
 let _skinBump: THREE.CanvasTexture | null = null;
 function getFabricBump(): THREE.CanvasTexture {
-  if (!_fabricBump) _fabricBump = createFabricBumpTexture();
+  if (!_fabricBump) {
+    _fabricBump = markSharedTexture(createFabricBumpTexture());
+  }
   return _fabricBump;
 }
 function getSkinBump(): THREE.CanvasTexture {
-  if (!_skinBump) _skinBump = createSkinBumpTexture();
+  if (!_skinBump) {
+    _skinBump = markSharedTexture(createSkinBumpTexture());
+  }
   return _skinBump;
 }
 
@@ -30,16 +35,16 @@ export function getSharedCharacterBumpMaps(): {
   return { fabric: getFabricBump(), skin: getSkinBump() };
 }
 
-export type CharacterJoints = Record<JointName, THREE.Group>;
+export type CharacterJoints = Record<JointName, THREE.Object3D>;
 
 export interface AnimatedCharacterRig {
   root: THREE.Group;
   bodyPivot: THREE.Group;
-  headGroup: THREE.Group;
-  leftArm: THREE.Group;
-  rightArm: THREE.Group;
-  leftLeg: THREE.Group;
-  rightLeg: THREE.Group;
+  headGroup: THREE.Object3D;
+  leftArm: THREE.Object3D;
+  rightArm: THREE.Object3D;
+  leftLeg: THREE.Object3D;
+  rightLeg: THREE.Object3D;
   joints: CharacterJoints;
   shadowMesh: THREE.Mesh;
   hitFlashTimer: number;
@@ -49,8 +54,7 @@ export interface AnimatedCharacterRig {
   scaleZ: number;
 }
 
-const SHADOW_GEO = new THREE.PlaneGeometry(1.1, 1.1);
-SHADOW_GEO.userData.sharedAsset = true;
+const SHADOW_GEO = markSharedGeometry(new THREE.PlaneGeometry(1.1, 1.1));
 
 let _weave: THREE.CanvasTexture | null = null;
 let _straw: THREE.CanvasTexture | null = null;
@@ -82,14 +86,14 @@ function createSlotMaterial(slot: Slot, physical = true): THREE.MeshStandardMate
   let baseEmissiveIntensity = 0;
   let mat: THREE.MeshStandardMaterial;
   if (slot === 'cloth') {
-    _weave ??= createWeaveTexture(2, 28, 3.2);
+    if (!_weave) {
+      _weave = markSharedTexture(createWeaveTexture(2, 28, 3.2));
+    }
     if (physical) {
       // Physical velvet/wool sheen makes coats, ponchos, and shirts read like real woven fabric instead of plastic
       mat = new THREE.MeshPhysicalMaterial({
         vertexColors: true,
         map: _weave,
-        bumpMap: _weave,
-        bumpScale: 0.16,
         roughness: 0.9,
         metalness: 0,
         sheen: 0.48,
@@ -107,12 +111,12 @@ function createSlotMaterial(slot: Slot, physical = true): THREE.MeshStandardMate
       });
     }
   } else if (slot === 'straw') {
-    _straw ??= createWeaveTexture(4, 52, 2.4);
+    if (!_straw) {
+      _straw = markSharedTexture(createWeaveTexture(4, 52, 2.4));
+    }
     mat = new THREE.MeshStandardMaterial({
       vertexColors: true,
       map: _straw,
-      bumpMap: physical ? _straw : undefined,
-      bumpScale: 0.45,
       roughness: 0.82,
       metalness: 0,
       side: THREE.DoubleSide,
@@ -133,8 +137,6 @@ function createSlotMaterial(slot: Slot, physical = true): THREE.MeshStandardMate
         clearcoatRoughness: 0.55,
         emissive: baseEmissiveHex,
         emissiveIntensity: baseEmissiveIntensity,
-        bumpMap: getSkinBump(),
-        bumpScale: 0.06,
       });
     } else {
       mat = new THREE.MeshStandardMaterial({
@@ -209,8 +211,7 @@ const sharedSlotMaterials = new Map<Slot, THREE.MeshStandardMaterial>();
 function sharedSlotMaterial(slot: Slot): THREE.MeshStandardMaterial {
   let mat = sharedSlotMaterials.get(slot);
   if (!mat) {
-    mat = createSlotMaterial(slot, false);
-    mat.userData.sharedAsset = true;
+    mat = markSharedMaterial(createSlotMaterial(slot, false));
     sharedSlotMaterials.set(slot, mat);
   }
   return mat;
@@ -220,7 +221,7 @@ function createSkeleton(parent: THREE.Object3D): CharacterJoints {
   const joints = {} as CharacterJoints;
   const rest = new Map<JointName, THREE.Vector3>();
   for (const [name, parentName, x, y, z] of JOINT_DEFS) {
-    const joint = new THREE.Group();
+    const joint = new THREE.Bone();
     joint.name = name;
     const at = new THREE.Vector3(x, y, z);
     rest.set(name, at);
@@ -262,7 +263,7 @@ export function buildAnimatedCharacter(
   root.add(bodyPivot);
   const joints = createSkeleton(bodyPivot);
   root.updateMatrixWorld(true);
-  const skeleton = new THREE.Skeleton(JOINT_DEFS.map((d) => joints[d[0]] as unknown as THREE.Bone));
+  const skeleton = new THREE.Skeleton(JOINT_DEFS.map((d) => joints[d[0]] as THREE.Bone));
 
   const geometry = getCharacterGeometry(look, role, skinId);
   const isHero = role === 'hero';
@@ -271,18 +272,30 @@ export function buildAnimatedCharacter(
   const material = (slot: Slot) => {
     if (!uniqueForFlash || slot === 'glow') return sharedSlotMaterial(slot);
     let mat = own.get(slot);
-    if (!mat) own.set(slot, (mat = createSlotMaterial(slot, isHero)));
+    // Skinned + MeshPhysicalMaterial (sheen/clearcoat) fails to render on some Windows ANGLE/D3D11 GPUs,
+    // leaving only the plain-material parts (hat, belt, shoes, cane) visible. Always use MeshStandardMaterial.
+    if (!mat) own.set(slot, (mat = createSlotMaterial(slot, false)));
     return mat;
   };
 
   for (const [slot, geo] of geometry.body) {
+    markSharedGeometry(geo);
+    if (!geo.boundingSphere) geo.computeBoundingSphere();
     const mesh = new THREE.SkinnedMesh(geo, material(slot));
-    mesh.castShadow = slot === 'cloth' || slot === 'skin' || slot === 'straw';
+    mesh.name = `CharSlot_${slot}`;
+    // Never cast shadows from SkinnedMesh: Three.js r187 depth-pass skinning triggers GL_INVALID_OPERATION (1282)
+    // on Windows ANGLE/D3D11 GPUs and drops cloth/skin/straw invisible. Grounded contact shadowMesh handles character shadows.
+    mesh.castShadow = false;
     mesh.receiveShadow = true;
+    mesh.frustumCulled = false;
     bodyPivot.add(mesh);
     mesh.bind(skeleton, new THREE.Matrix4());
     mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.95, 0), 1.5);
   }
+  // Compute bind inverses and GPU bone texture at identity pose before scaling root
+  skeleton.calculateInverses();
+  skeleton.computeBoneTexture();
+  if (skeleton.boneTexture) skeleton.boneTexture.needsUpdate = true;
 
   const handRest = JOINT_DEFS.find((d) => d[0] === 'handR')!;
   const gripGroup = (name: string, parts: Array<[Slot, THREE.BufferGeometry]>): THREE.Group => {
@@ -721,28 +734,11 @@ export function applyUpgradeVisuals(
     rig.joints.ankleL,
     rig.joints.ankleR,
   ];
-  const disposedMats = new Set<THREE.Material>();
   for (const parent of containers) {
     for (let i = parent.children.length - 1; i >= 0; i--) {
       const child = parent.children[i];
       if (child.userData?.isUpgradeVisual) {
-        child.traverse((obj) => {
-          const mesh = obj as THREE.Mesh;
-          if (mesh.isMesh) {
-            mesh.geometry?.dispose();
-            if (Array.isArray(mesh.material)) {
-              for (let m = 0; m < mesh.material.length; m++) {
-                if (!disposedMats.has(mesh.material[m])) {
-                  disposedMats.add(mesh.material[m]);
-                  mesh.material[m].dispose();
-                }
-              }
-            } else if (mesh.material && !disposedMats.has(mesh.material)) {
-              disposedMats.add(mesh.material);
-              mesh.material.dispose();
-            }
-          }
-        });
+        disposeOwnedObject(child);
         parent.remove(child);
       }
     }
@@ -821,7 +817,7 @@ export function applyUpgradeVisuals(
       metalness: 0.65,
     });
 
-    const addBoot = (ankle: THREE.Group, side: -1 | 1) => {
+    const addBoot = (ankle: THREE.Object3D, side: -1 | 1) => {
       const grp = tag(new THREE.Group());
       const upper = new THREE.Mesh(new THREE.CapsuleGeometry(0.06, 0.13, 4, 12), bootMat);
       upper.rotation.x = Math.PI / 2;

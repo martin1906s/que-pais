@@ -3,6 +3,7 @@ import { ERAS } from '../eras';
 import type { VenueTheme } from '../types';
 import { SWIM_DEPTH, VENUE_SURFACE, venueWaterDepth } from '../water';
 import { cancelVenueLandmark, LANDMARK_STEP, mountVenueLandmarkSteps, type BuildSteps, type LandmarkWalk } from './glbLandmarks';
+import { disposeOwnedObject, isSharedTexture } from './assetCache';
 import { LandmarkNpcs } from './landmarkNpcs';
 import { batchStatic } from './openWorldBatch';
 import { CAUSEWAY, coastX, ISLAND, WORLD_BOUNDS, WORLD_VENUES, type WorldRegion, type WorldVenue } from './openWorldLayout';
@@ -17,15 +18,21 @@ import { OpenWorldPeople } from './openWorldPeople';
 import { createSilhouette, WorldFauna } from './openWorldScenery';
 import { OpenWorldSky } from './openWorldSky';
 import { OpenWorldStallsAndLights } from './openWorldStalls';
-import { OpenWorldTransit } from './openWorldTransit';
+import { OpenWorldTransit, isNearMetroStation } from './openWorldTransit';
 import { OpenWorldUrbanDetails } from './openWorldUrbanDetails';
 import { OpenWorldOcean } from './openWorldWaterShader';
 import { OpenWorldExtras } from './openWorldExtras';
-import { OpenWorldLoreAndCoders } from './openWorldLore';
+import { CASA_MUSEO_POS, OpenWorldLoreAndCoders } from './openWorldLore';
 import { OpenWorldSoapbox } from './openWorldSoapbox';
 import { baseHeight, rectDistance, SEA_LEVEL, terrainHeight, WorldTerrain } from './openWorldTerrain';
 import { OpenWorldTraffic } from './openWorldTraffic';
 import { OpenWorldWanted } from './openWorldWanted';
+import { WeatherPuddles } from './weatherPuddles';
+import {
+  isTrappedInStructure,
+  safeLandmarkGroundY,
+  sampleWalkableWithSeamTolerance,
+} from './structureSafety';
 import { VehicleVisualFx } from './vehicleVisualFx';
 import { releaseGpuBuffers, type PlazaWorldHandles, type VenueDecor } from './plazaWorld';
 
@@ -200,6 +207,7 @@ export class OpenWorld {
   readonly people: OpenWorldPeople;
   readonly traffic: OpenWorldTraffic;
   readonly wanted: OpenWorldWanted;
+  readonly puddles: WeatherPuddles;
   private slots: Slot[];
   private job: { slot: Slot; steps: BuildSteps<void> } | null = null;
   private visited = new Set<VenueTheme>(['carondelet', ...readVisited()]);
@@ -226,6 +234,10 @@ export class OpenWorld {
       const baseY = baseHeight(venue.x);
       const silhouette = createSilhouette(venue.silhouette);
       silhouette.position.set(venue.x, baseY - 0.5, venue.z);
+      // Suppress duplicate procedural house at (160, 50) — OpenWorldLoreAndCoders renders the single grand Casa Museo facing the Basílica!
+      if (venue.id === 'taller_guayasamin_1950') {
+        silhouette.visible = false;
+      }
       this.group.add(silhouette);
       return { venue, baseY, silhouette, mounted: null };
     });
@@ -274,7 +286,8 @@ export class OpenWorld {
     this.destructibles = new OpenWorldDestructibles(deps.scene);
     this.birds = new OpenWorldBirds(deps.scene);
     this.groundFx = new OpenWorldGroundFx(deps.scene);
-    this.group.add(this.sky.group, this.gps.group, this.stalls.group, this.attractions.group, this.chaos.group, this.transit.group, this.extras.group, this.lore.group, this.soapbox.group, this.terrain.group, this.fauna.group, this.people.group, this.traffic.group, this.wanted.group);
+    this.puddles = new WeatherPuddles();
+    this.group.add(this.sky.group, this.gps.group, this.stalls.group, this.attractions.group, this.chaos.group, this.transit.group, this.extras.group, this.lore.group, this.soapbox.group, this.puddles.group, this.terrain.group, this.fauna.group, this.people.group, this.traffic.group, this.wanted.group);
     deps.scene.add(this.group);
     cancelVenueLandmark();
   }
@@ -306,7 +319,9 @@ export class OpenWorld {
     const near: { slot: Slot; rank: number }[] = [];
     for (const slot of this.slots) {
       const d = rectDistance(player.x, player.z, slot.venue);
-      if (d < (slot.mounted ? UNLOAD_DISTANCE : LOAD_DISTANCE)) near.push({ slot, rank: slot.mounted ? d - KEEP_BONUS : d });
+      if (slot.venue.id !== 'taller_guayasamin_1950' && d < (slot.mounted ? UNLOAD_DISTANCE : LOAD_DISTANCE)) {
+        near.push({ slot, rank: slot.mounted ? d - KEEP_BONUS : d });
+      }
       if (d === 0 && this.current !== slot.venue.id) this.arrive(slot.venue);
     }
     near.sort((a, b) => a.rank - b.rank);
@@ -319,11 +334,28 @@ export class OpenWorld {
       else this.unmount(slot);
     }
 
-    if (!this.job) {
-      const next = wanted.find((slot) => !slot.mounted);
-      if (next) this.job = { slot: next, steps: this.mount(next) };
+    if (this.boost) {
+      // Mount all wanted nearby venues (Plaza Grande, Basílica, Panecillo, Hospital) within boost budget
+      // before clearing the loading screen so zero low-poly silhouettes pop in late.
+      const boostStart = performance.now();
+      do {
+        if (!this.job) {
+          const next = wanted.find((slot) => !slot.mounted);
+          if (!next) break;
+          this.job = { slot: next, steps: this.mount(next) };
+        }
+        const before = this.job;
+        this.runJob();
+        // If the job is still waiting on async GLB/compileAsync, yield to the next frame
+        if (this.job === before) break;
+      } while (performance.now() - boostStart < BOOST_BUDGET_MS);
+    } else {
+      if (!this.job) {
+        const next = wanted.find((slot) => !slot.mounted);
+        if (next) this.job = { slot: next, steps: this.mount(next) };
+      }
+      this.runJob();
     }
-    this.runJob();
     if (!this.boost) {
       this.people.update(dt, elapsed, player, playerYaw, inMotorVehicle, raining);
       this.traffic.update(dt, player, playerYaw, playerSpeed);
@@ -337,7 +369,7 @@ export class OpenWorld {
       this.lastPlayerZ = player.z;
       this.destructibles.update(dt, player.x, player.y, player.z, vx, vz, inMotorVehicle, this.onDestructibleHit);
     }
-    if (this.boost && !this.job && !this.terrain.busy) {
+    if (this.boost && !this.job && !this.terrain.busy && wanted.every((slot) => slot.mounted !== null)) {
       this.boost = false;
       // Warm up all dynamic world layers once before revealing the scene so nothing pops in late
       this.people.update(0.016, elapsed, player, playerYaw, inMotorVehicle, raining);
@@ -371,6 +403,8 @@ export class OpenWorld {
 
   private *mount(slot: Slot): BuildSteps<void> {
     const { venue, baseY } = slot;
+    // Never mount the legacy duplicate procedural house at (160, 50) in Open World
+    if (venue.id === 'taller_guayasamin_1950') return;
     const era = ERAS.find((e) => e.venue === venue.id);
     if (!era) return;
     const aniso = this.deps.renderer.capabilities.getMaxAnisotropy();
@@ -431,15 +465,12 @@ export class OpenWorld {
     }
     const hidden = reveal.filter((o) => o.visible);
 
-    let compiled = false;
-    const done = () => {
-      compiled = true;
-    };
-    this.deps.renderer.compileAsync(root, this.deps.camera, this.deps.scene).then(done, done);
-    while (!compiled) yield 'wait';
+    this.deps.renderer.compile(root, this.deps.camera, this.deps.scene);
     if (this.disposed) return;
 
-    for (const o of hidden) o.visible = false;
+    if (!this.boost) {
+      for (const o of hidden) o.visible = false;
+    }
     this.group.add(root);
     let npcs: LandmarkNpcs | null = null;
     if (landmark && walk) {
@@ -496,23 +527,12 @@ export class OpenWorld {
     if (mounted.holder) releaseGpuBuffers(mounted.holder);
     const npcGroup = mounted.root.getObjectByName('LandmarkNpcs');
     if (npcGroup) {
-      npcGroup.traverse((o) => {
-        const mesh = o as THREE.Mesh;
-        if (!mesh.isMesh) return;
-        if (
-          mesh.geometry &&
-          !mesh.geometry.userData?.sharedAsset &&
-          mesh.geometry !== mounted.decor.floorGeometry &&
-          mesh.geometry !== mounted.decor.curbGeometry
-        ) {
-          mesh.geometry.dispose();
-        }
-        if ((mesh as THREE.InstancedMesh).isInstancedMesh) (mesh as THREE.InstancedMesh).dispose();
-        if ((mesh as THREE.SkinnedMesh).isSkinnedMesh) (mesh as THREE.SkinnedMesh).skeleton.dispose();
-      });
+      disposeOwnedObject(npcGroup);
       npcGroup.removeFromParent();
     }
-    for (const texture of mounted.decor.textures) texture.dispose();
+    for (const texture of mounted.decor.textures) {
+      if (!isSharedTexture(texture)) texture.dispose();
+    }
     slot.mounted = null;
     slot.silhouette.visible = true;
   }
@@ -551,17 +571,24 @@ export class OpenWorld {
     const floor = depth > 0 ? baseY + VENUE_SURFACE - depth : inPlaza(lx, lz) ? baseY : ground;
     const walk = mounted?.worldWalk;
     if (walk && walk.covers(x, z)) {
-      const g = walk.standAt(x, z, fromY, reach);
-      if (g !== null) return g;
+      const g = sampleWalkableWithSeamTolerance(walk, x, z, fromY, reach);
+      if (g !== null) {
+        if (walk.solidBetween(x, z, g + 0.35, g + 1.55)) return null;
+        return g;
+      }
+      if (walk.solidBetween(x, z, fromY + 0.3, fromY + 1.55)) return null;
       const empty = walk.topAt(x, z) === -Infinity;
-      if (fromY > baseY + LANDMARK_STEP || (!empty && !inPlaza(lx, lz))) return null;
+      if (!empty && (fromY > baseY + LANDMARK_STEP || !inPlaza(lx, lz))) return null;
     }
-    if (mounted && fromY < baseY + 1.5) {
+    if (mounted && fromY < baseY + 4.2) {
       const xi = Math.floor((lx + venue.halfX) / BLOCK_CELL);
       const zi = Math.floor((lz - venue.zMin) / BLOCK_CELL);
       if (mounted.blocked[zi * mounted.cols + xi]) return null;
     }
-    return sea ? seaFloor : floor;
+    const baseFloor = sea ? seaFloor : floor;
+    const roof = this.terrain.rooftopAt(x, z, fromY);
+    if (roof !== null) return Math.max(baseFloor, roof);
+    return baseFloor;
   }
 
   waterAt(x: number, z: number): number | null {
@@ -575,23 +602,156 @@ export class OpenWorld {
   }
 
   groundY(x: number, z: number, fromY: number): number {
-    return this.standAt(x, z, fromY, 0.05) ?? terrainHeight(x, z);
+    return safeLandmarkGroundY(
+      this.walkAt(x, z),
+      x,
+      z,
+      fromY,
+      terrainHeight(x, z),
+      (qx, qz, qy, r) => this.standAt(qx, qz, qy, r),
+    );
   }
 
-  move(px: number, pz: number, py: number, nx: number, nz: number, reach: number): { x: number; z: number } {
+  /** True if the actor slipped below terrain or inside a hollow landmark shell (e.g. El Panecillo). */
+  isTrappedAt(x: number, y: number, z: number): boolean {
+    if (this.activeMetroStationId !== null) return false;
+    return isTrappedInStructure(
+      this.walkAt(x, z),
+      x,
+      y,
+      z,
+      terrainHeight(x, z),
+      (qx, qz, qy, r) => this.standAt(qx, qz, qy, r),
+    );
+  }
+
+  /** Returns a guaranteed walkable surface position if the player ever clips inside a structure. */
+  rescuePosition(
+    x: number,
+    y: number,
+    z: number,
+    fallback: { x: number; y: number; z: number } | null,
+  ): { x: number; y: number; z: number } {
+    const walk = this.walkAt(x, z);
+    if (walk && walk.covers(x, z)) {
+      const top = walk.topAt(x, z);
+      if (Number.isFinite(top) && top >= y - 0.5) {
+        const landed = sampleWalkableWithSeamTolerance(walk, x, z, top + 0.5, 1.5);
+        if (landed !== null) return { x, y: landed, z };
+      }
+    }
+    if (fallback) return { ...fallback };
+    const safeTerrain = terrainHeight(x, z);
+    return { x, y: Math.max(safeTerrain, SEA_LEVEL + 0.5), z };
+  }
+
+  /** Suspends/resumes the entire open world without disposing GPU buffers or mounted landmarks. */
+  setSuspended(suspended: boolean): void {
+    this.group.visible = !suspended;
+    this.urbanDetails.group.visible = !suspended;
+    this.destructibles.group.visible = !suspended;
+    this.birds.group.visible = !suspended;
+    this.groundFx.group.visible = !suspended;
+    this.puddles.group.visible = !suspended;
+    this.vehicleFx.setVisible(!suspended);
+    this.atmosphere.setSuspended(suspended);
+    if (suspended) {
+      this.deps.plaza.setOpenWorld(null);
+    }
+  }
+
+  /** True if `(x, z)` is currently inside an active weather-driven puddle. */
+  isInPuddle(x: number, z: number): boolean {
+    return this.puddles.isInPuddle(x, z);
+  }
+
+  /** Syncs terrain PBR roughness & environment reflection with atmosphere wetness. */
+  setTerrainWetness(wetness: number): void {
+    this.terrain.setWetness(wetness);
+  }
+
+  /** Resets transient gameplay state on Reiniciar while keeping all 3D geometry warm in memory. */
+  resetSession(): void {
+    this.activeMetroStationId = null;
+    this.wanted.clear();
+    this.extras.cancelRace();
+    this.soapbox.cancel();
+    this.attractions.resetMonigotes();
+    this.gps.clear();
+    this.chaos.applySecretCode('5930');
+    this.transit.resetSession();
+    this.vehicleFx.reset();
+    for (const slot of this.slots) {
+      if (!slot.mounted) continue;
+      slot.mounted.root.visible = true;
+      slot.mounted.decorVisible = true;
+      slot.silhouette.visible = false;
+      for (const o of slot.mounted.details) o.visible = true;
+    }
+    this.setSuspended(false);
+  }
+
+  /** Returns a localized warning message if spawning or driving a vehicle is forbidden at (x, z, y). */
+  isVehicleForbiddenAt(x: number, z: number, y: number): string | null {
+    if (this.activeMetroStationId !== null || isNearMetroStation(x, z, 11.5)) {
+      return 'NO SE PERMITEN VEHÍCULOS EN EL METRO DE QUITO';
+    }
+    if (this.lore.isInsideCasaMuseo(x, z)) {
+      return 'NO SE PERMITEN VEHÍCULOS EN LA CASA MUSEO';
+    }
+    const walk = this.walkAt(x, z);
+    if (walk && walk.covers(x, z) && walk.ceilingAbove(x, z, y) < Infinity) {
+      return 'NO SE PERMITEN VEHÍCULOS DENTRO DE ESTA ESTRUCTURA';
+    }
+    return null;
+  }
+
+  move(px: number, pz: number, py: number, nx: number, nz: number, reach: number, airborne = false): { x: number; z: number } {
+    const inMetro = this.activeMetroStationId !== null;
+    const stepReach = inMetro ? 1.25 : reach;
     const free = (x: number, z: number): boolean => {
+      if (inMetro) {
+        const g = this.standAt(x, z, py, stepReach);
+        if (g === null) return false;
+        // Skip surface trees/buildings while underground inside the Metro tunnel/platform!
+        return g - py <= stepReach + Math.hypot(x - px, z - pz) * 1.3;
+      }
+      const groundH = terrainHeight(x, z);
+      const highGliding = airborne && py > groundH + 1.2;
+      if (highGliding) {
+        // When gliding/airborne above the ground, never get stopped by an invisible curb or roof step below,
+        // but still block flying straight into solid landmark walls or hollow hills!
+        if (this.terrain.blockedByTree(x, z, 0.3, py)) return false;
+        const walk = this.walkAt(x, z);
+        if (walk && walk.covers(x, z)) {
+          if (walk.solidBetween(x, z, py + 0.15, py + 1.65)) return false;
+          const top = walk.topAt(x, z);
+          if (Number.isFinite(top) && py < top - 0.5 && walk.standAt(x, z, py, 0.5) === null && walk.ceilingAbove(x, z, py) === Infinity) {
+            return false;
+          }
+        }
+        return true;
+      }
       const r = 0.3;
       for (const [dx, dz] of [[0, 0], [r, 0], [-r, 0], [0, r], [0, -r]]) {
-        const g = this.standAt(x + dx, z + dz, py, reach);
+        const g = this.standAt(x + dx, z + dz, py, stepReach);
         if (g === null) return false;
-        if (g - py > reach + Math.hypot(x + dx - px, z + dz - pz) * 1.3) return false;
+        if (g - py > stepReach + Math.hypot(x + dx - px, z + dz - pz) * 1.3) return false;
       }
-      return !this.terrain.blockedByTree(x, z, 0.3);
+      if (py < groundH + 7.5 && this.lore.blockedByCasaMuseoWall(x, z)) return false;
+      return !this.terrain.blockedByTree(x, z, 0.3, py);
     };
     if (free(nx, nz)) return { x: nx, z: nz };
     if (free(nx, pz)) return { x: nx, z: pz };
     if (free(px, nz)) return { x: px, z: nz };
-    if (!free(px, pz) && this.standAt(nx, nz, py, reach) !== null) return { x: nx, z: nz };
+    if (
+      !free(px, pz) &&
+      this.standAt(nx, nz, py, stepReach) !== null &&
+      !this.terrain.blockedByTree(nx, nz, 0.3, py) &&
+      !this.lore.blockedByCasaMuseoWall(nx, nz)
+    ) {
+      return { x: nx, z: nz };
+    }
     return { x: px, z: pz };
   }
 
@@ -625,6 +785,11 @@ export class OpenWorld {
     if (!slot || (!allowUnvisited && !this.visited.has(id))) return null;
     this.current = id;
     this.visited.add(id);
+    if (id === 'taller_guayasamin_1950') {
+      const tx = CASA_MUSEO_POS.x;
+      const tz = CASA_MUSEO_POS.z - 12;
+      return { x: tx, y: terrainHeight(tx, tz), z: tz };
+    }
     return { x: slot.venue.x, y: slot.baseY, z: slot.venue.z + 1.5 };
   }
 
@@ -667,6 +832,7 @@ export class OpenWorld {
     this.destructibles.dispose();
     this.birds.dispose();
     this.groundFx.dispose();
+    this.puddles.dispose();
     this.terrain.dispose();
     this.fauna.dispose();
     this.people.dispose();

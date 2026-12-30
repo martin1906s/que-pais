@@ -700,6 +700,8 @@ export const getTreeGeometry = (species: TreeSpecies, variant: number, lod: Tree
   const seed = Object.keys(BUILDERS).indexOf(species) * 977 + variant * 131 + 17;
   BUILDERS[species]({ wood, leaf, lod, variant, rnd: createRandom(seed) });
   const out = { wood: wood.build(), leaf: lod === 0 && leaf.triangles > 0 ? leaf.build() : null };
+  out.wood.userData.sharedAsset = true;
+  if (out.leaf) out.leaf.userData.sharedAsset = true;
   treeCache.set(key, out);
   return out;
 };
@@ -792,6 +794,7 @@ export const getRockGeometry = (kind: RockKind, variant: number, detail: number)
     { noise: p.rough, freq: kind === 'lava' ? 2.6 : 1.5, seed, floor: 0, grain: detail > 2 ? p.rough * 0.4 : 0 },
   );
   const geo = m.build();
+  geo.userData.sharedAsset = true;
   rockCache.set(key, geo);
   return geo;
 };

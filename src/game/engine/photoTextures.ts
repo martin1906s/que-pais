@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { markSharedTexture } from './assetCache';
 import cobbleDiffUrl from '../../../assets/textures/cobblestone_floor_03_diff.jpg';
 import cobbleNorUrl from '../../../assets/textures/cobblestone_floor_03_nor.jpg';
 import roofDiffUrl from '../../../assets/textures/clay_roof_tiles_02_diff.jpg';
@@ -45,17 +46,21 @@ function load(url: string, srgb: boolean, aniso: number): THREE.Texture {
   const tex = loader.load(
     url,
     (t) => {
+      t.needsUpdate = true;
       for (const c of pendingClones.get(t) ?? []) c.needsUpdate = true;
       pendingClones.delete(t);
       done();
     },
     undefined,
-    () => done(),
+    () => {
+      console.warn(`[photoTextures] Failed to load ${url}`);
+      done();
+    },
   );
   tex.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
   tex.anisotropy = aniso;
-  return tex;
+  return markSharedTexture(tex);
 }
 
 let cobble: PhotoTexturePair | null = null;
@@ -79,8 +84,8 @@ export function withRepeat(pair: PhotoTexturePair, u: number, v: number): PhotoT
     else pendingClones.set(t, [...(pendingClones.get(t) ?? []), c]);
     return c;
   };
-  const map = cloneOf(pair.map);
-  const normalMap = cloneOf(pair.normalMap);
+  const map = markSharedTexture(cloneOf(pair.map));
+  const normalMap = markSharedTexture(cloneOf(pair.normalMap));
   map.repeat.set(u, v);
   normalMap.repeat.set(u, v);
   return { map, normalMap, tileMetres: pair.tileMetres };

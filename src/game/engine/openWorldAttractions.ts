@@ -1,11 +1,13 @@
 import * as THREE from 'three';
+import { disposeOwnedObject } from './assetCache';
+import { batchStaticMeshes, markDynamic } from './staticBatch';
 
 export type EcuadorEventKind = 'none' | 'carnaval' | 'apagon' | 'ano_viejo';
 
 export interface AttractionPrompt {
   id: string;
   label: string;
-  kind: 'chiva' | 'equator_egg' | 'swing' | 'glider' | 'monigote' | 'market' | 'soccer';
+  kind: 'chiva' | 'equator_egg' | 'swing' | 'monigote' | 'market' | 'soccer';
 }
 
 interface MonigoteEmber {
@@ -31,19 +33,6 @@ interface MonigoteSpot {
   embers: MonigoteEmber[];
 }
 
-interface GliderRamp {
-  name: string;
-  x: number;
-  z: number;
-  launchYaw: number;
-}
-
-export const GLIDER_RAMPS: readonly GliderRamp[] = [
-  { name: 'El Panecillo', x: 0, z: 242, launchYaw: Math.PI },
-  { name: 'Laguna del Quilotoa', x: -230, z: 625, launchYaw: Math.PI },
-  { name: 'Casa del Árbol (Baños)', x: 220, z: 925, launchYaw: Math.PI },
-];
-
 const CHIVA_LOOP: [number, number][] = [
   [-90, 36],
   [80, 36],
@@ -67,10 +56,9 @@ const TRAIN_TRACK: [number, number][] = [
  * 2. Tren Andino a vapor (Chimbacalle -> Sierra, rideable roof!)
  * 3. Mitad del Mundo (0°0'0" Equator line + Egg-on-Nail challenge + low-gravity jump)
  * 4. Columpio del Fin del Mundo (Baños animated swing)
- * 5. Rampas de Vuelo en Poncho-Ala (Panecillo, Quilotoa, Baños)
- * 6. Cascarita (Spontaneous street soccer at El Arbolito & Puerto Sur)
- * 7. Mercado de Trueque ("¿Y la Yapa?" bargaining stall)
- * 8. Monigotes de Año Viejo (burnable effigies in Quito & Guayaquil)
+ * 5. Cascarita (Spontaneous street soccer at El Arbolito & Puerto Sur)
+ * 6. Mercado de Trueque ("¿Y la Yapa?" bargaining stall)
+ * 7. Monigotes de Año Viejo (burnable effigies in Quito & Guayaquil)
  */
 export class OpenWorldAttractions {
   readonly group = new THREE.Group();
@@ -182,25 +170,7 @@ export class OpenWorldAttractions {
     frame.add(this.swingPivot);
     this.group.add(frame);
 
-    // 5) Rampas de Poncho-Ala (Panecillo, Quilotoa, Baños)
-    const rampMat = new THREE.MeshLambertMaterial({ color: 0xf97316 });
-    const stripeMat = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
-    for (const ramp of GLIDER_RAMPS) {
-      const ry = groundY(ramp.x, ramp.z);
-      const rg = new THREE.Group();
-      rg.position.set(ramp.x, ry, ramp.z);
-      rg.rotation.y = ramp.launchYaw;
-      const deck = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.25, 5.2), rampMat);
-      deck.position.set(0, 0.85, 0);
-      deck.rotation.x = -0.26;
-      const arrow = new THREE.Mesh(new THREE.ConeGeometry(0.9, 1.8, 4), stripeMat);
-      arrow.rotation.x = Math.PI / 2;
-      arrow.position.set(0, 1.5, 1.4);
-      rg.add(deck, arrow);
-      this.group.add(rg);
-    }
-
-    // 6) Cascarita (Balón + Arco en Parque El Arbolito)
+    // 5) Cascarita (Balón + Arco en Parque El Arbolito)
     const goalY = groundY(this.goalPos.x, this.goalPos.z);
     const postMat = new THREE.MeshLambertMaterial({ color: 0xf8fafc });
     const goalGroup = new THREE.Group();
@@ -851,7 +821,8 @@ export class OpenWorldAttractions {
       });
     }
 
-    mg.add(fireGroup);
+    mg.add(markDynamic(fireGroup));
+    batchStaticMeshes(mg);
 
     return {
       id: spec.id,
@@ -936,11 +907,6 @@ export class OpenWorldAttractions {
     }
     if (Math.hypot(px - this.swingPos.x, pz - this.swingPos.z) < 4.5) {
       return { id: 'swing', label: 'Columpio del Fin del Mundo', kind: 'swing' };
-    }
-    for (const ramp of GLIDER_RAMPS) {
-      if (Math.hypot(px - ramp.x, pz - ramp.z) < 5.0) {
-        return { id: ramp.name, label: `Volar en Poncho-Ala (${ramp.name})`, kind: 'glider' };
-      }
     }
     if (Math.hypot(px - this.marketPos.x, pz - this.marketPos.z) < 4.8) {
       return { id: 'market', label: 'Regatear «¿Y la Yapa?»', kind: 'market' };
@@ -1088,18 +1054,7 @@ export class OpenWorldAttractions {
   dispose(): void {
     for (const tex of this.textures) tex.dispose();
     this.textures = [];
-    const geos = new Set<THREE.BufferGeometry>();
-    const mats = new Set<THREE.Material>();
-    this.group.traverse((o) => {
-      const m = o as THREE.Mesh;
-      if (m.isMesh) {
-        geos.add(m.geometry);
-        if (Array.isArray(m.material)) m.material.forEach((mat) => mats.add(mat));
-        else mats.add(m.material);
-      }
-    });
-    geos.forEach((g) => g.dispose());
-    mats.forEach((m) => m.dispose());
+    disposeOwnedObject(this.group);
     this.group.removeFromParent();
   }
 }
