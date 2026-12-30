@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { markSharedAssets } from './assetCache';
 import { withRepeat, type PhotoTexturePair } from './photoTextures';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import {
@@ -111,8 +112,6 @@ function buildPaths(aniso: number): THREE.Mesh {
   const tex = createPathSlabTextures(aniso);
   const mat = new THREE.MeshStandardMaterial({
     map: tex.map,
-    bumpMap: tex.bumpMap,
-    bumpScale: 0.6,
     roughness: 0.8,
     polygonOffset: true,
     polygonOffsetFactor: -2,
@@ -199,8 +198,6 @@ function buildHouseRows(mats: ColonialKitMaterials, aniso: number): THREE.Group 
   const stucco = createColonialStuccoTextures('#f6f3ec', aniso);
   const bodyMat = new THREE.MeshStandardMaterial({
     map: stucco.map,
-    bumpMap: stucco.bumpMap,
-    bumpScale: 0.05,
     roughness: 0.88,
     vertexColors: true,
   });
@@ -211,8 +208,6 @@ function buildHouseRows(mats: ColonialKitMaterials, aniso: number): THREE.Group 
     const mat = new THREE.MeshStandardMaterial({
       map: createColonialFacadeTexture(style, aniso),
       roughness: 0.86,
-      bumpMap: stucco.bumpMap,
-      bumpScale: 0.04,
     });
     group.add(shadowed(new THREE.Mesh(mergeGeometries(facadeParts[i])!, mat), false));
   });
@@ -430,20 +425,49 @@ function buildDressing(mats: ColonialKitMaterials): THREE.Group {
 let kitCache: THREE.Group | null = null;
 let pathsCache: THREE.Mesh | null = null;
 
-/** The decorated colonial plaza (houses + dressing), built once. */
+/**
+ * Ensures every InstancedMesh under `root` uploads its instance buffers, has a valid
+ * bounding sphere, and is never spuriously frustum-culled after creation or cloning.
+ */
+export function finalizeInstancedMeshes(root: THREE.Object3D): void {
+  root.traverse((o) => {
+    const mesh = o as THREE.Mesh;
+    if (mesh.isMesh && mesh.geometry && !mesh.geometry.boundingSphere) mesh.geometry.computeBoundingSphere();
+    const im = o as THREE.InstancedMesh;
+    if (!im.isInstancedMesh) return;
+    im.instanceMatrix.needsUpdate = true;
+    if (im.instanceColor) im.instanceColor.needsUpdate = true;
+    im.computeBoundingSphere();
+    im.frustumCulled = false;
+  });
+}
+
+/** The decorated colonial plaza (houses + dressing), built once and cloned per use. */
 export function getColonialPlazaKit(mats: ColonialKitMaterials, aniso: number): THREE.Group {
   if (!kitCache) {
     kitCache = new THREE.Group();
     kitCache.name = 'colonialPlazaKit';
+    kitCache.userData.noBatch = true;
     kitCache.add(buildHouseRows(mats, aniso), buildDressing(mats));
+    finalizeInstancedMeshes(kitCache);
+    markSharedAssets(kitCache);
   }
-  return kitCache;
+  const clone = kitCache.clone(true);
+  clone.userData.noBatch = true;
+  finalizeInstancedMeshes(clone);
+  return clone;
 }
 
-/** Stone walkways laid over the cobbles (ring, cross and border), built once. */
+/** Stone walkways laid over the cobbles (ring, cross and border), built once and cloned per use. */
 export function getPlazaPaths(aniso: number): THREE.Mesh {
-  pathsCache ??= buildPaths(aniso);
-  return pathsCache;
+  if (!pathsCache) {
+    pathsCache = buildPaths(aniso);
+    pathsCache.userData.noBatch = true;
+    markSharedAssets(pathsCache);
+  }
+  const clone = pathsCache.clone(true);
+  clone.userData.noBatch = true;
+  return clone;
 }
 
 /**

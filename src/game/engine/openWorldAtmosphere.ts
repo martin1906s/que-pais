@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { GpuWeatherParticles } from './gpuWeatherParticles';
+import { windStrengthUniform } from './natureGeometry';
 import type { DayNightState } from './openWorldDayNight';
 import type { WorldRegion } from './openWorldLayout';
 import { setRoadWetness } from './openWorldRoads';
@@ -6,13 +8,7 @@ import { setRoadWetness } from './openWorldRoads';
 const WETTING_RATE = 1 / 6; // ~6s to soak road
 const DRYING_RATE = 1 / 14; // ~14s to dry road
 
-const RAIN_HALF_SPAN = 24;
-const RAIN_HEIGHT = 24;
-const RAIN_MIN_Y_OFFSET = -4;
-const RAIN_WIND_X = 2.6;
-
 const SUN_FLARE_DIST = 260;
-const CLOUD_HALF_SPAN = 320;
 const LIGHTNING_DECAY_RATE = 8.5; // ~0.35s smooth decay
 
 const SHADOW_FRUSTUM = 38;
@@ -22,21 +18,10 @@ const SHADOW_LIGHT_DIST = 78;
 
 const SUN_COLOR_DAY = new THREE.Color(0xfff3d1);
 const SUN_COLOR_TWILIGHT = new THREE.Color(0xff8c42);
-
-const CLOUD_UPPER_DAY = new THREE.Color(0xf4f7fb);
-const CLOUD_LOWER_DAY = new THREE.Color(0xdbe5f2);
-const CLOUD_UPPER_TWILIGHT = new THREE.Color(0xffa466);
-const CLOUD_LOWER_TWILIGHT = new THREE.Color(0xd97352);
-const CLOUD_UPPER_RAIN = new THREE.Color(0x556170);
-const CLOUD_LOWER_RAIN = new THREE.Color(0x3b4552);
-const CLOUD_UPPER_NIGHT = new THREE.Color(0x233352);
-const CLOUD_LOWER_NIGHT = new THREE.Color(0x162238);
 const LIGHTNING_TINT = new THREE.Color(0xdbeeff);
 
 // Reusable scratch colors for zero per-frame allocations
 const _sunColorScratch = new THREE.Color();
-const _cloudUpperScratch = new THREE.Color();
-const _cloudLowerScratch = new THREE.Color();
 
 interface RegionFogProfile {
   nearScale: number;
@@ -49,39 +34,6 @@ const REGION_FOG: Record<WorldRegion, RegionFogProfile> = {
   costa: { nearScale: 0.96, farScale: 0.98, densityScale: 1.02 },
   amazonia: { nearScale: 0.72, farScale: 0.74, densityScale: 1.42 },
   galapagos: { nearScale: 1.24, farScale: 1.32, densityScale: 0.72 },
-};
-
-const isMobileViewport = (): boolean => {
-  if (typeof window === 'undefined') return false;
-  const narrow = typeof window.innerWidth === 'number' && window.innerWidth < 768;
-  const ua = typeof navigator !== 'undefined' ? navigator.userAgent : '';
-  return narrow || /Mobi|Android|iPhone|iPad/i.test(ua);
-};
-
-const createRainStreakTexture = (): THREE.CanvasTexture | null => {
-  if (typeof document === 'undefined') return null;
-  try {
-    const canvas = document.createElement('canvas');
-    canvas.width = 16;
-    canvas.height = 64;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return null;
-
-    const grad = ctx.createLinearGradient(0, 0, 0, 64);
-    grad.addColorStop(0, 'rgba(200, 226, 255, 0)');
-    grad.addColorStop(0.25, 'rgba(210, 234, 255, 0.55)');
-    grad.addColorStop(0.8, 'rgba(235, 246, 255, 0.92)');
-    grad.addColorStop(1, 'rgba(255, 255, 255, 0)');
-
-    ctx.fillStyle = grad;
-    ctx.fillRect(6, 0, 4, 64);
-
-    const tex = new THREE.CanvasTexture(canvas);
-    tex.colorSpace = THREE.SRGBColorSpace;
-    return tex;
-  } catch {
-    return null;
-  }
 };
 
 const createSunFlareTexture = (): THREE.CanvasTexture | null => {
@@ -138,54 +90,16 @@ const createSunFlareTexture = (): THREE.CanvasTexture | null => {
   }
 };
 
-const createCloudTexture = (): THREE.CanvasTexture | null => {
-  if (typeof document === 'undefined') return null;
-  try {
-    const w = 256;
-    const h = 128;
-    const canvas = document.createElement('canvas');
-    canvas.width = w;
-    canvas.height = h;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return null;
-
-    const puffs: ReadonlyArray<readonly [number, number, number, number]> = [
-      [128, 66, 56, 0.78],
-      [82, 74, 44, 0.68],
-      [174, 74, 46, 0.68],
-      [104, 52, 42, 0.72],
-      [152, 54, 40, 0.7],
-      [54, 82, 32, 0.52],
-      [204, 82, 32, 0.52],
-      [128, 82, 52, 0.62],
-    ];
-
-    for (let i = 0; i < puffs.length; i++) {
-      const [px, py, r, alpha] = puffs[i];
-      const grad = ctx.createRadialGradient(px, py, r * 0.1, px, py, r);
-      grad.addColorStop(0, `rgba(255, 255, 255, ${alpha})`);
-      grad.addColorStop(0.55, `rgba(248, 250, 255, ${alpha * 0.55})`);
-      grad.addColorStop(1, 'rgba(240, 245, 255, 0)');
-      ctx.fillStyle = grad;
-      ctx.beginPath();
-      ctx.arc(px, py, r, 0, Math.PI * 2);
-      ctx.fill();
-    }
-
-    const tex = new THREE.CanvasTexture(canvas);
-    tex.colorSpace = THREE.SRGBColorSpace;
-    return tex;
-  } catch {
-    return null;
-  }
-};
+const iblCache = new WeakMap<THREE.WebGLRenderer, THREE.WebGLRenderTarget>();
 
 /**
- * Generates an offline procedural IBL environment map representing an Andean sky,
- * sun glow, bright horizon haze, and grounded highland terrain bounce.
+ * Generates (and caches per renderer) an offline procedural IBL environment map
+ * representing an Andean sky, sun glow, horizon haze, and highland ground bounce.
  */
 const buildProceduralIBL = (renderer: THREE.WebGLRenderer): THREE.WebGLRenderTarget | null => {
   try {
+    const cached = iblCache.get(renderer);
+    if (cached) return cached;
     if (typeof renderer.getContext !== 'function' || !renderer.getContext()) {
       return null;
     }
@@ -256,6 +170,7 @@ const buildProceduralIBL = (renderer: THREE.WebGLRenderer): THREE.WebGLRenderTar
     }
     pmrem.dispose();
 
+    iblCache.set(renderer, renderTarget);
     return renderTarget;
   } catch {
     return null;
@@ -272,37 +187,18 @@ export class OpenWorldAtmosphere {
 
   private envRenderTarget: THREE.WebGLRenderTarget | null = null;
   private wetness = 0;
-  private rainOpacity = 0;
   private lightningFlash = 0;
+  private elapsed = 0;
 
-  private readonly rainCount: number;
-  private readonly rainPositions: Float32Array;
-  private readonly rainSpeeds: Float32Array;
-  private readonly rainGeometry: THREE.BufferGeometry;
-  private readonly rainMaterial: THREE.PointsMaterial;
-  private readonly rainTexture: THREE.CanvasTexture | null;
-  private readonly rainPoints: THREE.Points;
+  private readonly gpuParticles: GpuWeatherParticles;
 
   private readonly sunFlareTexture: THREE.CanvasTexture | null;
   private readonly sunFlareMaterial: THREE.SpriteMaterial;
   private readonly sunFlareSprite: THREE.Sprite;
 
-  private readonly cloudTexture: THREE.CanvasTexture | null;
-  private readonly cloudMatUpper: THREE.SpriteMaterial;
-  private readonly cloudMatLower: THREE.SpriteMaterial;
-  private readonly cloudGroup: THREE.Group;
-  private readonly cloudCount: number;
-  private readonly cloudSprites: THREE.Sprite[];
-  private readonly cloudRelX: Float32Array;
-  private readonly cloudY: Float32Array;
-  private readonly cloudRelZ: Float32Array;
-  private readonly cloudSpeeds: Float32Array;
-  private cloudsInitialized = false;
-
   private baseFogNear: number | null = null;
   private baseFogFar: number | null = null;
   private baseFogDensity: number | null = null;
-  private rainInitialized = false;
 
   constructor(scene: THREE.Scene, renderer?: THREE.WebGLRenderer) {
     this.scene = scene;
@@ -325,47 +221,9 @@ export class OpenWorldAtmosphere {
     // Capture initial fog parameters if present
     this.captureBaseFog(scene.fog);
 
-    // Pooled rain streak particle system
-    this.rainCount = isMobileViewport() ? 140 : 320;
-    this.rainPositions = new Float32Array(this.rainCount * 3);
-    this.rainSpeeds = new Float32Array(this.rainCount);
-
-    for (let i = 0; i < this.rainCount; i++) {
-      const s1 = Math.sin(i * 12.9898) * 43758.5453;
-      const s2 = Math.sin(i * 78.233) * 43758.5453;
-      const s3 = Math.sin(i * 39.425) * 43758.5453;
-      const rx = (s1 - Math.floor(s1)) * 2 - 1;
-      const ry = s2 - Math.floor(s2);
-      const rz = (s3 - Math.floor(s3)) * 2 - 1;
-
-      this.rainPositions[i * 3] = rx * RAIN_HALF_SPAN;
-      this.rainPositions[i * 3 + 1] = RAIN_MIN_Y_OFFSET + ry * RAIN_HEIGHT;
-      this.rainPositions[i * 3 + 2] = rz * RAIN_HALF_SPAN;
-      this.rainSpeeds[i] = 22 + (i % 9) * 1.4;
-    }
-
-    this.rainGeometry = new THREE.BufferGeometry();
-    this.rainGeometry.setAttribute(
-      'position',
-      new THREE.BufferAttribute(this.rainPositions, 3),
-    );
-
-    this.rainTexture = createRainStreakTexture();
-    this.rainMaterial = new THREE.PointsMaterial({
-      color: 0xd0e6ff,
-      map: this.rainTexture,
-      size: 1.35,
-      transparent: true,
-      opacity: 0,
-      depthWrite: false,
-      blending: THREE.AdditiveBlending,
-      sizeAttenuation: true,
-    });
-
-    this.rainPoints = new THREE.Points(this.rainGeometry, this.rainMaterial);
-    this.rainPoints.frustumCulled = false;
-    this.rainPoints.visible = false;
-    scene.add(this.rainPoints);
+    // 100% GPU shader-driven rain streaks & regional bio-atmospheric motes
+    this.gpuParticles = new GpuWeatherParticles();
+    scene.add(this.gpuParticles.group);
 
     // Volumetric Andean sun flare / god-ray halo
     this.sunFlareTexture = createSunFlareTexture();
@@ -382,61 +240,6 @@ export class OpenWorldAtmosphere {
     this.sunFlareSprite.scale.set(110, 110, 1);
     this.sunFlareSprite.frustumCulled = false;
     scene.add(this.sunFlareSprite);
-
-    // Pooled multi-layer drifting volumetric clouds
-    this.cloudTexture = createCloudTexture();
-    this.cloudMatUpper = new THREE.SpriteMaterial({
-      map: this.cloudTexture,
-      color: 0xf4f7fb,
-      transparent: true,
-      opacity: 0.56,
-      depthWrite: false,
-      fog: false,
-    });
-    this.cloudMatLower = new THREE.SpriteMaterial({
-      map: this.cloudTexture,
-      color: 0xdbe5f2,
-      transparent: true,
-      opacity: 0.44,
-      depthWrite: false,
-      fog: false,
-    });
-    this.cloudGroup = new THREE.Group();
-    this.cloudCount = isMobileViewport() ? 10 : 18;
-    this.cloudSprites = [];
-    this.cloudRelX = new Float32Array(this.cloudCount);
-    this.cloudY = new Float32Array(this.cloudCount);
-    this.cloudRelZ = new Float32Array(this.cloudCount);
-    this.cloudSpeeds = new Float32Array(this.cloudCount);
-
-    for (let i = 0; i < this.cloudCount; i++) {
-      const h1 = Math.sin(i * 41.231 + 1.7) * 43758.5453;
-      const h2 = Math.sin(i * 93.719 + 4.3) * 43758.5453;
-      const h3 = Math.sin(i * 27.613 + 9.1) * 43758.5453;
-      const u1 = h1 - Math.floor(h1);
-      const u2 = h2 - Math.floor(h2);
-      const u3 = h3 - Math.floor(h3);
-
-      const upperLayer = i % 2 === 0;
-      const rx = (u1 * 2 - 1) * CLOUD_HALF_SPAN;
-      const rz = (u2 * 2 - 1) * CLOUD_HALF_SPAN;
-      const y = upperLayer ? 158 + u3 * 17 : 140 + u3 * 16;
-
-      this.cloudRelX[i] = rx;
-      this.cloudY[i] = y;
-      this.cloudRelZ[i] = rz;
-      this.cloudSpeeds[i] = (upperLayer ? 2.6 : 1.7) + u3 * 1.4;
-
-      const sprite = new THREE.Sprite(upperLayer ? this.cloudMatUpper : this.cloudMatLower);
-      const scaleW = (upperLayer ? 96 : 82) + u3 * 48;
-      const scaleH = scaleW * (0.42 + u1 * 0.14);
-      sprite.scale.set(scaleW, scaleH, 1);
-      sprite.position.set(rx, y, rz);
-      sprite.frustumCulled = true;
-      this.cloudSprites.push(sprite);
-      this.cloudGroup.add(sprite);
-    }
-    scene.add(this.cloudGroup);
   }
 
   /**
@@ -466,8 +269,10 @@ export class OpenWorldAtmosphere {
     camPos: THREE.Vector3,
     roadMesh: THREE.Mesh | null,
     inSubway = false,
+    sheltered = false,
   ): void {
     const safeDt = dt > 0 ? (dt < 0.1 ? dt : 0.1) : 0;
+    this.elapsed += safeDt;
 
     // 0. Smooth lightning flash decay (~0.35s)
     if (this.lightningFlash > 0) {
@@ -557,80 +362,6 @@ export class OpenWorldAtmosphere {
       this.sunFlareSprite.scale.set(flareScale, flareScale, 1);
     }
 
-    // 2c. Drifting multi-layer volumetric clouds
-    this.cloudGroup.visible = !inSubway;
-    if (this.cloudGroup.visible) {
-      _cloudUpperScratch
-        .copy(CLOUD_UPPER_DAY)
-        .lerp(CLOUD_UPPER_TWILIGHT, twilight * 0.75)
-        .lerp(CLOUD_UPPER_RAIN, this.wetness * 0.85)
-        .lerp(CLOUD_UPPER_NIGHT, dayNight.nightFactor * 0.88);
-      _cloudLowerScratch
-        .copy(CLOUD_LOWER_DAY)
-        .lerp(CLOUD_LOWER_TWILIGHT, twilight * 0.78)
-        .lerp(CLOUD_LOWER_RAIN, this.wetness * 0.88)
-        .lerp(CLOUD_LOWER_NIGHT, dayNight.nightFactor * 0.9);
-
-      if (this.lightningFlash > 0.005) {
-        _cloudUpperScratch.lerp(LIGHTNING_TINT, this.lightningFlash * 0.85);
-        _cloudLowerScratch.lerp(LIGHTNING_TINT, this.lightningFlash * 0.75);
-      }
-
-      this.cloudMatUpper.color.copy(_cloudUpperScratch);
-      this.cloudMatLower.color.copy(_cloudLowerScratch);
-      const nightCloudFade = 1 - dayNight.nightFactor * 0.45;
-      const rainCloudBoost = 1 + this.wetness * 0.35;
-      this.cloudMatUpper.opacity = Math.min(
-        0.88,
-        0.52 * nightCloudFade * rainCloudBoost + this.lightningFlash * 0.22,
-      );
-      this.cloudMatLower.opacity = Math.min(
-        0.82,
-        0.4 * nightCloudFade * rainCloudBoost + this.lightningFlash * 0.18,
-      );
-
-      const cloudSpan = CLOUD_HALF_SPAN * 2;
-      const minCX = camPos.x - CLOUD_HALF_SPAN;
-      const maxCX = camPos.x + CLOUD_HALF_SPAN;
-      const minCZ = camPos.z - CLOUD_HALF_SPAN;
-      const maxCZ = camPos.z + CLOUD_HALF_SPAN;
-
-      if (!this.cloudsInitialized) {
-        for (let i = 0; i < this.cloudCount; i++) {
-          const sprite = this.cloudSprites[i];
-          sprite.position.set(
-            camPos.x + this.cloudRelX[i],
-            this.cloudY[i],
-            camPos.z + this.cloudRelZ[i],
-          );
-        }
-        this.cloudsInitialized = true;
-      } else {
-        for (let i = 0; i < this.cloudCount; i++) {
-          const sprite = this.cloudSprites[i];
-          const spd = this.cloudSpeeds[i];
-          let cx = sprite.position.x + spd * safeDt;
-          let cz = sprite.position.z + spd * 0.25 * safeDt;
-
-          if (cx < minCX) {
-            cx += Math.ceil((minCX - cx) / cloudSpan) * cloudSpan;
-          } else if (cx > maxCX) {
-            cx -= Math.ceil((cx - maxCX) / cloudSpan) * cloudSpan;
-          }
-
-          if (cz < minCZ) {
-            cz += Math.ceil((minCZ - cz) / cloudSpan) * cloudSpan;
-          } else if (cz > maxCZ) {
-            cz -= Math.ceil((cz - maxCZ) / cloudSpan) * cloudSpan;
-          }
-
-          sprite.position.x = cx;
-          sprite.position.y = this.cloudY[i];
-          sprite.position.z = cz;
-        }
-      }
-    }
-
     // 3. Regional & weather fog modulation
     const fog = this.scene.fog;
     if (fog) {
@@ -658,79 +389,20 @@ export class OpenWorldAtmosphere {
       }
     }
 
-    // 4. Pooled rain streaks around camera
-    const targetRainOpacity = dayNight.raining ? 0.62 : 0;
-    this.rainOpacity = THREE.MathUtils.lerp(
-      this.rainOpacity,
-      targetRainOpacity,
-      1 - Math.exp(-safeDt * 4.5),
+    // 4. 100% GPU weather particles (rain suppressed indoors/underground + regional motes)
+    const targetWind = dayNight.raining ? 2.15 : 1.0;
+    windStrengthUniform.value +=
+      (targetWind - windStrengthUniform.value) * (1 - Math.exp(-safeDt * 2.5));
+    this.gpuParticles.update(
+      safeDt,
+      this.elapsed,
+      camPos,
+      dayNight.raining,
+      inSubway || sheltered,
+      dayNight.nightFactor,
+      region,
+      windStrengthUniform.value,
     );
-
-    const showRain = this.rainOpacity > 0.01;
-    this.rainPoints.visible = showRain;
-    if (!showRain) {
-      this.rainInitialized = false;
-      return;
-    }
-
-    this.rainMaterial.opacity = this.rainOpacity;
-
-    const minX = camPos.x - RAIN_HALF_SPAN;
-    const maxX = camPos.x + RAIN_HALF_SPAN;
-    const minZ = camPos.z - RAIN_HALF_SPAN;
-    const maxZ = camPos.z + RAIN_HALF_SPAN;
-    const minY = camPos.y + RAIN_MIN_Y_OFFSET;
-    const maxY = minY + RAIN_HEIGHT;
-    const span = RAIN_HALF_SPAN * 2;
-
-    const positions = this.rainPositions;
-    const speeds = this.rainSpeeds;
-
-    if (!this.rainInitialized) {
-      for (let i = 0; i < this.rainCount; i++) {
-        const idx = i * 3;
-        const s1 = Math.sin(i * 12.9898) * 43758.5453;
-        const s2 = Math.sin(i * 78.233) * 43758.5453;
-        const s3 = Math.sin(i * 39.425) * 43758.5453;
-        positions[idx] = minX + (s1 - Math.floor(s1)) * span;
-        positions[idx + 1] = minY + (s2 - Math.floor(s2)) * RAIN_HEIGHT;
-        positions[idx + 2] = minZ + (s3 - Math.floor(s3)) * span;
-      }
-      this.rainInitialized = true;
-    } else {
-      const windDx = RAIN_WIND_X * safeDt;
-      for (let i = 0; i < this.rainCount; i++) {
-        const idx = i * 3;
-        let x = positions[idx] + windDx;
-        let y = positions[idx + 1] - speeds[i] * safeDt;
-        let z = positions[idx + 2];
-
-        if (y < minY) {
-          y = maxY - ((minY - y) % RAIN_HEIGHT);
-        } else if (y > maxY) {
-          y = minY + ((y - maxY) % RAIN_HEIGHT);
-        }
-
-        if (x < minX) {
-          x += Math.ceil((minX - x) / span) * span;
-        } else if (x > maxX) {
-          x -= Math.ceil((x - maxX) / span) * span;
-        }
-
-        if (z < minZ) {
-          z += Math.ceil((minZ - z) / span) * span;
-        } else if (z > maxZ) {
-          z -= Math.ceil((z - maxZ) / span) * span;
-        }
-
-        positions[idx] = x;
-        positions[idx + 1] = y;
-        positions[idx + 2] = z;
-      }
-    }
-
-    const posAttr = this.rainGeometry.getAttribute('position') as THREE.BufferAttribute;
-    posAttr.needsUpdate = true;
   }
 
   /**
@@ -789,33 +461,42 @@ export class OpenWorldAtmosphere {
     return this.wetness;
   }
 
+  public getLightningFlash(): number {
+    return this.lightningFlash;
+  }
+
+  public getRainVisible(): boolean {
+    return this.gpuParticles.getRainIntensity() > 0.01;
+  }
+
+  public setSuspended(suspended: boolean): void {
+    if (suspended) {
+      this.sunFlareSprite.visible = false;
+      this.gpuParticles.setVisible(false);
+    } else {
+      this.gpuParticles.setVisible(true);
+      if (this.envRenderTarget) {
+        this.scene.environment = this.envRenderTarget.texture;
+      }
+    }
+  }
+
   public dispose(): void {
     if (this.envRenderTarget) {
       if (this.scene.environment === this.envRenderTarget.texture) {
         this.scene.environment = null;
       }
-      this.envRenderTarget.dispose();
+      // Keep the cached WebGLRenderTarget alive in `iblCache` so restarting Free Roam reuses it cleanly.
       this.envRenderTarget = null;
     }
 
-    this.scene.remove(this.rainPoints);
-    this.rainGeometry.dispose();
-    this.rainMaterial.dispose();
-    if (this.rainTexture) {
-      this.rainTexture.dispose();
-    }
+    this.scene.remove(this.gpuParticles.group);
+    this.gpuParticles.dispose();
 
     this.scene.remove(this.sunFlareSprite);
     this.sunFlareMaterial.dispose();
     if (this.sunFlareTexture) {
       this.sunFlareTexture.dispose();
-    }
-
-    this.scene.remove(this.cloudGroup);
-    this.cloudMatUpper.dispose();
-    this.cloudMatLower.dispose();
-    if (this.cloudTexture) {
-      this.cloudTexture.dispose();
     }
   }
 }

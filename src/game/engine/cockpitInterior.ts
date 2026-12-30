@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { clamp, damp } from './mathUtils';
 
 export interface CockpitUpdateInput {
   speedMps: number;
@@ -37,12 +38,6 @@ const WINDSHIELD_Z = -0.685;
 
 // Gear top speeds in km/h for gears 1..4
 const GEAR_TOP_KMH = [36, 68, 104, 145];
-
-const clamp = (value: number, min: number, max: number): number =>
-  value < min ? min : value > max ? max : value;
-
-const damp = (current: number, target: number, lambda: number, dt: number): number =>
-  current + (target - current) * (1 - Math.exp(-lambda * dt));
 
 /**
  * 1st-Person Interactive 3D Cockpit & Windshield Rain system.

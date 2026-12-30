@@ -1,8 +1,7 @@
 import { SWIM_DEPTH } from '../water';
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { loadCachedGltf, markSharedAssets, markSharedMaterial } from './assetCache';
 import type { VenueTheme } from '../types';
 import {
   createColonialStuccoTextures,
@@ -11,6 +10,14 @@ import {
   createWoodTextures,
 } from './textures';
 import { getCobblePhotoTextures, getRoofPhotoTextures } from './photoTextures';
+import {
+  getBarkPbrTextures,
+  getConcretePlasterPbrTextures,
+  getFoliagePbrTextures,
+  getRockPbrTextures,
+  getTerrainPbrTextures,
+  type ProceduralPbrSet,
+} from './pbrProceduralTextures';
 
 type PackId = 'sierra' | 'costa_nat' | 'urban_mem' | 'hd' | 'hd2' | 'hd3';
 
@@ -301,31 +308,17 @@ function loadPack(pack: PackId): Promise<THREE.Object3D | null> {
   if (!url) return Promise.resolve(null);
   let p = packPromises.get(pack);
   if (!p) {
-    const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
-    p = new Promise((resolve) => {
-      loader.load(
-        url,
-        (gltf) => {
-          gltf.scene.updateMatrixWorld(true);
-          gltf.scene.traverse((o) => {
-            const m = o as THREE.Mesh;
-            if (!m.isMesh) return;
-            if (m.geometry) m.geometry.userData.sharedAsset = true;
-            const mats = Array.isArray(m.material) ? m.material : [m.material];
-            for (const mat of mats) {
-              if (mat) mat.userData.sharedAsset = true;
-            }
-          });
-          packCache.set(pack, gltf.scene);
-          resolve(gltf.scene);
-        },
-        undefined,
-        (err) => {
-          console.warn(`[glbLandmarks] Could not load pack ${pack}:`, err);
-          resolve(null);
-        },
-      );
-    });
+    p = loadCachedGltf(url)
+      .then((gltf) => {
+        gltf.scene.updateMatrixWorld(true);
+        markSharedAssets(gltf.scene);
+        packCache.set(pack, gltf.scene);
+        return gltf.scene;
+      })
+      .catch((err) => {
+        console.warn(`[glbLandmarks] Could not load pack ${pack}:`, err);
+        return null;
+      });
     packPromises.set(pack, p);
   }
   return p;
@@ -341,6 +334,11 @@ function getLandmarkMaterials(aniso: number): Record<string, THREE.MeshStandardM
   const cobbleTex = getCobblePhotoTextures(aniso);
   const woodTex = createWoodTextures(aniso);
   const roseTex = createRoseWindowTexture();
+  const rockPbr = getRockPbrTextures();
+  const plasterPbr = getConcretePlasterPbrTextures();
+  const foliagePbr = getFoliagePbrTextures();
+  const terrainPbr = getTerrainPbrTextures();
+  const barkPbr = getBarkPbrTextures();
   for (const tex of [stuccoTex.map, stuccoTex.bumpMap, woodTex.map, woodTex.bumpMap]) tex.repeat.set(1, 1);
 
   const flat = (color: number, roughness: number, metalness = 0.02, emissive = 0, emissiveIntensity = 0) =>
@@ -349,6 +347,30 @@ function getLandmarkMaterials(aniso: number): Record<string, THREE.MeshStandardM
       roughness,
       metalness,
       ...(emissive ? { emissive, emissiveIntensity } : {}),
+    });
+
+  const pbrMat = (
+    color: number,
+    roughness: number,
+    metalness: number,
+    pbr: ProceduralPbrSet | null,
+    normalScale = 0.9,
+    uvMeters = 2.0,
+    vertexColors = false,
+  ) =>
+    new THREE.MeshStandardMaterial({
+      color,
+      roughness,
+      metalness,
+      vertexColors,
+      ...(pbr
+        ? {
+            normalMap: pbr.normalMap,
+            normalScale: new THREE.Vector2(normalScale, normalScale),
+            roughnessMap: pbr.roughnessMap,
+          }
+        : {}),
+      userData: { uvMeters },
     });
 
   const compensated = (hex: number, [r, g, b]: readonly [number, number, number]) => {
@@ -361,8 +383,13 @@ function getLandmarkMaterials(aniso: number): Record<string, THREE.MeshStandardM
     new THREE.MeshStandardMaterial({
       color: compensated(hex, slabAverage),
       map: slabTex.map,
-      bumpMap: slabTex.bumpMap,
-      bumpScale: 0.6,
+      ...(rockPbr
+        ? {
+            normalMap: rockPbr.normalMap,
+            normalScale: new THREE.Vector2(0.85, 0.85),
+            roughnessMap: rockPbr.roughnessMap,
+          }
+        : {}),
       roughness,
       metalness: 0.03,
       vertexColors,
@@ -373,18 +400,23 @@ function getLandmarkMaterials(aniso: number): Record<string, THREE.MeshStandardM
     Stucco: new THREE.MeshStandardMaterial({
       color: 0xffffff,
       map: stuccoTex.map,
-      bumpMap: stuccoTex.bumpMap,
-      bumpScale: 0.04,
+      ...(plasterPbr
+        ? {
+            normalMap: plasterPbr.normalMap,
+            normalScale: new THREE.Vector2(0.8, 0.8),
+            roughnessMap: plasterPbr.roughnessMap,
+          }
+        : {}),
       roughness: 0.86,
       metalness: 0.02,
       vertexColors: true,
       userData: { uvMeters: 2.5 },
     }),
     Stone: slab(0xb9b2a3, 0.88, true),
-    Gothic: flat(0x888681, 0.90, 0.03),
-    Marble: flat(0xede4dc, 0.58, 0.04),
-    PinkMarble: flat(0xdcb7ae, 0.64, 0.04),
-    Brick: flat(0xa34e38, 0.86, 0.02),
+    Gothic: pbrMat(0x888681, 0.90, 0.03, rockPbr, 1.15, 2.2),
+    Marble: pbrMat(0xede4dc, 0.46, 0.05, plasterPbr, 0.45, 2.4),
+    PinkMarble: pbrMat(0xdcb7ae, 0.52, 0.05, plasterPbr, 0.5, 2.4),
+    Brick: pbrMat(0xa34e38, 0.86, 0.02, rockPbr, 1.05, 1.6),
     Terracotta: new THREE.MeshStandardMaterial({
       color: 0xffffff,
       map: roofTex.map,
@@ -399,9 +431,14 @@ function getLandmarkMaterials(aniso: number): Record<string, THREE.MeshStandardM
     Wood: new THREE.MeshStandardMaterial({
       color: 0xffffff,
       map: woodTex.map,
-      bumpMap: woodTex.bumpMap,
-      bumpScale: 0.03,
-      roughness: 0.70,
+      ...(barkPbr
+        ? {
+            normalMap: barkPbr.normalMap,
+            normalScale: new THREE.Vector2(0.85, 0.85),
+            roughnessMap: barkPbr.roughnessMap,
+          }
+        : {}),
+      roughness: 0.72,
       metalness: 0.02,
       userData: { uvMeters: 1.2 },
     }),
@@ -416,25 +453,25 @@ function getLandmarkMaterials(aniso: number): Record<string, THREE.MeshStandardM
     }),
     Gold: flat(0xdfa822, 0.24, 0.88),
     Aluminum: flat(0xd2d9e2, 0.26, 0.86),
-    DomeBlue: flat(0x2b84c8, 0.18, 0.14),
-    Concrete: flat(0xc7c3ba, 0.88, 0.02),
-    White: flat(0xf2f1ec, 0.78, 0.02),
-    Red: flat(0xb91c1c, 0.60, 0.04),
-    Blue: flat(0x1d4ed8, 0.60, 0.04),
+    DomeBlue: pbrMat(0x2b84c8, 0.24, 0.14, plasterPbr, 0.4, 2.0),
+    Concrete: pbrMat(0xc7c3ba, 0.88, 0.02, plasterPbr, 0.85, 2.2),
+    White: pbrMat(0xf2f1ec, 0.78, 0.02, plasterPbr, 0.55, 2.4),
+    Red: pbrMat(0xb91c1c, 0.62, 0.04, plasterPbr, 0.5, 2.0),
+    Blue: pbrMat(0x1d4ed8, 0.62, 0.04, plasterPbr, 0.5, 2.0),
     Yellow: flat(0xeab308, 0.52, 0.06, 0xfacc15, 0.18),
-    Foliage: flat(0x2f6f3e, 0.82, 0.02),
+    Foliage: pbrMat(0x2f6f3e, 0.80, 0.02, foliagePbr, 0.95, 1.5),
     Water: flat(0x0ea5a4, 0.16, 0.12),
-    Shell: flat(0x4b5548, 0.86, 0.02),
-    Rock: flat(0x3f434a, 0.92, 0.03),
-    Orange: flat(0xea580c, 0.62, 0.03),
-    Teal: flat(0x0d9488, 0.60, 0.03),
-    Pink: flat(0xdb2777, 0.60, 0.03),
+    Shell: pbrMat(0x4b5548, 0.86, 0.02, rockPbr, 0.8, 1.6),
+    Rock: pbrMat(0x3f434a, 0.92, 0.03, rockPbr, 1.25, 2.0),
+    Orange: pbrMat(0xea580c, 0.62, 0.03, plasterPbr, 0.5, 2.0),
+    Teal: pbrMat(0x0d9488, 0.60, 0.03, plasterPbr, 0.5, 2.0),
+    Pink: pbrMat(0xdb2777, 0.60, 0.03, plasterPbr, 0.5, 2.0),
     Flame: flat(0xffb703, 0.15, 0.0, 0xff9f1c, 2.2),
     Andesite: slab(0x8f8b83, 0.9),
     Brass: flat(0xb08d57, 0.38, 0.85),
-    Grass: flat(0x5d7a4d, 0.95, 0.0),
-    Sand: flat(0x8f8169, 0.96, 0.0),
-    Rope: flat(0x9a8058, 0.9, 0.0),
+    Grass: pbrMat(0x5d7a4d, 0.92, 0.0, terrainPbr, 0.9, 3.0),
+    Sand: pbrMat(0x8f8169, 0.94, 0.0, terrainPbr, 0.75, 2.8),
+    Rope: pbrMat(0x9a8058, 0.9, 0.0, barkPbr, 0.75, 0.8),
     Cobble: new THREE.MeshStandardMaterial({
       color: compensated(0xa9a39a, cobbleAverage),
       map: cobbleTex.map,
@@ -446,7 +483,7 @@ function getLandmarkMaterials(aniso: number): Record<string, THREE.MeshStandardM
     }),
   };
   for (const mat of Object.values(sharedMats)) {
-    mat.userData.sharedAsset = true;
+    markSharedMaterial(mat);
   }
   return sharedMats;
 }
@@ -851,16 +888,7 @@ function* buildMergedLandmark(
   }
   // Tag all cached merged landmark geometries & materials as sharedAsset so
   // unmount() / releaseGpuBuffers() never destroys GPU buffers still in mergedCache.
-  group.traverse((o) => {
-    const m = o as THREE.Mesh;
-    if (!m.isMesh) return;
-    if (m.geometry) m.geometry.userData.sharedAsset = true;
-    if (Array.isArray(m.material)) {
-      for (const mat of m.material) mat.userData.sharedAsset = true;
-    } else if (m.material) {
-      m.material.userData.sharedAsset = true;
-    }
-  });
+  markSharedAssets(group);
   mergedCache.set(cacheKey, group);
   return group.clone(true);
 }

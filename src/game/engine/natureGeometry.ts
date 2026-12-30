@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { markSharedMaterial } from './assetCache';
+import { getBarkPbrTextures, getFoliagePbrTextures, getRockPbrTextures } from './pbrProceduralTextures';
 
 export type Vec3 = [number, number, number];
 
@@ -222,8 +224,30 @@ export class Mesher {
 
   build(): THREE.BufferGeometry {
     const geo = new THREE.BufferGeometry();
+    const vertCount = this.pos.length / 3;
+    const uvs = new Float32Array(vertCount * 2);
+    for (let i = 0; i < vertCount; i++) {
+      const px = this.pos[i * 3];
+      const py = this.pos[i * 3 + 1];
+      const pz = this.pos[i * 3 + 2];
+      const nx = Math.abs(this.nor[i * 3]);
+      const ny = Math.abs(this.nor[i * 3 + 1]);
+      const nz = Math.abs(this.nor[i * 3 + 2]);
+      // Tri-planar UV projection so procedural bark/leaf/rock PBR maps wrap seamlessly
+      if (ny >= nx && ny >= nz) {
+        uvs[i * 2] = px * 0.45;
+        uvs[i * 2 + 1] = pz * 0.45;
+      } else if (nx >= nz) {
+        uvs[i * 2] = pz * 0.45;
+        uvs[i * 2 + 1] = py * 0.45;
+      } else {
+        uvs[i * 2] = px * 0.45;
+        uvs[i * 2 + 1] = py * 0.45;
+      }
+    }
     geo.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3));
     geo.setAttribute('normal', new THREE.Float32BufferAttribute(this.nor, 3));
+    geo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
     geo.setAttribute('color', new THREE.Float32BufferAttribute(this.col, 3));
     geo.setAttribute('aSway', new THREE.Float32BufferAttribute(this.sway, 1));
     geo.setIndex(this.idx);
@@ -233,12 +257,14 @@ export class Mesher {
 }
 
 export const windUniform = { value: 0 };
+export const windStrengthUniform = { value: 1.0 };
 
 const applyFoliageShader = (material: THREE.Material, keepNormals: boolean) => {
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uWindTime = windUniform;
+    shader.uniforms.uWindStrength = windStrengthUniform;
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute float aSway;\nuniform float uWindTime;')
+      .replace('#include <common>', '#include <common>\nattribute float aSway;\nuniform float uWindTime;\nuniform float uWindStrength;')
       .replace(
         '#include <begin_vertex>',
         `#include <begin_vertex>
@@ -247,9 +273,9 @@ const applyFoliageShader = (material: THREE.Material, keepNormals: boolean) => {
 #else
   float windPhase = 0.0;
 #endif
-transformed.x += sin(uWindTime * 1.6 + windPhase + position.y * 0.45) * aSway * 0.11;
-transformed.z += cos(uWindTime * 1.25 + windPhase * 1.3 + position.x * 0.8) * aSway * 0.08;
-transformed.y += sin(uWindTime * 2.3 + windPhase + position.x * 1.7 + position.z) * aSway * 0.03;`,
+transformed.x += sin(uWindTime * 1.6 + windPhase + position.y * 0.45) * aSway * 0.11 * uWindStrength;
+transformed.z += cos(uWindTime * 1.25 + windPhase * 1.3 + position.x * 0.8) * aSway * 0.08 * uWindStrength;
+transformed.y += sin(uWindTime * 2.3 + windPhase + position.x * 1.7 + position.z) * aSway * 0.03 * uWindStrength;`,
       );
     if (keepNormals) {
       shader.fragmentShader = shader.fragmentShader.replace(
@@ -258,24 +284,64 @@ transformed.y += sin(uWindTime * 2.3 + windPhase + position.x * 1.7 + position.z
       );
     }
   };
-  material.customProgramCacheKey = () => (keepNormals ? 'foliage' : 'wood');
+  material.customProgramCacheKey = () => (keepNormals ? 'foliage_pbr' : 'wood_pbr');
 };
 
 const buildMaterials = () => {
-  const bark = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 });
-  const leaf = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.78, side: THREE.DoubleSide });
+  const barkPbr = getBarkPbrTextures();
+  const leafPbr = getFoliagePbrTextures();
+  const rockPbr = getRockPbrTextures();
+
+  const bark = new THREE.MeshStandardMaterial({
+    vertexColors: true,
+    roughness: 0.94,
+    ...(barkPbr
+      ? {
+          normalMap: barkPbr.normalMap,
+          normalScale: new THREE.Vector2(1.15, 1.15),
+          roughnessMap: barkPbr.roughnessMap,
+        }
+      : {}),
+  });
+  const leaf = new THREE.MeshStandardMaterial({
+    vertexColors: true,
+    roughness: 0.76,
+    side: THREE.DoubleSide,
+    ...(leafPbr
+      ? {
+          normalMap: leafPbr.normalMap,
+          normalScale: new THREE.Vector2(0.85, 0.85),
+          roughnessMap: leafPbr.roughnessMap,
+        }
+      : {}),
+  });
   const lod = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
   applyFoliageShader(bark, false);
   applyFoliageShader(leaf, true);
   applyFoliageShader(lod, true);
-  return {
+  const out = {
     bark,
     leaf,
     lod,
-    rock: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.93, flatShading: true }),
+    rock: new THREE.MeshStandardMaterial({
+      vertexColors: true,
+      roughness: 0.9,
+      flatShading: false,
+      ...(rockPbr
+        ? {
+            normalMap: rockPbr.normalMap,
+            normalScale: new THREE.Vector2(1.15, 1.15),
+            roughnessMap: rockPbr.roughnessMap,
+          }
+        : {}),
+    }),
     hide: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.84, side: THREE.DoubleSide }),
     eye: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.12, metalness: 0.2 }),
   };
+  for (const m of Object.values(out)) {
+    markSharedMaterial(m);
+  }
+  return out;
 };
 
 let materials: ReturnType<typeof buildMaterials> | null = null;

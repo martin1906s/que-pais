@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { CAUSEWAY, WORLD_ROADS, WORLD_VENUES, gateOf } from './openWorldLayout';
 import { SEA_LEVEL, rectDistance, regionAt, roadDistance, terrainHeight } from './openWorldTerrain';
 import { ROAD_HALF, surfaceAt, townAt, type TownStyle } from './openWorldZones';
+import { getBarkPbrTextures, getConcretePlasterPbrTextures, getFoliagePbrTextures } from './pbrProceduralTextures';
 
 const LOW_POWER =
   typeof window !== 'undefined' &&
@@ -118,6 +119,7 @@ function mergePartGeometries(parts: PartSpec[]): THREE.BufferGeometry {
 
   const positions = new Float32Array(totalVerts * 3);
   const normals = new Float32Array(totalVerts * 3);
+  const uvs = new Float32Array(totalVerts * 2);
   const colors = new Float32Array(totalVerts * 3);
 
   let offset = 0;
@@ -129,6 +131,23 @@ function mergePartGeometries(parts: PartSpec[]): THREE.BufferGeometry {
     normals.set(nAttr.array as Float32Array, offset * 3);
     for (let i = 0; i < count; i++) {
       const idx = (offset + i) * 3;
+      const uvIdx = (offset + i) * 2;
+      const px = positions[idx];
+      const py = positions[idx + 1];
+      const pz = positions[idx + 2];
+      const nx = Math.abs(normals[idx]);
+      const ny = Math.abs(normals[idx + 1]);
+      const nz = Math.abs(normals[idx + 2]);
+      if (ny >= nx && ny >= nz) {
+        uvs[uvIdx] = px * 0.6;
+        uvs[uvIdx + 1] = pz * 0.6;
+      } else if (nx >= nz) {
+        uvs[uvIdx] = pz * 0.6;
+        uvs[uvIdx + 1] = py * 0.6;
+      } else {
+        uvs[uvIdx] = px * 0.6;
+        uvs[uvIdx + 1] = py * 0.6;
+      }
       colors[idx] = color.r;
       colors[idx + 1] = color.g;
       colors[idx + 2] = color.b;
@@ -140,6 +159,7 @@ function mergePartGeometries(parts: PartSpec[]): THREE.BufferGeometry {
   const merged = new THREE.BufferGeometry();
   merged.setAttribute('position', new THREE.BufferAttribute(positions, 3));
   merged.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
+  merged.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
   merged.setAttribute('color', new THREE.BufferAttribute(colors, 3));
   merged.computeBoundingSphere();
   return merged;
@@ -393,25 +413,57 @@ export class OpenWorldUrbanDetails {
       roughness: 0.22,
       metalness: 0.05,
     });
+    const plasterPbr = getConcretePlasterPbrTextures();
+    const barkPbr = getBarkPbrTextures();
+    const foliagePbr = getFoliagePbrTextures();
+
     this.furnitureMat = new THREE.MeshStandardMaterial({
       vertexColors: true,
       roughness: 0.62,
       metalness: 0.28,
+      ...(plasterPbr
+        ? {
+            normalMap: plasterPbr.normalMap,
+            normalScale: new THREE.Vector2(0.7, 0.7),
+            roughnessMap: plasterPbr.roughnessMap,
+          }
+        : {}),
     });
     const trunkMat = new THREE.MeshStandardMaterial({
       vertexColors: true,
       roughness: 0.9,
       metalness: 0.02,
+      ...(barkPbr
+        ? {
+            normalMap: barkPbr.normalMap,
+            normalScale: new THREE.Vector2(1.0, 1.0),
+            roughnessMap: barkPbr.roughnessMap,
+          }
+        : {}),
     });
     const canopyMat = new THREE.MeshStandardMaterial({
       vertexColors: true,
       roughness: 0.82,
       metalness: 0.02,
+      ...(foliagePbr
+        ? {
+            normalMap: foliagePbr.normalMap,
+            normalScale: new THREE.Vector2(0.8, 0.8),
+            roughnessMap: foliagePbr.roughnessMap,
+          }
+        : {}),
     });
     const palmCrownMat = new THREE.MeshStandardMaterial({
       vertexColors: true,
       roughness: 0.76,
       metalness: 0.04,
+      ...(foliagePbr
+        ? {
+            normalMap: foliagePbr.normalMap,
+            normalScale: new THREE.Vector2(0.8, 0.8),
+            roughnessMap: foliagePbr.roughnessMap,
+          }
+        : {}),
     });
 
     attachWindSway(canopyMat, this.windUniforms, 2.8, 0.055);
