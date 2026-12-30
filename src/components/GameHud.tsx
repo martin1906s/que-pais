@@ -27,6 +27,7 @@ import {
   Star,
   Swords,
   Target,
+  Trophy,
   Truck,
   Users,
   Video,
@@ -53,7 +54,19 @@ import type { EcuadorEventKind } from '../game/engine/openWorldAttractions';
 import { TouchControls } from './TouchControls';
 import { VehicleControls } from './VehicleControls';
 import { WorldMap } from './WorldMap';
+import { Button, HudChip, Modal } from './ui';
 import { useOverlay } from './ui/overlayStack';
+
+/** Señal de PARE (octágono rojo) para los botones de salir de las barras. */
+function StopSign() {
+  return (
+    <svg viewBox="0 0 32 32" className="hud-stop" aria-hidden="true">
+      <polygon points="10.2,1.5 21.8,1.5 30.5,10.2 30.5,21.8 21.8,30.5 10.2,30.5 1.5,21.8 1.5,10.2" fill="var(--ec-red)" stroke="#111" strokeWidth="2.5" strokeLinejoin="round" />
+      <polygon points="11.2,4.5 20.8,4.5 27.5,11.2 27.5,20.8 20.8,27.5 11.2,27.5 4.5,20.8 4.5,11.2" fill="none" stroke="#fff" strokeWidth="1.6" strokeLinejoin="round" />
+      <path d="M11.5 11.5l9 9M20.5 11.5l-9 9" stroke="#fff" strokeWidth="3" strokeLinecap="round" />
+    </svg>
+  );
+}
 
 interface GameHudProps {
   hud: HudSnapshot;
@@ -301,9 +314,6 @@ export function GameHud({
   const photoModeRef = useRef<HTMLDivElement | null>(null);
   const photoProRef = useRef<HTMLDivElement | null>(null);
   const phoneWrapRef = useRef<HTMLDivElement | null>(null);
-  const vehicleWheelWrapRef = useRef<HTMLDivElement | null>(null);
-  const emoteWheelWrapRef = useRef<HTMLDivElement | null>(null);
-  const loreCardRef = useRef<HTMLDivElement | null>(null);
 
   const closePhotoMode = useCallback(() => {
     setPhotoMode(false);
@@ -355,9 +365,6 @@ export function GameHud({
   useOverlay(photoMode, closePhotoMode, photoModeRef);
   useOverlay(Boolean(hud.photoMode), () => onTogglePhotoPro?.(), photoProRef);
   useOverlay(phoneOpen, () => setPhoneOpen(false), phoneWrapRef);
-  useOverlay(vehicleWheelOpen, () => setVehicleWheelOpen(false), vehicleWheelWrapRef);
-  useOverlay(emoteWheelOpen, () => setEmoteWheelOpen(false), emoteWheelWrapRef);
-  useOverlay(Boolean(activeLoreCard), () => setActiveLoreCard(null), loreCardRef);
 
   const vehicle = hud.isFreeRoam && hud.freeRoamVehicle !== 'foot' ? hud.freeRoamVehicle : undefined;
   const inTransit = Boolean(hud.ridingMetro || hud.ridingTrole);
@@ -444,7 +451,7 @@ export function GameHud({
         {/* B4 — Marco Postal del Ecuador */}
         <div className="pointer-events-none fixed inset-3 sm:inset-5 border-[6px] border-[#fef3c7] rounded-xl shadow-[0_0_0_2px_rgba(15,23,42,0.85),inset_0_0_24px_rgba(0,0,0,0.45)]" />
         <div className="relative z-10 flex items-start justify-between px-3 pt-2">
-          <div className="bg-[#fef3c7] text-slate-950 px-3 py-1.5 rounded border-2 border-slate-900 shadow -rotate-1">
+          <div className="bg-[var(--paper)] text-[var(--ink)] px-3 py-1.5 rounded border-2 border-[var(--ink)] shadow-[3px_3px_0_rgba(0,0,0,0.85)] -rotate-1">
             <div className="text-[10px] font-bold uppercase tracking-widest text-rose-700">
               Postal del Ecuador · {hud.yearLabel}
             </div>
@@ -460,7 +467,9 @@ export function GameHud({
 
         {/* Selector de poses ecuatorianas (no cierra el modo postal al tocar) */}
         <div
-          className="relative z-10 self-center mb-3 flex items-center gap-1.5 bg-slate-950/80 backdrop-blur px-2.5 py-1.5 rounded-full border border-amber-400/50"
+          className="hud-dock relative z-10 self-center mb-3 flex-wrap justify-center !overflow-visible"
+          role="toolbar"
+          aria-label="Poses de la postal"
           onClick={(e) => e.stopPropagation()}
         >
           {(
@@ -474,33 +483,37 @@ export function GameHud({
             <button
               key={pose}
               type="button"
+              aria-pressed={hud.postcardPose === pose}
               onClick={() => onSetPostcardPose?.(hud.postcardPose === pose ? null : pose)}
-              className={`px-2.5 py-1 rounded-full text-[11px] font-bold transition ${
-                hud.postcardPose === pose
-                  ? 'bg-amber-400 text-slate-950'
-                  : 'bg-white/10 text-white hover:bg-white/20'
+              className={`hud-dock-btn !px-2.5 font-headline uppercase tracking-wide !text-[14px] !font-normal ${
+                hud.postcardPose === pose ? 'is-on' : ''
               }`}
+              style={{ '--dock-accent': 'var(--ec-yellow)' } as CSSProperties}
             >
               {label}
             </button>
           ))}
-          <button
-            type="button"
+          <span className="hud-dock-sep" aria-hidden="true" />
+          <Button
+            variant="success"
+            size="sm"
+            icon={Camera}
+            className="!h-[34px] !text-[14px] mx-0.5"
             onClick={() => {
               onCapturePhotoPro?.('none');
               onPhotoTaken?.();
             }}
-            className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-500 hover:bg-emerald-400 text-slate-950 flex items-center gap-1 ml-1"
           >
-            <Camera className="w-3.5 h-3.5" />
-            <span>Capturar</span>
-          </button>
+            Capturar
+          </Button>
           <button
             type="button"
             onClick={closePhotoMode}
-            className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-rose-600 text-white ml-1"
+            className="hud-dock-btn is-icon is-exit"
+            title="Salir"
+            aria-label="Salir del modo postal"
           >
-            Salir
+            <StopSign />
           </button>
         </div>
       </div>
@@ -708,6 +721,8 @@ export function GameHud({
 
           {hud.isFreeRoam && !hud.photoMode && (
             <>
+              {/* Música (pastilla desplegable) y barra de acciones en una sola fila */}
+              <div className="hud-topbar">
               <NowPlayingCard radio={vehicle ? hud.radio : null} onNextRadio={onNextRadio} />
               <div className="hud-dock pointer-events-auto" role="toolbar" aria-label="Acciones del mundo abierto">
                 {hud.timeOfDay && (
@@ -720,7 +735,11 @@ export function GameHud({
                     aria-label={`Hora ${hud.timeOfDay.clockText}. Cambiar hora`}
                   >
                     <Clock />
-                    <span className="font-mono-num">{hud.timeOfDay.clockText}</span>
+                    <span className="hud-led">
+                      {hud.timeOfDay.clockText.split(':')[0]}
+                      <span className="hud-led-colon">:</span>
+                      {hud.timeOfDay.clockText.split(':')[1]}
+                    </span>
                   </button>
                 )}
                 {onTogglePhotoPro && (
@@ -804,8 +823,9 @@ export function GameHud({
                   title="Salir"
                   aria-label="Salir"
                 >
-                  <X />
+                  <StopSign />
                 </button>
+              </div>
               </div>
             </>
           )}
@@ -814,98 +834,104 @@ export function GameHud({
             {hud.isFreeRoam && (
               <>
                 {hud.wanted && hud.wanted.stars > 0 && (
-                  <div
-                    className={`floating-glass px-2.5 py-1 rounded-full border-rose-500/80 bg-rose-950/80 flex items-center gap-0.5 ${
-                      hud.wanted.escaping ? 'animate-pulse' : ''
-                    }`}
+                  <HudChip
+                    alert
+                    pulse={hud.wanted.escaping}
+                    accent="var(--ec-yellow)"
+                    className="gap-0.5"
                     aria-label={`Nivel de relajo: ${hud.wanted.stars} estrellas`}
                   >
+                    <span className="font-headline uppercase tracking-wider text-[13px] mr-1">Relajo</span>
                     {[0, 1, 2].map((i) => (
                       <Star
                         key={i}
-                        className={`w-3.5 h-3.5 ${
+                        aria-hidden="true"
+                        className={`w-4 h-4 ${
                           i < (hud.wanted?.stars ?? 0)
-                            ? 'text-amber-300 fill-amber-300'
-                            : 'text-white/25'
+                            ? 'text-[var(--ec-yellow)] fill-[var(--ec-yellow)] drop-shadow-[1px_1px_0_#111]'
+                            : 'text-white/30'
                         }`}
                       />
                     ))}
-                  </div>
+                  </HudChip>
                 )}
                 {vehicle && (
-                  <div className="floating-glass px-2.5 py-1 rounded-full text-[11px] font-mono-num font-black text-white border-white/25 flex items-center gap-1.5">
-                    <Gauge className="w-3 h-3 text-amber-300" />
-                    <span className="text-amber-300">{hud.vehicleSpeedKmh ?? 0}</span>
-                    <span className={hud.vehicleGear === 'R' ? 'text-rose-400' : hud.vehicleGear === 4 ? 'text-amber-300' : 'text-sky-300'}>
-                      {hud.vehicleGear === 'R' ? 'R' : `M${hud.vehicleGear ?? 2}`}
+                  <div
+                    className="taximeter"
+                    role="status"
+                    aria-label={`${hud.vehicleSpeedKmh ?? 0} kilómetros por hora, ${
+                      hud.vehicleGear === 'R' ? 'reversa' : `marcha ${hud.vehicleGear ?? 2}`
+                    }`}
+                  >
+                    {hud.freeRoamVehicle === 'taxi' && <span className="taximeter-flag">Libre</span>}
+                    <span className="taximeter-screen">
+                      <span className="taximeter-digits">{String(Math.min(999, hud.vehicleSpeedKmh ?? 0)).padStart(3, '0')}</span>
+                      <span className="taximeter-unit">km/h</span>
+                    </span>
+                    <span
+                      className={`taximeter-gear ${hud.vehicleGear === 'R' ? 'is-r' : hud.vehicleGear === 4 ? 'is-top' : ''}`}
+                    >
+                      {hud.vehicleGear === 'R' ? 'R' : hud.vehicleGear ?? 2}
                     </span>
                     {(hud.vehicleHealth ?? 100) < 95 && (
                       <span
-                        className={`flex items-center gap-0.5 ${
+                        className={`taximeter-health ${
                           (hud.vehicleHealth ?? 100) < 55 ? 'text-rose-400' : 'text-emerald-300'
                         }`}
                       >
-                        <Wrench className="w-3 h-3" />
+                        <Wrench className="w-3.5 h-3.5" aria-hidden="true" />
                         {hud.vehicleHealth}%
                       </span>
                     )}
                   </div>
                 )}
                 {hud.activeGig && (
-                  <div className="floating-glass px-2.5 py-1 rounded-full text-[11px] font-black text-emerald-300 border-emerald-400/60 flex items-center gap-1">
-                    <MapPin className="w-3 h-3" />
-                    <span>{hud.activeGig.distanceM} m</span>
-                  </div>
+                  <HudChip icon={MapPin} accent="#34d399">
+                    <HudChip.Value>{hud.activeGig.distanceM} m</HudChip.Value>
+                  </HudChip>
                 )}
                 {hud.viral && hud.viral.live && (
-                  <div className="floating-glass px-2.5 py-1 rounded-full text-[11px] font-bold text-white border-rose-500/70 bg-rose-950/75 flex items-center gap-1.5 max-w-[260px]">
-                    <span className="px-1.5 py-0.5 rounded bg-rose-600 text-[9px] font-black uppercase">LIVE</span>
-                    <Eye className="w-3 h-3 text-rose-300 shrink-0" />
-                    <span className="font-mono-num text-amber-300 shrink-0">
-                      {hud.viral.views >= 1000 ? `${(hud.viral.views / 1000).toFixed(1)}k` : hud.viral.views}
+                  <HudChip icon={Eye} accent="var(--ec-red)" className="max-w-[280px]">
+                    <span className="px-1.5 py-0.5 rounded-[4px] bg-[var(--ec-red)] border-2 border-[var(--ink)] font-headline text-[11px] tracking-wider uppercase shrink-0">
+                      Live
                     </span>
-                    <span className="truncate text-[10px] text-white/90">{hud.viral.comment}</span>
-                  </div>
+                    <HudChip.Value className="shrink-0 !text-[var(--ec-yellow)]">
+                      {hud.viral.views >= 1000 ? `${(hud.viral.views / 1000).toFixed(1)}k` : hud.viral.views}
+                    </HudChip.Value>
+                    <span className="truncate text-[11px] font-semibold text-white/85">{hud.viral.comment}</span>
+                  </HudChip>
                 )}
                 {hud.slowMoActive && (
-                  <div className="floating-glass px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-wider text-amber-300 border-amber-400/70">
-                    SLOW-MO
-                  </div>
+                  <HudChip icon={Clock} accent="#a78bfa">
+                    <span className="font-headline uppercase tracking-wider text-[14px]">Slow-mo</span>
+                  </HudChip>
                 )}
                 {clipState.recording && (
-                  <button
-                    type="button"
+                  <HudChip
+                    icon={Video}
+                    accent="var(--ec-red)"
+                    alert
+                    pulse
                     onClick={() => clipRecorder.stop()}
-                    className="pointer-events-auto floating-glass px-2.5 py-1 rounded-full text-[11px] font-mono-num font-black text-rose-300 border-rose-500/80 bg-rose-950/80 flex items-center gap-1 animate-pulse"
                     aria-label="Detener grabación"
                   >
-                    <Video className="w-3 h-3" />
-                    <span>REC {clipState.remainingSec}s</span>
-                    <Square className="w-2.5 h-2.5 fill-current" />
-                  </button>
+                    <span className="font-mono-num">REC {clipState.remainingSec}s</span>
+                    <Square className="w-3 h-3 fill-current" aria-hidden="true" />
+                  </HudChip>
                 )}
               </>
             )}
             {hud.raceProgress !== null && (
-              <div className="floating-glass px-3 py-1 rounded-full flex items-center gap-2">
-                <span className="text-[12px] font-black text-amber-300 tracking-wide whitespace-nowrap">
-                  {hud.raceLabel ?? 'META'}
-                </span>
-                <div className="w-20 sm:w-32 h-2 bg-slate-900 rounded-full overflow-hidden">
-                  <div
-                    className="h-full bg-gradient-to-r from-amber-400 to-emerald-400 origin-left"
-                    style={{ transform: `scaleX(${Math.max(0.03, hud.raceProgress)})` }}
-                  />
-                </div>
-                <span className="font-mono-num text-[12px] font-bold text-white">
-                  {Math.round(hud.raceProgress * 100)}%
-                </span>
-              </div>
+              <HudChip icon={Flag} accent="var(--ec-yellow)">
+                <span className="font-headline uppercase tracking-wide text-[14px]">{hud.raceLabel ?? 'Meta'}</span>
+                <HudChip.Meter value={hud.raceProgress} />
+                <HudChip.Value>{Math.round(hud.raceProgress * 100)}%</HudChip.Value>
+              </HudChip>
             )}
             {hud.soccerScoreText && (
-              <div className="floating-glass px-4 py-1 rounded-full font-mono-num text-sm sm:text-base font-black text-amber-300 border-amber-400/70">
-                {hud.soccerScoreText}
-              </div>
+              <HudChip icon={Trophy} accent="var(--ec-yellow)">
+                <HudChip.Value className="text-[17px]">{hud.soccerScoreText}</HudChip.Value>
+              </HudChip>
             )}
             {hud.missionTimerSec !== null && (
               <div
@@ -919,89 +945,67 @@ export function GameHud({
             )}
 
             {hud.waveInfo && (
-              <div className="floating-glass px-3 py-0.5 rounded-full flex items-center gap-1.5 text-xs font-bold text-rose-300">
-                <Swords className="w-3.5 h-3.5" />
+              <HudChip icon={Swords} accent="#fb7185">
+                <span className="font-headline uppercase tracking-wide text-[14px]">Oleada</span>
+                <HudChip.Value>
+                  {hud.waveInfo.current}/{hud.waveInfo.total}
+                </HudChip.Value>
+                <HudChip.Sep />
                 <span className="font-mono-num">
-                  Oleada {hud.waveInfo.current}/{hud.waveInfo.total} · {hud.waveInfo.defeated}/{hud.waveInfo.needed}
+                  {hud.waveInfo.defeated}/{hud.waveInfo.needed}
                 </span>
-              </div>
+              </HudChip>
             )}
 
             {hud.speedBoostActive && (
-              <div className="floating-glass px-2.5 py-0.5 rounded-full flex items-center gap-1 text-[12px] font-black text-cyan-300 border-cyan-400/60">
-                <Zap className="w-3 h-3 fill-current" />
-                <span>TURBO</span>
-              </div>
+              <HudChip icon={Zap} accent="#22d3ee">
+                <span className="font-headline uppercase tracking-wider text-[14px] text-[#22d3ee]">Turbo</span>
+              </HudChip>
             )}
           </div>
 
           {hud.activeEventBanner && (
-            <div
-              key={hud.activeEventBanner.id}
-              className="floating-glass px-3.5 py-1 rounded-full text-[12px] font-extrabold tracking-wide shadow-lg"
-              style={{ color: hud.activeEventBanner.color, borderColor: `${hud.activeEventBanner.color}88` }}
-            >
-              ★ {hud.activeEventBanner.title}
-            </div>
+            <HudChip key={hud.activeEventBanner.id} icon={Star} accent={hud.activeEventBanner.color} className="modal-panel">
+              <span className="font-headline uppercase tracking-wide text-[14px]" style={{ color: hud.activeEventBanner.color }}>
+                {hud.activeEventBanner.title}
+              </span>
+            </HudChip>
           )}
           {hud.comboCount >= 2 && !hud.isMemorial && (
-            <div className="floating-glass px-3 py-0.5 rounded-full flex items-center gap-2">
-              <span className="font-comic text-base sm:text-lg text-amber-300 leading-none">
-                x{hud.comboCount} COMBO
+            <HudChip icon={Flame} accent="var(--ec-yellow)">
+              <span className="font-headline uppercase text-[17px] leading-none tracking-wide text-[var(--ec-yellow)]">
+                x{hud.comboCount} combo
               </span>
-              <div className="w-12 h-1 bg-white/15 rounded-full overflow-hidden">
-                <div
-                  className="h-full bg-amber-400 origin-left"
-                  style={{ transform: `scaleX(${hud.comboTimerRatio})` }}
-                />
-              </div>
-            </div>
+              <span className="hud-meter !w-12" aria-hidden="true">
+                <span style={{ transform: `scaleX(${hud.comboTimerRatio})` }} />
+              </span>
+            </HudChip>
           )}
 
           {hud.stealthAlertRatio > 0.03 && (
-            <div className="floating-glass px-3 py-1 rounded-full flex items-center gap-2">
-              <Eye
-                className={`w-3.5 h-3.5 ${
-                  hud.stealthAlertRatio > 0.7 ? 'text-red-400' : 'text-amber-300'
-                }`}
-              />
-              <div className="w-24 sm:w-32 h-1.5 bg-slate-900 rounded-full overflow-hidden">
-                <div
-                  className={`h-full origin-left ${
-                    hud.stealthAlertRatio > 0.7 ? 'bg-red-500' : 'bg-amber-400'
-                  }`}
-                  style={{ transform: `scaleX(${hud.stealthAlertRatio})` }}
-                />
-              </div>
-            </div>
+            <HudChip
+              icon={Eye}
+              accent={hud.stealthAlertRatio > 0.7 ? 'var(--ec-red)' : 'var(--ec-yellow)'}
+              alert={hud.stealthAlertRatio > 0.7}
+              aria-label="Alerta de los guardias"
+            >
+              <HudChip.Meter value={hud.stealthAlertRatio} />
+            </HudChip>
           )}
 
           {hud.zoneActive && hud.zoneLabel && (
-            <div className="floating-glass px-3.5 py-1.5 rounded-full flex items-center gap-2.5">
-              <span className="text-[12px] font-bold text-amber-300 whitespace-nowrap">
-                {Math.round(hud.zoneProgress * 100)}%
-              </span>
-              <div className="w-28 sm:w-44 h-2 bg-slate-900 rounded-full overflow-hidden">
-                <div
-                  className="h-full bg-gradient-to-r from-amber-400 to-emerald-400 origin-left"
-                  style={{ transform: `scaleX(${Math.max(0.02, hud.zoneProgress)})` }}
-                />
-              </div>
-            </div>
+            <HudChip icon={Target} accent="var(--ec-yellow)">
+              <span className="font-headline uppercase tracking-wide text-[14px] max-w-[140px] truncate">{hud.zoneLabel}</span>
+              <HudChip.Meter value={hud.zoneProgress} />
+              <HudChip.Value>{Math.round(hud.zoneProgress * 100)}%</HudChip.Value>
+            </HudChip>
           )}
 
           {hud.channelProgress > 0 && (
-            <div className="floating-glass px-3.5 py-1.5 rounded-full flex items-center gap-2">
-              <div className="w-28 sm:w-40 h-2 bg-slate-900 rounded-full overflow-hidden">
-                <div
-                  className="h-full bg-emerald-400 origin-left"
-                  style={{ transform: `scaleX(${Math.max(0.02, hud.channelProgress)})` }}
-                />
-              </div>
-              <span className="text-[12px] font-mono-num font-bold text-emerald-300">
-                {Math.round(hud.channelProgress * 100)}%
-              </span>
-            </div>
+            <HudChip icon={Hand} accent="#34d399">
+              <HudChip.Meter value={hud.channelProgress} />
+              <HudChip.Value>{Math.round(hud.channelProgress * 100)}%</HudChip.Value>
+            </HudChip>
           )}
 
           {/* PRECISION TIMING BAR MINIGAME */}
@@ -1012,24 +1016,24 @@ export function GameHud({
                 e.stopPropagation();
                 onTapTiming();
               }}
-              className="pointer-events-auto floating-glass px-4 py-2.5 rounded-2xl border-amber-400/60 flex flex-col items-center gap-1.5 shadow-2xl mt-2"
+              className="pointer-events-auto poster-panel px-4 py-2.5 flex flex-col items-center gap-1.5 mt-2 active:translate-x-[2px] active:translate-y-[2px]"
             >
               <div className="flex items-center justify-between w-52 sm:w-64 text-[12px] font-bold">
-                <span className="text-amber-300 truncate">{hud.timingGame.label}</span>
+                <span className="font-headline uppercase tracking-wide text-[15px] text-[var(--ec-yellow)] truncate">{hud.timingGame.label}</span>
                 <span className="font-mono-num text-emerald-300">
                   {hud.timingGame.hits}/{hud.timingGame.needed}
                 </span>
               </div>
-              <div className="relative w-52 sm:w-64 h-4 bg-slate-950/90 rounded-full overflow-hidden border border-white/20">
+              <div className="relative w-52 sm:w-64 h-5 bg-white/10 rounded-md overflow-hidden border-2 border-[var(--ink)] shadow-[inset_0_0_0_1px_rgba(255,255,255,0.25)]">
                 <div
-                  className="absolute inset-y-0 bg-emerald-400/80"
+                  className="absolute inset-y-0 bg-[#1f9d55] border-x-2 border-[var(--ink)]"
                   style={{
                     left: `${hud.timingGame.zoneStart * 100}%`,
                     width: `${(hud.timingGame.zoneEnd - hud.timingGame.zoneStart) * 100}%`,
                   }}
                 />
                 <div
-                  className="absolute top-0 bottom-0 w-1.5 bg-white shadow-[0_0_8px_#fff] rounded-full -translate-x-1/2"
+                  className="absolute top-0 bottom-0 w-2 bg-white border-x-2 border-[var(--ink)] -translate-x-1/2"
                   style={{ left: `${hud.timingGame.cursor * 100}%` }}
                 />
               </div>
@@ -1089,108 +1093,64 @@ export function GameHud({
       <div className={`relative z-30 flex flex-col items-center gap-2 mt-auto ${showTouch ? 'mb-16 sm:mb-20' : 'mb-2'}`}>
         <div className="flex items-center gap-2 flex-wrap justify-center">
           {hud.nearbyVehiclePrompt && onBoardVehicle && (
-            <button
-              type="button"
-              onClick={onBoardVehicle}
-              className="pointer-events-auto game-btn game-btn-emerald text-xs sm:text-sm px-4 py-1.5 shadow-xl flex items-center gap-1.5"
-            >
-              <Car className="w-4 h-4" />
-              <span>{hud.nearbyVehiclePrompt}</span>
-            </button>
+            <Button variant="success" size="sm" icon={Car} onClick={onBoardVehicle} className="pointer-events-auto">
+              {hud.nearbyVehiclePrompt}
+            </Button>
           )}
           {hud.nearbyStallPrompt && onUseStall && (
-            <button
-              type="button"
-              onClick={onUseStall}
-              className="pointer-events-auto game-btn game-btn-blue text-xs sm:text-sm px-4 py-1.5 shadow-xl"
-            >
+            <Button variant="info" size="sm" onClick={onUseStall} className="pointer-events-auto">
               {hud.nearbyStallPrompt}
-            </button>
+            </Button>
           )}
           {hud.nearbyAttractionPrompt && onUseAttraction && (
-            <button
-              type="button"
-              onClick={onUseAttraction}
-              className="pointer-events-auto game-btn game-btn-gold text-xs sm:text-sm px-4 py-1.5 shadow-xl"
-            >
+            <Button variant="primary" size="sm" onClick={onUseAttraction} className="pointer-events-auto">
               {hud.nearbyAttractionPrompt}
-            </button>
+            </Button>
           )}
           {hud.nearbyChaosPrompt && onUseChaos && (
-            <button
-              type="button"
-              onClick={onUseChaos}
-              className="pointer-events-auto game-btn game-btn-blue text-xs sm:text-sm px-4 py-1.5 shadow-xl"
-            >
+            <Button variant="info" size="sm" onClick={onUseChaos} className="pointer-events-auto">
               {hud.nearbyChaosPrompt}
-            </button>
+            </Button>
           )}
           {hud.nearbyTransitPrompt && onUseTransit && (
-            <button
-              type="button"
-              onClick={onUseTransit}
-              className="pointer-events-auto game-btn game-btn-emerald text-xs sm:text-sm px-4 py-1.5 shadow-xl"
-            >
+            <Button variant="success" size="sm" onClick={onUseTransit} className="pointer-events-auto">
               {hud.nearbyTransitPrompt}
-            </button>
+            </Button>
           )}
           {hud.nearCoders && onRevealCoders && (
-            <button
-              type="button"
-              onClick={onRevealCoders}
-              className="pointer-events-auto floating-glass px-4 py-1.5 rounded-full text-xs sm:text-sm font-black text-fuchsia-200 border-fuchsia-400/70 bg-fuchsia-950/75 flex items-center gap-1.5 shadow-xl"
-            >
-              <Eye className="w-4 h-4 text-fuchsia-300" />
-              <span>Ver</span>
-            </button>
+            <Button variant="dark" size="sm" icon={Eye} iconClassName="text-fuchsia-300" onClick={onRevealCoders} className="pointer-events-auto">
+              Ver
+            </Button>
           )}
           {hud.nearSoapboxStart && onStartSoapboxRace && (
-            <button
-              type="button"
-              onClick={onStartSoapboxRace}
-              className="pointer-events-auto floating-glass px-4 py-1.5 rounded-full text-xs sm:text-sm font-black text-amber-200 border-amber-400/70 bg-rose-950/80 flex items-center gap-1.5 shadow-xl"
-            >
-              <Flame className="w-4 h-4 text-amber-300" />
-              <span>Iniciar Bajada en Coches de Madera</span>
-            </button>
+            <Button variant="danger" size="sm" icon={Flame} onClick={onStartSoapboxRace} className="pointer-events-auto">
+              Bajada en coches de madera
+            </Button>
           )}
           {hud.nearbyLorePlaque && !activeLoreCard && (
-            <button
-              type="button"
+            <Button
+              variant="secondary"
+              size="sm"
+              icon={BookOpen}
               onClick={() => openLoreCard(hud.nearbyLorePlaque ?? null)}
-              className="pointer-events-auto floating-glass px-3.5 py-1.5 rounded-full text-xs font-bold text-amber-200 border-amber-400/60 bg-slate-950/80 flex items-center gap-1.5 shadow-lg"
+              className="pointer-events-auto max-w-[min(360px,90vw)]"
             >
-              <BookOpen className="w-3.5 h-3.5 text-amber-300" />
-              <span>Historia: {hud.nearbyLorePlaque.title}</span>
-            </button>
+              <span className="truncate">Historia: {hud.nearbyLorePlaque.title}</span>
+            </Button>
           )}
           {hud.nearbyPrompt && !hud.timingGame?.active && (
-            <button
-              type="button"
-              onClick={onInteract}
-              className="pointer-events-auto game-btn game-btn-gold text-xs sm:text-sm px-4 py-1.5 shadow-xl"
-            >
+            <Button variant="primary" size="sm" onClick={onInteract} className="pointer-events-auto">
               {hud.nearbyPrompt}
-            </button>
+            </Button>
           )}
           {hud.isFreeRoam && hud.nearbyPed && !vehicle && (
             <>
-              <button
-                type="button"
-                onClick={onGreetPed}
-                className="pointer-events-auto game-btn game-btn-emerald text-xs px-3 py-1.5 shadow-xl flex items-center gap-1"
-              >
-                <Hand className="w-3.5 h-3.5" />
-                <span>Saludar</span>
-              </button>
-              <button
-                type="button"
-                onClick={onProvokePed}
-                className="pointer-events-auto game-btn game-btn-crimson text-xs px-3 py-1.5 shadow-xl flex items-center gap-1"
-              >
-                <Angry className="w-3.5 h-3.5" />
-                <span>Cachondear</span>
-              </button>
+              <Button variant="success" size="sm" icon={Hand} onClick={onGreetPed} className="pointer-events-auto">
+                Saludar
+              </Button>
+              <Button variant="danger" size="sm" icon={Angry} onClick={onProvokePed} className="pointer-events-auto">
+                Cachondear
+              </Button>
             </>
           )}
         </div>
@@ -1210,36 +1170,36 @@ export function GameHud({
           />
         )}
         {!showTouch && !vehicle && (
-          <div className="pointer-events-auto flex items-center gap-1.5">
-            <button type="button" onClick={onInteract} className="game-btn game-btn-blue text-xs px-3 py-1.5">
+          <div className="pointer-events-auto flex items-center gap-2">
+            <Button variant="info" size="sm" onClick={onInteract}>
               Voz / Usar
-            </button>
+            </Button>
             {!hud.isMemorial && (
               <>
-                <button
-                  type="button"
+                <Button
+                  variant="success"
+                  size="sm"
                   disabled={hud.walletPlatica < marchCost || hud.marchReadyRatio < 0.99}
                   onClick={() => onProtestAction(1)}
-                  className="game-btn game-btn-emerald text-xs px-3 py-1.5"
                 >
-                  Marcha ${marchCost}
-                </button>
-                <button
-                  type="button"
+                  Marcha <span className="font-mono-num">${marchCost}</span>
+                </Button>
+                <Button
+                  variant="danger"
+                  size="sm"
                   disabled={hud.walletPlatica < megaCost || hud.megaReadyRatio < 0.99}
                   onClick={() => onProtestAction(2)}
-                  className="game-btn game-btn-crimson text-xs px-3 py-1.5"
                 >
-                  Cacerolazo ${megaCost}
-                </button>
-                <button
-                  type="button"
+                  Cacerolazo <span className="font-mono-num">${megaCost}</span>
+                </Button>
+                <Button
+                  variant="primary"
+                  size="sm"
                   disabled={hud.walletPlatica < healCost || hud.healReadyRatio < 0.99}
                   onClick={() => onProtestAction(3)}
-                  className="game-btn game-btn-gold text-xs px-3 py-1.5"
                 >
-                  Encebollado ${healCost}
-                </button>
+                  Encebollado <span className="font-mono-num">${healCost}</span>
+                </Button>
               </>
             )}
           </div>
@@ -1249,36 +1209,35 @@ export function GameHud({
 
       {/* TUTORIAL PREVIO OBLIGATORIO POR MINIJUEGO ARCADE */}
       {arcadeTutorialMode && (
-        <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4 pointer-events-auto">
-          <div className="w-full max-w-md rounded-2xl border-2 border-amber-400/70 bg-slate-900 p-4 sm:p-5 shadow-2xl">
-            <div className="text-[11px] font-bold uppercase tracking-widest text-amber-300">
-              Tutorial del Minijuego
-            </div>
-            <h3 className="font-headline uppercase text-2xl text-white mt-0.5">
+        <div className="modal-backdrop fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4 pointer-events-auto">
+          <div className="modal-panel poster-panel w-full max-w-md overflow-hidden">
+            <div className="tricolor h-1.5" aria-hidden="true" />
+            <div className="p-4 sm:p-5">
+            <span className="sticker px-2 py-0.5 text-[12px] font-headline uppercase tracking-widest -rotate-1">
+              Tutorial del minijuego
+            </span>
+            <h3 className="font-headline uppercase text-2xl text-white mt-2">
               {arcadeTutorialMode === 'ecuavoley' ? 'Ecuavóley 3D · 3 vs 3 Oficial' : 'Coches de Madera · Calles de Quito'}
             </h3>
             {arcadeTutorialMode === 'ecuavoley' ? (
-              <ul className="mt-3 space-y-1.5 text-xs text-slate-200 leading-snug">
+              <ul className="mt-3 space-y-1.5 text-[13px] text-white/85 leading-snug">
                 <li>• <strong>Equipo 3 vs 3:</strong> tú eres el Colocador; tu Servidor y Volador IA también reciben, te alzan y rematan.</li>
                 <li>• <strong>Botón ALZAR (azul):</strong> da una asistencia alta a tu compañero para que ataque.</li>
                 <li>• <strong>Botón COLOCAR (verde) / GANCHO (dorado):</strong> cruza la bola sobre la red alta (2,85 m).</li>
                 <li>• <strong>Reglas oficiales:</strong> máximo <strong>3 toques</strong> por lado, bola fuera es falta, solo quien saca anota <strong>PUNTO</strong> (si gana el receptor es <strong>¡CAMBIO!</strong>). Gana quien llegue a <strong>12 puntos</strong>.</li>
               </ul>
             ) : (
-              <ul className="mt-3 space-y-1.5 text-xs text-slate-200 leading-snug">
+              <ul className="mt-3 space-y-1.5 text-[13px] text-white/85 leading-snug">
                 <li>• <strong>Circuito urbano real:</strong> recorre las calles en S y L de Quito sin chocar contra las casas coloniales.</li>
                 <li>• <strong>Botón TURBO (dorado):</strong> aceleración en rectas · <strong>FRENO (azul):</strong> derrapa en curvas cerradas.</li>
                 <li>• <strong>Botón EMPUJE (rojo):</strong> choca lateralmente a los rivales; ellos también cometen errores y chocan entre sí o contra casas.</li>
                 <li>• <strong>Meta:</strong> cruza los aros en orden por <strong>2 vueltas</strong> y sube al podio.</li>
               </ul>
             )}
-            <button
-              type="button"
-              onClick={onDismissArcadeTutorial}
-              className="mt-4 w-full game-btn game-btn-gold text-sm py-2.5 font-black uppercase tracking-wider"
-            >
+            <Button variant="primary" size="md" fullWidth onClick={onDismissArcadeTutorial} className="mt-4" autoFocus>
               ¡Entendido · Empezar!
-            </button>
+            </Button>
+            </div>
           </div>
         </div>
       )}
@@ -1311,48 +1270,40 @@ export function GameHud({
 
       {/* Active Bajada en Coches de Madera HUD Pill (position 1..4 + CP + timer) */}
       {hud.soapboxRace && !hud.photoMode && (
-        <div className="fixed top-14 left-1/2 -translate-x-1/2 z-20 pointer-events-auto floating-glass px-4 py-1.5 rounded-full border-rose-400/70 bg-rose-950/80 flex items-center gap-3 text-xs font-bold text-white shadow-xl">
-          <Flame className="w-3.5 h-3.5 text-amber-300" />
-          <span className="text-amber-300 font-black">
+        <HudChip icon={Flame} accent="var(--ec-red)" className="fixed top-14 left-1/2 -translate-x-1/2 z-20 pointer-events-auto gap-2.5">
+          <HudChip.Value className="!text-[var(--ec-yellow)] text-[17px]">
             {hud.soapboxRace.position}.º / {hud.soapboxRace.totalRacers}
-          </span>
+          </HudChip.Value>
+          <HudChip.Sep />
           <span className="font-mono-num">
             CP {hud.soapboxRace.checkpointIdx + 1}/{hud.soapboxRace.totalCheckpoints}
           </span>
+          <HudChip.Sep />
           <span className="font-mono-num text-cyan-300">{hud.soapboxRace.elapsedSec.toFixed(1)}s</span>
           {onCancelSoapboxRace && (
-            <button
-              type="button"
-              onClick={onCancelSoapboxRace}
-              className="w-5 h-5 rounded-full bg-white/15 hover:bg-red-500/60 flex items-center justify-center"
-              aria-label="Cancelar bajada"
-            >
-              <X className="w-3 h-3" />
+            <button type="button" onClick={onCancelSoapboxRace} className="hud-chip-close" aria-label="Cancelar bajada">
+              <X className="w-3.5 h-3.5" aria-hidden="true" />
             </button>
           )}
-        </div>
+        </HudChip>
       )}
 
       {/* Active Street Race Timer & Checkpoint Pill */}
       {hud.activeRace && !hud.photoMode && (
-        <div className="fixed top-14 left-1/2 -translate-x-1/2 z-20 pointer-events-auto floating-glass px-4 py-1.5 rounded-full border-amber-400/60 flex items-center gap-3 text-xs font-bold text-white shadow-xl">
-          <Flag className="w-3.5 h-3.5 text-amber-300" />
-          <span className="text-amber-300">{hud.activeRace.raceName}</span>
+        <HudChip icon={Flag} accent="var(--ec-yellow)" className="fixed top-14 left-1/2 -translate-x-1/2 z-20 pointer-events-auto gap-2.5">
+          <span className="font-headline uppercase tracking-wide text-[15px] text-[var(--ec-yellow)]">{hud.activeRace.raceName}</span>
+          <HudChip.Sep />
           <span className="font-mono-num">
             CP {hud.activeRace.checkpointIdx + 1}/{hud.activeRace.totalCheckpoints}
           </span>
+          <HudChip.Sep />
           <span className="font-mono-num text-cyan-300">{hud.activeRace.elapsedSec.toFixed(1)}s</span>
           {onCancelStreetRace && (
-            <button
-              type="button"
-              onClick={onCancelStreetRace}
-              className="w-5 h-5 rounded-full bg-white/15 hover:bg-red-500/60 flex items-center justify-center"
-              aria-label="Cancelar carrera"
-            >
-              <X className="w-3 h-3" />
+            <button type="button" onClick={onCancelStreetRace} className="hud-chip-close" aria-label="Cancelar carrera">
+              <X className="w-3.5 h-3.5" aria-hidden="true" />
             </button>
           )}
-        </div>
+        </HudChip>
       )}
 
       {/* MODO FOTO PRO Overlay */}
@@ -1364,69 +1315,80 @@ export function GameHud({
               style={{ backdropFilter: photoFilterCss }}
             />
           )}
-          <div className="relative z-10 pointer-events-auto floating-glass px-3 py-2 rounded-2xl border-white/25 flex flex-wrap items-center justify-center gap-2 text-xs text-white shadow-2xl">
+          <div className="hud-dock relative z-10 pointer-events-auto flex-wrap justify-center !overflow-visible" role="toolbar" aria-label="Modo foto">
             <button
               type="button"
               onClick={() => onAdjustPhotoCam?.(-0.35, 0, 0)}
-              className="px-2 py-1 rounded-lg bg-white/10 hover:bg-white/20 flex items-center gap-1"
+              className="hud-dock-btn is-icon"
+              style={{ '--dock-accent': '#38bdf8' } as CSSProperties}
               aria-label="Girar cámara izquierda"
             >
-              <ChevronLeft className="w-4 h-4" />
+              <ChevronLeft />
             </button>
             <button
               type="button"
               onClick={() => onAdjustPhotoCam?.(0.35, 0, 0)}
-              className="px-2 py-1 rounded-lg bg-white/10 hover:bg-white/20 flex items-center gap-1"
+              className="hud-dock-btn is-icon"
+              style={{ '--dock-accent': '#38bdf8' } as CSSProperties}
               aria-label="Girar cámara derecha"
             >
-              <ChevronRight className="w-4 h-4" />
+              <ChevronRight />
             </button>
             <button
               type="button"
               onClick={() => onAdjustPhotoCam?.(0, 0, -1.5)}
-              className="px-2 py-1 rounded-lg bg-white/10 hover:bg-white/20"
+              className="hud-dock-btn is-icon"
+              style={{ '--dock-accent': '#22d3ee' } as CSSProperties}
               aria-label="Acercar"
             >
-              <ZoomIn className="w-4 h-4" />
+              <ZoomIn />
             </button>
             <button
               type="button"
               onClick={() => onAdjustPhotoCam?.(0, 0, 1.5)}
-              className="px-2 py-1 rounded-lg bg-white/10 hover:bg-white/20"
+              className="hud-dock-btn is-icon"
+              style={{ '--dock-accent': '#22d3ee' } as CSSProperties}
               aria-label="Alejar"
             >
-              <ZoomOut className="w-4 h-4" />
+              <ZoomOut />
             </button>
-            {(['none', 'andino', 'neon', 'retro'] as const).map((f) => (
-              <button
-                key={f}
-                type="button"
-                onClick={() => setPhotoFilter(f)}
-                className={`px-2.5 py-1 rounded-lg text-[11px] font-bold uppercase ${
-                  photoFilter === f ? 'bg-sky-500 text-slate-950' : 'bg-white/10 text-white/80 hover:bg-white/20'
-                }`}
-              >
-                {f === 'none' ? 'Natural' : f === 'andino' ? 'Andino' : f === 'neon' ? 'Neón' : '90s'}
-              </button>
-            ))}
-            <button
-              type="button"
+            <span className="hud-dock-sep" aria-hidden="true" />
+            <div role="radiogroup" aria-label="Filtro" className="flex items-center gap-[3px]">
+              {(['none', 'andino', 'neon', 'retro'] as const).map((f) => (
+                <button
+                  key={f}
+                  type="button"
+                  role="radio"
+                  aria-checked={photoFilter === f}
+                  onClick={() => setPhotoFilter(f)}
+                  className={`hud-dock-btn !px-2.5 font-headline uppercase tracking-wide !text-[14px] !font-normal ${photoFilter === f ? 'is-on' : ''}`}
+                  style={{ '--dock-accent': '#a78bfa' } as CSSProperties}
+                >
+                  {f === 'none' ? 'Natural' : f === 'andino' ? 'Andino' : f === 'neon' ? 'Neón' : '90s'}
+                </button>
+              ))}
+            </div>
+            <span className="hud-dock-sep" aria-hidden="true" />
+            <Button
+              variant="success"
+              size="sm"
+              icon={Download}
+              className="!h-[34px] !text-[14px] mx-0.5"
               onClick={() => {
                 onCapturePhotoPro?.(photoFilterCss);
                 onPhotoTaken?.();
               }}
-              className="px-3 py-1 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black flex items-center gap-1"
             >
-              <Download className="w-3.5 h-3.5" />
-              <span>Guardar PNG</span>
-            </button>
+              Guardar PNG
+            </Button>
             <button
               type="button"
               onClick={() => onTogglePhotoPro?.()}
-              className="px-2.5 py-1 rounded-lg bg-red-500/80 hover:bg-red-500 text-white font-bold flex items-center gap-1"
+              className="hud-dock-btn is-icon is-exit"
+              title="Salir"
+              aria-label="Salir del modo foto"
             >
-              <X className="w-3.5 h-3.5" />
-              <span>Salir</span>
+              <StopSign />
             </button>
           </div>
         </div>
@@ -1460,75 +1422,65 @@ export function GameHud({
 
       {/* 3 Programmers synchronized "PRÓXIMAMENTE" reveal overlay */}
       {hud.codersRevealing && (
-        <div className="fixed top-24 left-1/2 -translate-x-1/2 z-30 pointer-events-none floating-glass px-5 py-2.5 rounded-2xl border-fuchsia-400/70 bg-slate-950/90 text-center shadow-2xl">
-          <div className="text-[10px] font-bold uppercase tracking-widest text-fuchsia-300">
+        <div className="fixed top-24 left-1/2 -translate-x-1/2 z-30 pointer-events-none poster-panel modal-panel px-5 py-2.5 text-center">
+          <div className="text-[11px] font-bold uppercase tracking-widest text-fuchsia-300">
             Los 3 programadores giran sus laptops
           </div>
-          <div className="text-lg font-black tracking-wider text-amber-300 mt-0.5">
-            PRÓXIMAMENTE...
+          <div className="font-headline uppercase text-[26px] leading-none tracking-wide text-[var(--ec-yellow)] mt-1">
+            Próximamente…
           </div>
         </div>
       )}
 
-      {/* Clean Historical & Cultural Fact Modal (uncluttered, 1 tap to read & close) */}
-      {activeLoreCard && (
-        <div
-          ref={loreCardRef}
-          className="fixed inset-0 z-40 pointer-events-auto flex items-center justify-center p-4 bg-black/45 backdrop-blur-[2px]"
-          onClick={() => setActiveLoreCard(null)}
-          role="dialog"
-          aria-label={activeLoreCard.title}
-        >
-          <div
-            className="w-full max-w-sm rounded-2xl bg-slate-950/95 border border-amber-400/50 p-4 text-white shadow-2xl space-y-2.5"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-start justify-between gap-2">
-              <div>
-                <div className="text-[10px] font-bold uppercase tracking-widest text-amber-300 flex items-center gap-1">
-                  <BookOpen className="w-3.5 h-3.5" />
-                  <span>{activeLoreCard.subtitle}</span>
-                </div>
-                <h3 className="text-base font-black text-white mt-0.5">{activeLoreCard.title}</h3>
+      {/* Ficha de museo de las placas históricas: se cierra tocando fuera, con Escape o con la X */}
+      <Modal
+        open={Boolean(activeLoreCard)}
+        bare
+        size="sm"
+        title={activeLoreCard?.title ?? 'Dato histórico'}
+        onClose={() => setActiveLoreCard(null)}
+      >
+        {activeLoreCard && (
+          <article className="plaque">
+            <div className="tricolor h-2" aria-hidden="true" />
+            <div className="relative z-[1] px-5 pt-4 pb-5 space-y-3">
+              <div className="flex items-start justify-between gap-3">
+                <span className="plaque-kicker">
+                  <BookOpen className="w-3.5 h-3.5" aria-hidden="true" />
+                  {activeLoreCard.subtitle}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setActiveLoreCard(null)}
+                  className="poster-btn poster-btn-dark w-10 h-10 p-0 -mt-1 -mr-1 shrink-0"
+                  aria-label="Cerrar dato histórico"
+                >
+                  <X className="w-5 h-5" aria-hidden="true" />
+                </button>
               </div>
-              <button
-                type="button"
-                onClick={() => setActiveLoreCard(null)}
-                className="p-1 rounded-full bg-white/10 hover:bg-white/20"
-                aria-label="Cerrar dato histórico"
-              >
-                <X className="w-4 h-4" />
-              </button>
+              <h3 className="plaque-title">{activeLoreCard.title}</h3>
+              <p className="plaque-fact">{activeLoreCard.fact}</p>
+              <Button variant="primary" size="md" fullWidth onClick={() => setActiveLoreCard(null)} autoFocus>
+                Entendido
+              </Button>
             </div>
-            <p className="text-xs leading-relaxed text-slate-200">{activeLoreCard.fact}</p>
-            <button
-              type="button"
-              onClick={() => setActiveLoreCard(null)}
-              className="w-full py-1.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-black"
-            >
-              Entendido
-            </button>
-          </div>
-        </div>
-      )}
+          </article>
+        )}
+      </Modal>
 
-      <div ref={emoteWheelWrapRef} className="contents">
-        <EmoteWheelModal
-          open={emoteWheelOpen}
-          onSelect={(em) => onQuickEmote?.(em)}
-          onClose={() => setEmoteWheelOpen(false)}
-        />
-      </div>
+      <EmoteWheelModal
+        open={emoteWheelOpen}
+        onSelect={(em) => onQuickEmote?.(em)}
+        onClose={() => setEmoteWheelOpen(false)}
+      />
 
       {hud.isFreeRoam && onSelectVehicle && (
-        <div ref={vehicleWheelWrapRef} className="contents">
-          <VehicleWheelModal
-            open={vehicleWheelOpen}
-            current={hud.freeRoamVehicle ?? 'foot'}
-            onSelect={(v) => onSelectVehicle(v)}
-            onClose={() => setVehicleWheelOpen(false)}
-          />
-        </div>
+        <VehicleWheelModal
+          open={vehicleWheelOpen}
+          current={hud.freeRoamVehicle ?? 'foot'}
+          onSelect={(v) => onSelectVehicle(v)}
+          onClose={() => setVehicleWheelOpen(false)}
+        />
       )}
     </div>
   );
