@@ -600,7 +600,7 @@ export class CarondeletEngine {
       this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 1.5),
     );
     this.renderer.shadowMap.enabled = !this.isSoftwareGl;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
 
     const width = Math.max(1, mountEl.clientWidth || window.innerWidth);
     const height = Math.max(1, mountEl.clientHeight || window.innerHeight);
@@ -2159,7 +2159,7 @@ export class CarondeletEngine {
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.06;
     this.renderer.shadowMap.enabled = !this.isSoftwareGl;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.setShadowsActive(!this.isSoftwareGl && this.appliedQuality !== 'media' && this.lowFpsStrikes !== -99);
     if (!this.baseEnvTarget) this.rebuildBaseEnvironment();
     else {
@@ -2734,7 +2734,7 @@ export class CarondeletEngine {
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.06;
     this.renderer.shadowMap.enabled = !this.isSoftwareGl;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.setShadowsActive(!this.isSoftwareGl && this.appliedQuality !== 'media' && this.lowFpsStrikes !== -99);
     if (!this.baseEnvTarget) this.rebuildBaseEnvironment();
     else {
