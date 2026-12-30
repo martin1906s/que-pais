@@ -104,17 +104,19 @@ export function StatusModal({
   return (
     <div
       ref={gameoverRef}
-      className="fixed inset-0 z-40 flex items-center justify-center p-4 sm:p-6 bg-slate-950/85 overflow-y-auto"
+      className="modal-backdrop fixed inset-0 z-40 flex items-center justify-center p-4 sm:p-6 bg-black/85 overflow-y-auto"
       role="dialog"
       aria-modal="true"
       aria-label={outcome === 'victory' ? 'Veredicto y Reflexión Histórica Final' : 'Fin de la Partida'}
       data-testid="status-modal"
     >
       <div
-        className={`game-panel w-full p-6 sm:p-8 my-auto ${
-          outcome === 'victory' ? 'max-w-2xl max-h-[90vh] overflow-y-auto' : 'max-w-lg'
+        className={`modal-panel poster-panel w-full my-auto ${
+          outcome === 'victory' ? 'max-w-2xl max-h-[90vh] overflow-y-auto' : 'max-w-lg overflow-hidden'
         }`}
       >
+        <div className={`h-1.5 ${outcome === 'victory' ? 'tricolor' : 'bg-[var(--ec-red)]'}`} aria-hidden="true" />
+        <div className="p-5 sm:p-7">
         {phase === 'gameover' && outcome === 'victory' && verdict && (
           <div data-testid="victory-reflection-panel">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -122,14 +124,14 @@ export function StatusModal({
                 HISTORIA COMPLETADA · ECUADOR 1830 — 2025
               </span>
               <span
-                className="font-game text-xs font-bold px-2.5 py-0.5 rounded text-white"
+                className="font-headline uppercase tracking-wider text-[13px] px-2.5 py-0.5 rounded-sm text-white border-2 border-[var(--ink)] shadow-[2px_2px_0_var(--ink)] -rotate-1"
                 style={{ backgroundColor: verdict.badgeColor }}
               >
                 VEREDICTO FINAL
               </span>
             </div>
 
-            <h2 className="font-game text-3xl sm:text-4xl font-bold text-white mt-2 leading-tight">
+            <h2 className="font-headline uppercase poster-title text-4xl sm:text-5xl text-white mt-2 leading-[0.95]">
               {verdict.rankTitle}
             </h2>
             <div className="text-sm font-bold text-amber-400 mt-1">
@@ -140,7 +142,7 @@ export function StatusModal({
             </p>
 
             {/* Open metrics row */}
-            <div className="grid grid-cols-3 gap-4 mt-5 py-4 border-y border-white/12 text-center">
+            <div className="grid grid-cols-3 gap-4 mt-5 py-4 border-y border-dashed border-white/25 text-center">
               <div>
                 <div className="text-[12px] uppercase tracking-wider text-slate-400">Puntaje / Récord</div>
                 <div className="font-mono-num text-base sm:text-lg font-bold text-white mt-0.5">
@@ -164,7 +166,7 @@ export function StatusModal({
             {/* Dedicated Final Historical Reflection with Spanish Narration & Anthem */}
             <section className="mt-5 pt-1">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <h3 className="font-game text-xs font-bold uppercase tracking-widest text-amber-300">
+                <h3 className="font-headline text-[15px] uppercase tracking-widest text-amber-300">
                   Reflexión Histórica Final
                 </h3>
                 <div className="flex items-center gap-2">
@@ -178,8 +180,8 @@ export function StatusModal({
                         reflectionNarrationLabel,
                       )
                     }
-                    className={`game-btn text-xs px-3 py-1 ${
-                      isReadingReflection ? 'game-btn-crimson' : 'game-btn-gold'
+                    className={`poster-btn h-10 px-3 text-[14px] ${
+                      isReadingReflection ? 'poster-btn-red' : 'poster-btn-yellow'
                     }`}
                   >
                     {isReadingReflection ? '■ Detener Voz' : 'Escuchar Reflexión'}
@@ -187,8 +189,8 @@ export function StatusModal({
                   <button
                     type="button"
                     onClick={() => historicalAudio.toggleAnthem()}
-                    className={`game-btn text-xs px-3 py-1 ${
-                      audioState.anthemPlaying ? 'game-btn-crimson' : 'game-btn-blue'
+                    className={`poster-btn h-10 px-3 text-[14px] ${
+                      audioState.anthemPlaying ? 'poster-btn-red' : 'poster-btn-blue'
                     }`}
                   >
                     {audioState.anthemPlaying ? '■ Himno' : HIMNO_NACIONAL_CLIP.shortLabel}
@@ -205,8 +207,8 @@ export function StatusModal({
 
             {/* Decision & Consequence Log (hairline list, no nested cards) */}
             {stats.decisionHistory.length > 0 && (
-              <section className="mt-5 pt-4 border-t border-white/12">
-                <h3 className="font-game text-xs font-bold uppercase tracking-widest text-sky-300 mb-2">
+              <section className="mt-5 pt-4 border-t border-dashed border-white/25">
+                <h3 className="font-headline text-[15px] uppercase tracking-widest text-sky-300 mb-2">
                   Decisiones y Consecuencias de tu Recorrido ({stats.decisionHistory.length})
                 </h3>
                 <div className="max-h-40 overflow-y-auto divide-y divide-white/10 pr-1 text-xs">
@@ -241,7 +243,7 @@ export function StatusModal({
                   historicalAudio.stopNarration();
                   onRestart();
                 }}
-                className="game-btn game-btn-gold text-base px-6 py-2.5 flex-1"
+                className="poster-btn poster-btn-yellow h-12 px-6 text-[20px] flex-1"
               >
                 Jugar de Nuevo
               </button>
@@ -251,7 +253,7 @@ export function StatusModal({
                   historicalAudio.stopNarration();
                   onReturnTitle();
                 }}
-                className="game-btn game-btn-dark text-sm px-5 py-2.5"
+                className="poster-btn poster-btn-dark h-12 px-5 text-[17px]"
               >
                 Menú Principal
               </button>
@@ -264,7 +266,7 @@ export function StatusModal({
             <div className="text-xs font-mono-num font-bold text-red-400">
               DERROTA EN {era.yearLabel} · {era.locationLabel}
             </div>
-            <h2 className="font-game text-3xl font-bold text-white mt-1 leading-tight">
+            <h2 className="font-headline uppercase poster-title text-4xl text-white mt-1 leading-[0.95]">
               Te Quedaste Sin Aguante
             </h2>
             <p className="mt-2 text-sm text-slate-300 leading-relaxed">
@@ -286,14 +288,14 @@ export function StatusModal({
               <button
                 type="button"
                 onClick={onOpenSettings}
-                className="game-btn game-btn-dark shrink-0 inline-flex items-center gap-1.5 text-sm px-4 min-h-11"
+                className="poster-btn poster-btn-dark shrink-0 h-11 px-4 text-[16px]"
               >
                 <Settings className="w-4 h-4" aria-hidden="true" />
                 Ajustes
               </button>
             </div>
 
-            <div className="grid grid-cols-3 gap-4 mt-5 py-4 border-y border-white/12 text-center">
+            <div className="grid grid-cols-3 gap-4 mt-5 py-4 border-y border-dashed border-white/25 text-center">
               <div>
                 <div className="text-[12px] uppercase tracking-wider text-slate-400">Época</div>
                 <div className="font-mono-num text-base font-bold text-white mt-0.5">
@@ -319,27 +321,28 @@ export function StatusModal({
                 type="button"
                 data-start="true"
                 onClick={onRestart}
-                className="game-btn game-btn-gold text-base px-5 py-2.5 flex-1"
+                className="poster-btn poster-btn-yellow h-12 px-5 text-[20px] flex-1"
               >
                 Intentar de Nuevo
               </button>
               <button
                 type="button"
                 onClick={() => onOpenSummary(era.id)}
-                className="game-btn game-btn-blue text-sm px-4 py-2.5"
+                className="poster-btn poster-btn-blue h-12 px-4 text-[17px]"
               >
                 Ver Resumen
               </button>
               <button
                 type="button"
                 onClick={onReturnTitle}
-                className="game-btn game-btn-dark text-sm px-4 py-2.5"
+                className="poster-btn poster-btn-dark h-12 px-4 text-[17px]"
               >
                 Menú
               </button>
             </div>
           </>
         )}
+        </div>
       </div>
     </div>
   );
