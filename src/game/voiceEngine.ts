@@ -1,5 +1,6 @@
 import { getVoiceLineById, pickVoiceLine, type VoiceCategory, type VoiceLineSpec } from './voiceCatalog';
 import type { WorldRegion } from './engine/openWorldLayout';
+import { getVolumes, sfxOutput } from './volume';
 
 export interface SpatialPos {
   x: number;
@@ -149,7 +150,7 @@ class StreetVoiceEngine {
     } else {
       src.connect(gainNode);
     }
-    gainNode.connect(ctx.destination);
+    gainNode.connect(sfxOutput(ctx));
     src.onended = () => {
       if (this.activeSource === src) this.activeSource = null;
     };
@@ -181,7 +182,7 @@ class StreetVoiceEngine {
       }
       utter.pitch = pitch;
       utter.rate = rate;
-      utter.volume = Math.max(0.35, Math.min(1, gain));
+      utter.volume = Math.max(0.35, Math.min(1, gain)) * getVolumes().sfx;
       window.speechSynthesis.speak(utter);
     } catch {
       // Ignore speech synthesis errors on unsupported platforms

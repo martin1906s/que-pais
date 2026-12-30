@@ -18,6 +18,7 @@ import type {
   StampRarity,
   VenueTheme,
 } from './types';
+import { backupSave } from './saveBackup';
 
 export const PLAZA_BOUNDS = {
   minX: -22.5,
@@ -482,6 +483,9 @@ export function createDefaultSave(): SaveProgress {
     fpSensitivity: 1.0,
     shakeStrength: 1,
     reduceFlashes: false,
+    neonMode: true,
+    musicVolume: 1,
+    sfxVolume: 1,
     showMinimap: true,
     tutorialSeen: false,
     selectedPetId: 'none',
@@ -651,6 +655,9 @@ export function loadSaveProgress(): SaveProgress {
       shakeStrength:
         typeof parsed.shakeStrength === 'number' ? clamp(parsed.shakeStrength, 0, 1) : 1,
       reduceFlashes: parsed.reduceFlashes === true,
+      neonMode: parsed.neonMode !== false,
+      musicVolume: typeof parsed.musicVolume === 'number' ? clamp(parsed.musicVolume, 0, 1) : 1,
+      sfxVolume: typeof parsed.sfxVolume === 'number' ? clamp(parsed.sfxVolume, 0, 1) : 1,
       showMinimap: parsed.showMinimap !== false,
       tutorialSeen: Boolean(parsed.tutorialSeen),
       selectedPetId:
@@ -699,7 +706,9 @@ export function loadSaveProgress(): SaveProgress {
 
 export function persistSaveProgress(progress: SaveProgress): void {
   try {
-    window.localStorage.setItem(SAVE_STORAGE_KEY, JSON.stringify(progress));
+    const json = JSON.stringify(progress);
+    window.localStorage.setItem(SAVE_STORAGE_KEY, json);
+    backupSave(json);
   } catch {
     // Ignore storage quota / iframe privacy restrictions
   }

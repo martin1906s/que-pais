@@ -1,8 +1,9 @@
-import { Flame, Sparkles, Zap } from 'lucide-react';
+import { Flame, Hash, Sparkles, Sun, Zap } from 'lucide-react';
 import { useState } from 'react';
 import type { EcuadorEventKind } from '../../game/engine/openWorldAttractions';
 import { SECRET_CODES } from '../../game/engine/openWorldChaos';
-import { triggerPhoneHaptic } from './phoneShared';
+import { Button } from '../ui';
+import { PhoneRow, triggerPhoneHaptic } from './phoneShared';
 
 interface PhoneEventsAppProps {
   onSelectEvent?: (event: EcuadorEventKind) => void;
@@ -10,50 +11,38 @@ interface PhoneEventsAppProps {
 }
 
 export function PhoneEventsApp({ onSelectEvent, onClose }: PhoneEventsAppProps) {
-  const select = (ev: EcuadorEventKind) => {
-    onSelectEvent?.(ev);
+  const act = (action: () => void) => {
+    triggerPhoneHaptic(10);
+    action();
     onClose();
   };
 
   return (
     <div className="space-y-2">
-      <button
-        type="button"
-        onClick={() => select('carnaval')}
-        className="w-full text-left px-3 py-2.5 rounded-xl bg-purple-500/20 border border-purple-400/40 hover:bg-purple-500/30 transition"
-      >
-        <div className="text-xs font-bold text-purple-200 flex items-center gap-1.5">
-          <Sparkles className="w-3.5 h-3.5" /> Carnaval (Sin Chapa)
-        </div>
-        <div className="text-[10.5px] text-white/75 mt-0.5">Espuma y fiesta en las plazas</div>
-      </button>
-      <button
-        type="button"
-        onClick={() => select('ano_viejo')}
-        className="w-full text-left px-3 py-2.5 rounded-xl bg-orange-500/20 border border-orange-400/40 hover:bg-orange-500/30 transition"
-      >
-        <div className="text-xs font-bold text-orange-200 flex items-center gap-1.5">
-          <Flame className="w-3.5 h-3.5" /> Noche de Año Viejo
-        </div>
-        <div className="text-[10.5px] text-white/75 mt-0.5">Quema monigotes en Quito, Guayaquil y Cuenca</div>
-      </button>
-      <button
-        type="button"
-        onClick={() => select('apagon')}
-        className="w-full text-left px-3 py-2.5 rounded-xl bg-slate-700/45 border border-amber-400/40 hover:bg-slate-700/65 transition"
-      >
-        <div className="text-xs font-bold text-amber-200 flex items-center gap-1.5">
-          <Zap className="w-3.5 h-3.5" /> Apagón Nacional (45s)
-        </div>
-        <div className="text-[10.5px] text-white/75 mt-0.5">Se va la luz en todo el país</div>
-      </button>
-      <button
-        type="button"
-        onClick={() => select('none')}
-        className="w-full text-center px-3 py-2 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 text-xs font-bold transition"
-      >
+      <PhoneRow
+        icon={Sparkles}
+        tone="purple"
+        title="Carnaval (sin chapa)"
+        sub="Espuma y fiesta en las plazas"
+        onClick={() => act(() => onSelectEvent?.('carnaval'))}
+      />
+      <PhoneRow
+        icon={Flame}
+        tone="orange"
+        title="Noche de Año Viejo"
+        sub="Quema monigotes en Quito, Guayaquil y Cuenca"
+        onClick={() => act(() => onSelectEvent?.('ano_viejo'))}
+      />
+      <PhoneRow
+        icon={Zap}
+        tone="yellow"
+        title="Apagón nacional (45s)"
+        sub="Se va la luz en todo el país"
+        onClick={() => act(() => onSelectEvent?.('apagon'))}
+      />
+      <Button variant="secondary" size="sm" icon={Sun} fullWidth onClick={() => act(() => onSelectEvent?.('none'))}>
         Volver a día normal
-      </button>
+      </Button>
     </div>
   );
 }
@@ -66,19 +55,21 @@ interface PhoneCodesAppProps {
 export function PhoneCodesApp({ onSecretCode, onClose }: PhoneCodesAppProps) {
   const [dial, setDial] = useState('');
 
+  const act = (action: () => void) => {
+    triggerPhoneHaptic(10);
+    action();
+    onClose();
+  };
+
   return (
-    <div className="space-y-2.5">
-      <div className="flex items-center justify-between px-3 py-2 rounded-xl bg-black/55 border border-white/15 font-mono-num text-base font-black tracking-widest text-amber-300">
-        <span>{dial || '593_'}</span>
-        <button
-          type="button"
-          onClick={() => setDial('')}
-          className="text-[11px] text-white/65 hover:text-white font-sans font-bold"
-        >
+    <div className="space-y-3">
+      <div className="flex items-center gap-2">
+        <span className="hud-led flex-1 !text-[20px] tracking-widest">{dial || '593_'}</span>
+        <button type="button" onClick={() => setDial('')} className="poster-btn poster-btn-paper h-11 px-3 text-[13px]">
           Borrar
         </button>
       </div>
-      <div className="grid grid-cols-3 gap-1.5">
+      <div className="grid grid-cols-3 gap-2">
         {['1', '2', '3', '4', '5', '6', '7', '8', '9', '593', '0', 'OK'].map((k) => (
           <button
             key={k}
@@ -97,31 +88,22 @@ export function PhoneCodesApp({ onSecretCode, onClose }: PhoneCodesAppProps) {
                 setDial((prev) => prev + k);
               }
             }}
-            className={`py-2 rounded-xl text-xs font-black border active:scale-95 transition ${
-              k === 'OK'
-                ? 'bg-emerald-500/30 border-emerald-400 text-emerald-100'
-                : 'bg-white/10 border-white/15 hover:bg-white/20 text-white'
-            }`}
+            className={`poster-btn h-11 text-[18px] ${k === 'OK' ? 'poster-btn-green' : k === '593' ? 'poster-btn-yellow' : 'poster-btn-paper'}`}
           >
             {k}
           </button>
         ))}
       </div>
-      <div className="space-y-1.5 pt-1">
+      <div className="space-y-2">
         {Object.entries(SECRET_CODES).map(([code, info]) => (
-          <button
+          <PhoneRow
             key={code}
-            type="button"
-            onClick={() => {
-              triggerPhoneHaptic(12);
-              onSecretCode?.(code);
-              onClose();
-            }}
-            className="w-full text-left px-2.5 py-2 rounded-xl bg-white/[0.06] border border-white/10 hover:bg-white/15 flex items-center justify-between text-[11px] transition"
-          >
-            <span className="font-bold text-white">{info.name}</span>
-            <span className="font-mono-num text-amber-300 font-black">{code}</span>
-          </button>
+            icon={Hash}
+            tone="purple"
+            title={info.name}
+            meta={code}
+            onClick={() => act(() => onSecretCode?.(code))}
+          />
         ))}
       </div>
     </div>

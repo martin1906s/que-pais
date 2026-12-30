@@ -3,6 +3,7 @@ import { BellRing, Footprints, Gauge, Hand, Megaphone, Radio, Zap } from 'lucide
 import type { EcuadorVehicleKind } from '../game/engine/openWorldTraffic';
 import type { VehicleGear } from '../game/types';
 import { Button } from './ui';
+import { TouchButton } from './ui/TouchButton';
 import type { CSSProperties } from 'react';
 
 const GEARS: readonly VehicleGear[] = ['R', 1, 2, 3, 4];
@@ -149,54 +150,24 @@ export function VehicleControls({ vehicle, touch, gear = 2, radioLabel, onInput,
         </div>
       )}
       <div className="relative w-64 h-40">
-      {/* Exit vehicle */}
-      <button
-        type="button"
-        onClick={onExit}
-        className="touch-btn absolute left-0 top-1 w-12 h-12 !border-[var(--ec-red)] text-rose-100"
-        aria-label="Bajarse"
-      >
-        <Footprints className="w-4 h-4" />
-        <span className="text-[7px] font-black uppercase leading-none mt-0.5">Salir</span>
-      </button>
-
-      {/* Horn / Bell */}
-      <button
-        type="button"
+      {/* Tapas: bajarse, bocina, turbo y radio */}
+      <TouchButton icon={Footprints} caption="Salir" tone="red" size={52} className="!absolute left-0 top-0" onClick={onExit} aria-label="Bajarse" />
+      <TouchButton
+        icon={HornIcon}
+        caption={hornLabel}
+        tone="green"
+        size={52}
+        className="!absolute left-[58px] top-0"
+        aria-label={hornLabel}
         onPointerDown={(e) => {
           e.preventDefault();
           e.stopPropagation();
           onHorn();
         }}
-        className="touch-btn absolute left-[58px] top-1 w-12 h-12 !border-[#34d399] text-emerald-200"
-        aria-label={hornLabel}
-      >
-        <HornIcon className="w-4 h-4" />
-        <span className="text-[7px] font-black uppercase leading-none mt-0.5">{hornLabel}</span>
-      </button>
-
-      {/* Turbo NOS button */}
-      <button
-        type="button"
-        {...hold('gas')}
-        className="touch-btn absolute left-[116px] top-1 w-12 h-12 !bg-[#fb923c] !border-[var(--ink)] text-[var(--ink)]"
-        aria-label="Turbo"
-      >
-        <Zap className="w-5 h-5 fill-current" />
-        <span className="text-[7px] font-black uppercase leading-none">Turbo</span>
-      </button>
-
-      {/* Radio switch */}
+      />
+      <TouchButton icon={Zap} caption="Turbo" tone="orange" size={56} className="!absolute left-[116px] -top-0.5" {...hold('gas')} aria-label="Turbo" />
       {onNextRadio && (
-        <button
-          type="button"
-          onClick={onNextRadio}
-          className="touch-btn absolute right-0 top-1 w-12 h-12 !border-[#38bdf8] text-sky-200"
-          aria-label="Radio"
-        >
-          <Radio className="w-4 h-4" />
-          <span className="text-[7px] font-black uppercase leading-none mt-0.5">FM</span>
-        </button>
+        <TouchButton icon={Radio} caption="FM" tone="blue" size={52} className="!absolute right-0 top-0" onClick={onNextRadio} aria-label="Radio" />
       )}
 
       {/* Realistic Brake Pedal (metallic wide horizontal pad) */}

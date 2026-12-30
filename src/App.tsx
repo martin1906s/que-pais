@@ -41,6 +41,7 @@ import type {
   SaveProgress,
   ShopUpgradeId,
 } from './game/types';
+import { setVolumes } from './game/volume';
 import { useEngineActions } from './hooks/useEngineActions';
 import { createInitialHud, useGameProgress } from './hooks/useGameProgress';
 
@@ -103,6 +104,11 @@ export default function App() {
     document.body.dataset.state = phase;
   }, [phase]);
 
+  useEffect(() => {
+    document.documentElement.classList.toggle('neon', save.neonMode);
+  }, [save.neonMode]);
+
+  // Mount isolated Three.js engine once (deferred by one animation frame so Legal/Title UI is immediately clickable)
   useEffect(() => {
     const mountEl = canvasMountRef.current;
     if (!mountEl) return;
@@ -229,6 +235,7 @@ export default function App() {
       engine.setPet(initial.selectedPetId);
       engine.setArcadeCustomization(initial.kartColor, initial.kartNumber, initial.ecuavoleyTeamName);
       setHapticsEnabled(initial.hapticsEnabled);
+      setVolumes({ music: initial.musicVolume, sfx: initial.sfxVolume });
 
       const params = new URLSearchParams(window.location.search);
       if (params.get('autostart') === '1') {
@@ -479,6 +486,7 @@ export default function App() {
           onGreetPed={actions.greetPed}
           onProvokePed={actions.provokePed}
           onNextRadio={actions.nextRadio}
+          onSkipRadioSong={actions.skipRadioSong}
           onSelectRadio={actions.selectRadio}
           onCycleTime={actions.cycleTime}
           onStartGig={actions.startGig}

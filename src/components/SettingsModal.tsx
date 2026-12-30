@@ -13,7 +13,9 @@ import {
   Settings,
   ShieldCheck,
   Sliders,
+  Volume2,
   SunDim,
+  Zap,
   Vibrate,
   type LucideIcon,
 } from 'lucide-react';
@@ -162,6 +164,13 @@ export function SettingsModal({ open, save, onUpdate, onResetProgress, onOpenHel
                 </p>
               </section>
               <Switch
+                icon={Zap}
+                label="Modo neón"
+                description="Colores más vivos, como el filtro Neón del modo foto."
+                checked={save.neonMode}
+                onChange={(v) => onUpdate({ neonMode: v })}
+              />
+              <Switch
                 icon={SunDim}
                 label="Reducir destellos"
                 description="Sirenas y luces fijas en vez de parpadear."
@@ -197,7 +206,31 @@ export function SettingsModal({ open, save, onUpdate, onResetProgress, onOpenHel
         )}
 
         {tab === 'musica' && (
-          <div className="p-2">
+          <div className="p-2 space-y-2">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-3 gap-y-1">
+              <Slider
+                icon={Music}
+                label="Volumen de música"
+                description="Música y radio del carro."
+                min={0}
+                max={1}
+                step={0.1}
+                value={save.musicVolume}
+                onChange={(v) => onUpdate({ musicVolume: v })}
+                format={(v) => `${Math.round(v * 100)}%`}
+              />
+              <Slider
+                icon={Volume2}
+                label="Efectos y voces"
+                description="Golpes, motores, ambiente y diálogos."
+                min={0}
+                max={1}
+                step={0.1}
+                value={save.sfxVolume}
+                onChange={(v) => onUpdate({ sfxVolume: v })}
+                format={(v) => `${Math.round(v * 100)}%`}
+              />
+            </div>
             <CassettePlayer />
           </div>
         )}

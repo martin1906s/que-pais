@@ -51,6 +51,7 @@ export function useEngineActions(
       greetPed: () => engineRef.current?.greetNearbyPed(),
       provokePed: () => engineRef.current?.provokeNearbyPed(),
       nextRadio: () => engineRef.current?.nextRadioStation(),
+      skipRadioSong: (step: 1 | -1) => engineRef.current?.skipRadioSong(step),
       selectRadio: (station: RadioStationId) => engineRef.current?.setRadioStation(station),
       cycleTime: () => engineRef.current?.cycleTimeOfDay(),
       startGig: (kind: 'taxi' | 'delivery' | 'race' | 'bus_route' | 'photo_quest') =>

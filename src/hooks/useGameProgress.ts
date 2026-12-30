@@ -4,6 +4,7 @@ import { ERAS } from '../game/eras';
 import { setHapticsEnabled } from '../game/native';
 import { loadSaveProgress, persistSaveProgress } from '../game/rules';
 import type { HudSnapshot, SaveProgress } from '../game/types';
+import { setVolumes } from '../game/volume';
 
 export function createInitialHud(save: SaveProgress): HudSnapshot {
   const era = ERAS[0];
@@ -80,6 +81,7 @@ export function useGameProgress(engineRef: MutableRefObject<CarondeletEngine | n
       setSave(updated);
       persistSaveProgress(updated);
       setHapticsEnabled(updated.hapticsEnabled);
+      setVolumes({ music: updated.musicVolume, sfx: updated.sfxVolume });
       engineRef.current?.setFpSensitivity(updated.fpSensitivity);
       engineRef.current?.setComfort({
         shakeStrength: updated.shakeStrength,

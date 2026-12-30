@@ -1,5 +1,6 @@
 import { historicalAudio, type EcuadorTrackId } from './historicalAudio';
 import { streetVoiceEngine } from './voiceEngine';
+import { getVolumes, onVolumeChange } from './volume';
 
 export type RadioStationId =
   | 'exitos_fm'
@@ -118,6 +119,12 @@ class EcuadorRadioController {
   private muted = false;
   private liveHeadline: string | null = null;
 
+  constructor() {
+    onVolumeChange(({ music }) => {
+      if (this.audioEl) this.audioEl.volume = 0.55 * music;
+    });
+  }
+
   public getLicensedSongs(): readonly LicensedSong[] {
     return LICENSED_SONGS;
   }
@@ -172,6 +179,17 @@ class EcuadorRadioController {
     return this.getState();
   }
 
+  /** Canción siguiente (1) o anterior (-1) sin cambiar de emisora. */
+  public skipSong(step: 1 | -1): RadioState {
+    const st = RADIO_STATIONS[this.stationIndex];
+    if (st.mode === 'mp3' && LICENSED_SONGS.length > 0) {
+      this.playMp3Index(this.mp3Index + step);
+    } else if (st.mode !== 'off') {
+      historicalAudio.skipTrack(step, st.synthTracks);
+    }
+    return this.getState();
+  }
+
   public stop(): void {
     this.active = false;
     this.stopMp3();
@@ -198,7 +216,7 @@ class EcuadorRadioController {
     historicalAudio.stopAnthem();
     if (!this.audioEl) {
       this.audioEl = new Audio();
-      this.audioEl.volume = 0.55;
+      this.audioEl.volume = 0.55 * getVolumes().music;
       this.audioEl.addEventListener('ended', () => {
         if (this.active && RADIO_STATIONS[this.stationIndex].mode === 'mp3') {
           this.playMp3Index(this.mp3Index + 1);
