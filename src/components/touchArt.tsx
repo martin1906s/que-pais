@@ -1,57 +1,27 @@
 /** Dibujos de los controles táctiles (SVG estáticos, sin estado). */
 
-/** Base del joystick: brújula de la Mitad del Mundo con la línea ecuatorial. */
-export function CompassBase() {
+/** Base del joystick: aro translúcido con las cuatro direcciones, deja ver el juego. */
+export function JoyBase() {
   return (
     <svg viewBox="0 0 128 128" className="absolute inset-0 w-full h-full pointer-events-none" aria-hidden="true">
-      <circle cx="64" cy="64" r="61" fill="rgba(17,17,17,0.55)" stroke="#111" strokeWidth="4" />
-      <circle cx="64" cy="64" r="57" fill="none" stroke="#fdf6e3" strokeWidth="3" />
-      <circle cx="64" cy="64" r="47" fill="none" stroke="#ffd100" strokeWidth="2" strokeDasharray="2 7.8" strokeLinecap="round" />
-      {/* Línea ecuatorial */}
-      <path d="M10 64H118" stroke="#e31d1c" strokeWidth="3" strokeDasharray="8 5" opacity="0.85" />
-      {[
-        ['N', 64, 19],
-        ['S', 64, 117],
-        ['O', 14, 68],
-        ['E', 114, 68],
-      ].map(([letter, x, y]) => (
-        <text
-          key={letter}
-          x={x}
-          y={y}
-          textAnchor="middle"
-          fontSize="13"
-          fontWeight="900"
-          fill="#fdf6e3"
-          stroke="#111"
-          strokeWidth="3.5"
-          paintOrder="stroke"
-          fontFamily="Anton, Impact, sans-serif"
-        >
-          {letter}
-        </text>
-      ))}
+      <circle cx="64" cy="64" r="61" fill="rgba(17,17,17,0.2)" stroke="rgba(17,17,17,0.3)" strokeWidth="5" />
+      <circle cx="64" cy="64" r="61" fill="none" stroke="rgba(255,255,255,0.6)" strokeWidth="2" />
+      <g fill="rgba(255,255,255,0.7)">
+        {[0, 90, 180, 270].map((deg) => (
+          <path key={deg} d="M56 19 64 10 72 19Z" transform={`rotate(${deg} 64 64)`} />
+        ))}
+      </g>
     </svg>
   );
 }
 
-/** Perilla del joystick: sol de oro (como el Inti de los altares quiteños). */
-export function SunKnob() {
+/** Palanca del joystick: disco claro con el centro hundido para el pulgar. */
+export function JoyKnob() {
   return (
-    <svg viewBox="0 0 64 64" className="w-full h-full" aria-hidden="true">
-      <g fill="#ffd100" stroke="#111" strokeWidth="2.5" strokeLinejoin="round">
-        {Array.from({ length: 12 }, (_, i) => (
-          <path key={i} d="M27 11 32 1 37 11Z" transform={`rotate(${i * 30} 32 32)`} />
-        ))}
-        <circle cx="32" cy="32" r="22" />
-      </g>
-      <circle cx="32" cy="32" r="17" fill="#f5a800" stroke="#111" strokeWidth="1.5" />
-      <g fill="none" stroke="#111" strokeWidth="2.4" strokeLinecap="round">
-        <path d="M23 27q3-3 6 0M35 27q3-3 6 0" />
-        <path d="M24 37q8 8 16 0" />
-      </g>
-      <circle cx="26" cy="30" r="1.8" fill="#111" />
-      <circle cx="38" cy="30" r="1.8" fill="#111" />
+    <svg viewBox="0 0 64 64" className="joy-knob w-full h-full" aria-hidden="true">
+      <circle cx="32" cy="32" r="29" fill="rgba(255,255,255,0.5)" stroke="rgba(17,17,17,0.35)" strokeWidth="4" />
+      <circle cx="32" cy="32" r="29" fill="none" stroke="rgba(255,255,255,0.9)" strokeWidth="1.5" />
+      <circle cx="32" cy="32" r="17" fill="rgba(17,17,17,0.14)" stroke="rgba(255,255,255,0.65)" strokeWidth="1.5" />
     </svg>
   );
 }

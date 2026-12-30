@@ -54,6 +54,7 @@ import type { EcuadorEventKind } from '../game/engine/openWorldAttractions';
 import { TouchControls } from './TouchControls';
 import { VehicleControls } from './VehicleControls';
 import { WorldMap } from './WorldMap';
+import { useLongPress } from './ui/useLongPress';
 import { Button, HudChip, Modal } from './ui';
 import { useOverlay } from './ui/overlayStack';
 
@@ -310,6 +311,7 @@ export function GameHud({
 
   const [emoteWheelOpen, setEmoteWheelOpen] = useState(false);
   const [vehicleWheelOpen, setVehicleWheelOpen] = useState(false);
+  const [statsOpen, setStatsOpen] = useState(false);
   const [activeLoreCard, setActiveLoreCard] = useState<{ title: string; subtitle: string; fact: string } | null>(null);
   const [photoFilter, setPhotoFilter] = useState<'none' | 'andino' | 'neon' | 'retro'>('none');
 
@@ -327,6 +329,7 @@ export function GameHud({
     setVehicleWheelOpen(false);
     setEmoteWheelOpen(false);
     setActiveLoreCard(null);
+    setStatsOpen(false);
     setPhotoMode((wasOpen) => {
       if (wasOpen) onSetPostcardPose?.(null);
       return false;
@@ -363,6 +366,23 @@ export function GameHud({
     onClearInputs?.();
     setPhotoMode(true);
   }, [closeAllHudModals, onClearInputs]);
+
+  // En modo foto arranca con el mismo filtro que se venía viendo (y se puede cambiar).
+  const photoProOn = Boolean(hud.photoMode);
+  useEffect(() => {
+    if (!photoProOn) return;
+    const root = document.documentElement;
+    if (root.classList.contains('neon')) setPhotoFilter('neon');
+    root.classList.add('photo-pro');
+    return () => root.classList.remove('photo-pro');
+  }, [photoProOn]);
+
+  const openStats = useCallback(() => {
+    closeAllHudModals();
+    onClearInputs?.();
+    setStatsOpen(true);
+  }, [closeAllHudModals, onClearInputs]);
+  const compassPress = useLongPress(openStats, openStats);
 
   useOverlay(photoMode, closePhotoMode, photoModeRef);
   useOverlay(Boolean(hud.photoMode), () => onTogglePhotoPro?.(), photoProRef);
@@ -603,62 +623,24 @@ export function GameHud({
       <div className="relative z-10 flex items-start justify-between gap-2">
         {/* Top-Left: brújula pegada a la esquina + tarjeta de estado a su lado */}
         <div className={`hud-corner shrink-0 ${hud.openWorld || (showMinimap && hud.minimap) ? 'has-map' : ''}`}>
-          <div
-            className="hud-card"
-            role="group"
-            aria-label={`Vidas ${hud.hp} de ${hud.maxHp}. Integridad ${Math.round(hud.integridad)}%`}
+          {/* Solo los corazones: el resto se ve al mantener presionado el mapa (o tocando aquí) */}
+          <button
+            type="button"
+            className="hud-hearts pointer-events-auto"
+            onClick={openStats}
+            aria-label={`Vidas ${hud.hp} de ${hud.maxHp}. Ver estadísticas`}
           >
-            <div className="flex items-center gap-[3px]">
-              {Array.from({ length: hud.maxHp }).map((_, i) => (
-                <HeartIcon key={i} filled={i < hud.hp} />
-              ))}
-            </div>
-            <div className="hud-meter-row">
-              <Shield className="w-3.5 h-3.5 shrink-0" style={{ color: integrityColor }} aria-hidden="true" />
-              <span className="hud-meter" aria-hidden="true">
-                <span
-                  style={{
-                    backgroundColor: integrityColor,
-                    transform: `scaleX(${Math.max(0.03, hud.integridad / 100)})`,
-                  }}
-                />
-              </span>
-              <span className="hud-meter-value">{Math.round(hud.integridad)}%</span>
-            </div>
-            {!hud.isMemorial && (
-              <>
-                <div className={`hud-meter-row ${hud.ultimateRatio >= 0.99 ? 'is-ready' : ''}`}>
-                  <Flame className="w-3.5 h-3.5 shrink-0 text-[var(--ec-yellow)]" aria-hidden="true" />
-                  <span className="hud-meter hud-meter-fury" aria-hidden="true">
-                    <span style={{ transform: `scaleX(${Math.max(0.02, hud.ultimateRatio)})` }} />
-                  </span>
-                  <span className="hud-meter-value">
-                    {hud.ultimateRatio >= 0.99 ? '¡YA!' : `${Math.round(hud.ultimateRatio * 100)}%`}
-                  </span>
-                </div>
-                <div className="hud-stats font-mono-num">
-                  <span className="text-[#7ee2a8]" data-testid="hud-wallet" aria-label={`Plata ${hud.walletPlatica} dólares`}>
-                    <Coins className="w-3.5 h-3.5" aria-hidden="true" />${hud.walletPlatica}
-                  </span>
-                  <span className="text-[var(--ec-yellow)]" aria-label={`Puntos ${hud.score}`}>
-                    <Star className="w-3.5 h-3.5" aria-hidden="true" />{hud.score}
-                  </span>
-                  {hud.alliesCount > 0 && (
-                    <span className="text-[#8cc8ff]" aria-label={`Aliados ${hud.alliesCount}`}>
-                      <Users className="w-3.5 h-3.5" aria-hidden="true" />{hud.alliesCount}
-                    </span>
-                  )}
-                </div>
-              </>
-            )}
-          </div>
+            {Array.from({ length: hud.maxHp }).map((_, i) => (
+              <HeartIcon key={i} filled={i < hud.hp} />
+            ))}
+          </button>
 
-          {hud.openWorld && <WorldMap world={hud.openWorld} onFastTravel={onFastTravel} />}
+          {hud.openWorld && <WorldMap world={hud.openWorld} onFastTravel={onFastTravel} onHold={openStats} />}
 
           {/* Brújula: tú eres la flecha, ★ el objetivo, puntos rojos los represores */}
           {showMinimap && hud.minimap && (
-            <div className="hud-map" aria-hidden="true">
-              <div className="hud-map-inner">
+            <button type="button" className="hud-map pointer-events-auto" aria-label="Brújula. Ver estadísticas" {...compassPress}>
+              <div className="hud-map-inner" aria-hidden="true">
               <span className="hud-map-north">N</span>
               {hud.minimap.enemies.map((en, i) => {
                 const dx = ((en.x - hud.minimap!.px) / 24) * 28;
@@ -688,7 +670,7 @@ export function GameHud({
                 <path d="M10 2 17 17 10 13 3 17Z" fill="var(--ec-yellow)" stroke="#111" strokeWidth="2" strokeLinejoin="round" />
               </svg>
               </div>
-            </div>
+            </button>
           )}
         </div>
 
@@ -1395,6 +1377,74 @@ export function GameHud({
           </div>
         </div>
       )}
+
+      <div className="contents pointer-events-auto">
+        <Modal open={statsOpen} title="Estadísticas" size="sm" onClose={() => setStatsOpen(false)}>
+          <dl className="hud-sheet">
+            <div>
+              <dt>Vidas</dt>
+              <dd className="flex gap-1">
+                {Array.from({ length: hud.maxHp }).map((_, i) => (
+                  <HeartIcon key={i} filled={i < hud.hp} />
+                ))}
+              </dd>
+            </div>
+            <div>
+              <dt>
+                <Shield aria-hidden="true" style={{ color: integrityColor }} />
+                Integridad
+              </dt>
+              <dd>
+                <span className="hud-meter" aria-hidden="true">
+                  <span style={{ backgroundColor: integrityColor, transform: `scaleX(${Math.max(0.03, hud.integridad / 100)})` }} />
+                </span>
+                <span className="hud-meter-value">{Math.round(hud.integridad)}%</span>
+              </dd>
+            </div>
+            {!hud.isMemorial && (
+              <>
+                <div className={hud.ultimateRatio >= 0.99 ? 'hud-meter-row is-ready' : ''}>
+                  <dt>
+                    <Flame aria-hidden="true" className="text-[var(--ec-yellow)]" />
+                    Furia
+                  </dt>
+                  <dd>
+                    <span className="hud-meter hud-meter-fury" aria-hidden="true">
+                      <span style={{ transform: `scaleX(${Math.max(0.02, hud.ultimateRatio)})` }} />
+                    </span>
+                    <span className="hud-meter-value">
+                      {hud.ultimateRatio >= 0.99 ? '¡YA!' : `${Math.round(hud.ultimateRatio * 100)}%`}
+                    </span>
+                  </dd>
+                </div>
+                <div>
+                  <dt>
+                    <Coins aria-hidden="true" className="text-[#7ee2a8]" />
+                    Plata
+                  </dt>
+                  <dd className="font-mono-num" data-testid="hud-wallet">${hud.walletPlatica}</dd>
+                </div>
+                <div>
+                  <dt>
+                    <Star aria-hidden="true" className="text-[var(--ec-yellow)]" />
+                    Puntos
+                  </dt>
+                  <dd className="font-mono-num">{hud.score}</dd>
+                </div>
+                {hud.alliesCount > 0 && (
+                  <div>
+                    <dt>
+                      <Users aria-hidden="true" className="text-[#8cc8ff]" />
+                      Aliados
+                    </dt>
+                    <dd className="font-mono-num">{hud.alliesCount}</dd>
+                  </div>
+                )}
+              </>
+            )}
+          </dl>
+        </Modal>
+      </div>
 
       {hud.isFreeRoam && (
         <div ref={phoneWrapRef} className="contents">

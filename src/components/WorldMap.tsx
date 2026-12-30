@@ -1,8 +1,10 @@
 import { memo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { CAUSEWAY, ISLAND, WORLD_BOUNDS, WORLD_ROADS, WORLD_VENUES, coastX, type WorldRegion } from '../game/engine/openWorldLayout';
 import { METRO_STATIONS, TROLE_STOPS } from '../game/engine/openWorldTransit';
 import { TECNICAR_GARAGE_POS } from '../game/engine/openWorldExtras';
 import type { HudSnapshot, VenueTheme } from '../game/types';
+import { useLongPress } from './ui/useLongPress';
 
 const COLORS: Record<WorldRegion, string> = {
   sierra: '#f4c430',
@@ -23,6 +25,8 @@ const HEIGHT = WORLD_BOUNDS.maxZ - WORLD_BOUNDS.minZ;
 interface WorldMapProps {
   world: NonNullable<HudSnapshot['openWorld']>;
   onFastTravel: (venue: VenueTheme) => void;
+  /** Mantener presionado el mapa (un toque lo abre). */
+  onHold: () => void;
 }
 
 const Terrain = memo(function Terrain({ roadWidth }: { roadWidth: number }) {
@@ -128,8 +132,9 @@ const Player = ({ world, size, fixedUp = false }: { world: WorldMapProps['world'
   />
 );
 
-export function WorldMap({ world, onFastTravel }: WorldMapProps) {
+export function WorldMap({ world, onFastTravel, onHold }: WorldMapProps) {
   const [open, setOpen] = useState(false);
+  const press = useLongPress(() => setOpen(true), onHold);
   const travel = (venue: VenueTheme) => {
     if (!world.visited.includes(venue)) return;
     onFastTravel(venue);
@@ -138,7 +143,7 @@ export function WorldMap({ world, onFastTravel }: WorldMapProps) {
 
   return (
     <>
-      <button type="button" className="hud-map pointer-events-auto overflow-hidden" onClick={() => setOpen(true)} aria-label="Abrir el mapa del Ecuador">
+      <button type="button" className="hud-map pointer-events-auto overflow-hidden" {...press} aria-label="Abrir el mapa del Ecuador. Mantén presionado para ver estadísticas">
         <svg viewBox={`${world.x - 220} ${world.z - 220} 440 440`} className="w-full h-full">
           {/* Heading-up GTA minimap: the map rotates with the player while the pointer stays fixed pointing UP */}
           <g transform={`rotate(${((world.facing - Math.PI) * 180) / Math.PI} ${world.x} ${world.z})`}>
@@ -181,7 +186,7 @@ export function WorldMap({ world, onFastTravel }: WorldMapProps) {
           <Player world={world} size={24} fixedUp />
         </svg>
       </button>
-      {open && (
+      {open && createPortal(
         <div className="modal-backdrop fixed inset-0 z-[60] pointer-events-auto flex gap-3 p-3 bg-black/90 safe-hud" role="dialog" aria-label="Mapa del Ecuador">
           <svg viewBox={`${WORLD_BOUNDS.minX} ${WORLD_BOUNDS.minZ} ${WIDTH} ${HEIGHT}`} className="flex-1 min-w-0 h-full rounded-[10px] border-2 border-white/85 shadow-[3px_3px_0_rgba(0,0,0,0.9)] bg-[#0f1a12]">
             <Terrain roadWidth={12} />
@@ -231,7 +236,8 @@ export function WorldMap({ world, onFastTravel }: WorldMapProps) {
               </button>
             ))}
           </div>
-        </div>
+        </div>,
+        document.body,
       )}
     </>
   );

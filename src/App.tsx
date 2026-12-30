@@ -201,6 +201,10 @@ export default function App() {
     document.body.dataset.state = phase;
   }, [phase]);
 
+  useEffect(() => {
+    document.documentElement.classList.toggle('neon', save.neonMode);
+  }, [save.neonMode]);
+
   // Mount isolated Three.js engine once (deferred by one animation frame so Legal/Title UI is immediately clickable)
   useEffect(() => {
     const mountEl = canvasMountRef.current;

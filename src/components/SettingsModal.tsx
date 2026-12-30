@@ -15,6 +15,7 @@ import {
   Sliders,
   Volume2,
   SunDim,
+  Zap,
   Vibrate,
   type LucideIcon,
 } from 'lucide-react';
@@ -162,6 +163,13 @@ export function SettingsModal({ open, save, onUpdate, onResetProgress, onOpenHel
                   Auto ajusta la calidad a tu celular. Baja a Media si el juego va lento.
                 </p>
               </section>
+              <Switch
+                icon={Zap}
+                label="Modo neón"
+                description="Colores más vivos, como el filtro Neón del modo foto."
+                checked={save.neonMode}
+                onChange={(v) => onUpdate({ neonMode: v })}
+              />
               <Switch
                 icon={SunDim}
                 label="Reducir destellos"

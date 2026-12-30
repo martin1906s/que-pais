@@ -10,7 +10,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { uiTick } from './ui';
-import { CompassBase, SunKnob, SteeringArt, HandlebarArt } from './touchArt';
+import { JoyBase, JoyKnob, SteeringArt, HandlebarArt } from './touchArt';
 import { TouchButton } from './ui/TouchButton';
 import type { HudSnapshot, VehicleGear } from '../game/types';
 import { VehicleControls } from './VehicleControls';
@@ -199,7 +199,7 @@ export function TouchControls({
             Muévete aquí
           </span>
         )}
-        {/* Volante o manubrio al manejar; brújula de la Mitad del Mundo a pie */}
+        {/* Volante o manubrio al manejar; joystick translúcido a pie */}
         {isDrivingVehicle ? (
           <div
             className={`w-[118px] h-[118px] flex items-center justify-center pointer-events-none ${
@@ -211,12 +211,12 @@ export function TouchControls({
           </div>
         ) : (
           <>
-            <CompassBase />
+            <JoyBase />
             <div
               className={`relative w-[60px] h-[60px] pointer-events-none ${active ? '' : 'transition-transform duration-150 ease-out'}`}
               style={{ transform: `translate3d(${knob.x}px, ${knob.y}px, 0)` }}
             >
-              <SunKnob />
+              <JoyKnob />
             </div>
           </>
         )}

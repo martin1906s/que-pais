@@ -544,6 +544,8 @@ export interface SaveProgress {
   shakeStrength: number;
   /** Sirenas y luces fijas en vez de parpadear. */
   reduceFlashes: boolean;
+  /** Colores vivos en el mundo 3D (filtro «Neón» del modo foto). */
+  neonMode: boolean;
   /** Volumen de música y radio, 0..1. */
   musicVolume: number;
   /** Volumen de efectos, voces y motores, 0..1. */

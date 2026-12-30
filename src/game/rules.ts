@@ -483,6 +483,7 @@ export function createDefaultSave(): SaveProgress {
     fpSensitivity: 1.0,
     shakeStrength: 1,
     reduceFlashes: false,
+    neonMode: true,
     musicVolume: 1,
     sfxVolume: 1,
     showMinimap: true,
@@ -654,6 +655,7 @@ export function loadSaveProgress(): SaveProgress {
       shakeStrength:
         typeof parsed.shakeStrength === 'number' ? clamp(parsed.shakeStrength, 0, 1) : 1,
       reduceFlashes: parsed.reduceFlashes === true,
+      neonMode: parsed.neonMode !== false,
       musicVolume: typeof parsed.musicVolume === 'number' ? clamp(parsed.musicVolume, 0, 1) : 1,
       sfxVolume: typeof parsed.sfxVolume === 'number' ? clamp(parsed.sfxVolume, 0, 1) : 1,
       showMinimap: parsed.showMinimap !== false,
