@@ -1,9 +1,12 @@
 import * as THREE from 'three';
+import { isSharedMaterial, isSharedTexture, markSharedMaterial } from './assetCache';
+import { getTerrainPbrTextures } from './pbrProceduralTextures';
 import { getRockGeometry, getTreeGeometry, type RockKind, type TreeSpecies } from './flora';
 import type { BuildSteps } from './glbLandmarks';
 import { getNatureMaterials } from './natureGeometry';
 import { CAUSEWAY, ISLAND, WORLD_ROADS, WORLD_VENUES, coastX, type WorldRegion, type WorldVenue } from './openWorldLayout';
-import { METRO_STATIONS } from './openWorldTransit';
+import { METRO_STATIONS, isInsideMetroCutout, isNearMetroSubterranean } from './openWorldTransit';
+import { CASA_MUSEO_POS } from './openWorldLore';
 import { buildRoadMesh, buildSignMesh } from './openWorldRoads';
 import { blockHit, buildSettlement, type Block } from './openWorldSettlements';
 import { createVolcanoes } from './openWorldVolcanoes';
@@ -130,10 +133,24 @@ const rawHeight = (x: number, z: number): number => {
     h += (level - h) * (1 - smooth(0, 40, d));
   }
   for (const st of METRO_STATIONS) {
-    const d = Math.hypot(x - st.x, z - st.z);
-    if (d >= 26) continue;
+    const dx = x - st.x;
+    const dz = z - st.z;
+    if (dx * dx + dz * dz >= 48 * 48) continue;
+    const c = Math.cos(-st.yaw);
+    const s = Math.sin(-st.yaw);
+    const lx = dx * c + dz * s;
+    const lz = -dx * s + dz * c;
+    const ox = Math.max(0, Math.abs(lx) - 12);
+    const oz = lz < -28 ? -28 - lz : lz > 6 ? lz - 6 : 0;
+    const d = Math.hypot(ox, oz);
+    if (d >= 16) continue;
     const level = baseHeight(st.x);
-    h += (level - h) * (1 - smooth(9, 26, d));
+    h += (level - h) * (1 - smooth(0, 16, d));
+  }
+  const dMuseo = Math.hypot(x - CASA_MUSEO_POS.x, z - CASA_MUSEO_POS.z);
+  if (dMuseo < 32) {
+    const level = baseHeight(CASA_MUSEO_POS.x);
+    h += (level - h) * (1 - smooth(16, 32, dMuseo));
   }
   const shore = coastX(z);
   if (x < shore + 40) h = -3 + (h + 3) * smooth(shore - 20, shore + 40, x);
@@ -218,29 +235,43 @@ function* gridMesh(
   step: number,
   height: (x: number, z: number) => number,
   material: THREE.Material,
+  cutout?: (x: number, z: number) => boolean,
 ): BuildSteps<THREE.Mesh> {
   const geo = new THREE.PlaneGeometry(cols * step, rows * step, cols, rows);
   geo.rotateX(-Math.PI / 2);
   geo.translate(x0 + (cols * step) / 2, 0, z0 + (rows * step) / 2);
   const pos = geo.attributes.position as THREE.BufferAttribute;
+  const uvs = new Float32Array(pos.count * 2);
   const colors = new Float32Array(pos.count * 3);
   const tmp = new THREE.Color();
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i);
     const z = pos.getZ(i);
     pos.setY(i, height(x, z));
+    uvs[i * 2] = x / 14;
+    uvs[i * 2 + 1] = z / 14;
     groundColor(x, z, terrainHeight(x, z), tmp);
     colors[i * 3] = tmp.r;
     colors[i * 3 + 1] = tmp.g;
     colors[i * 3 + 2] = tmp.b;
     if (i % 80 === 79) yield 'work';
   }
-  const index = geo.index!.array;
-  for (let t = 0, q = 0; t < index.length; t += 6, q++) {
-    const a = (q % cols) + Math.floor(q / cols) * (cols + 1);
+  const indices: number[] = [];
+  const totalQuads = cols * rows;
+  for (let q = 0; q < totalQuads; q++) {
+    const col = q % cols;
+    const row = Math.floor(q / cols);
+    if (cutout) {
+      const qx = x0 + (col + 0.5) * step;
+      const qz = z0 + (row + 0.5) * step;
+      if (cutout(qx, qz)) continue;
+    }
+    const a = col + row * (cols + 1);
     const b = a + cols + 1;
-    index.set([a, b, a + 1, b, b + 1, a + 1], t);
+    indices.push(a, b, a + 1, b, b + 1, a + 1);
   }
+  geo.setIndex(indices);
+  geo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
   geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
   geo.computeVertexNormals();
   geo.computeBoundingSphere();
@@ -266,6 +297,7 @@ export interface TreeCollider {
   x: number;
   z: number;
   r: number;
+  topY: number;
 }
 
 interface Chunk {
@@ -278,7 +310,7 @@ function* buildChunk(cx: number, cz: number, material: THREE.Material): BuildSte
   const x0 = ORIGIN_X + cx * CHUNK;
   const z0 = ORIGIN_Z + cz * CHUNK;
   const group = new THREE.Group();
-  const ground = yield* gridMesh(x0, z0, CHUNK / CELL, CHUNK / CELL, CELL, terrainHeight, material);
+  const ground = yield* gridMesh(x0, z0, CHUNK / CELL, CHUNK / CELL, CELL, terrainHeight, material, isInsideMetroCutout);
   ground.receiveShadow = true;
   group.add(ground);
   const settlement = yield* buildSettlement(x0, z0, CHUNK, { height: terrainHeight, baseHeight, roadDistance, regionAt });
@@ -321,7 +353,7 @@ function* buildChunk(cx: number, cz: number, material: THREE.Material): BuildSte
       dummy.scale.setScalar(s);
       dummy.updateMatrix();
       bucket.list.push(dummy.matrix.clone());
-      if (tree || s > 0.7) trunks.push({ x, z, r: tree ? 0.4 * s : 0.8 * s });
+      if (tree || s > 0.7) trunks.push({ x, z, r: tree ? 0.4 * s : 0.8 * s, topY: y + (tree ? 7.5 * s : 2.2 * s) });
     }
   }
   for (const plant of settlement.plantings) {
@@ -331,12 +363,13 @@ function* buildChunk(cx: number, cz: number, material: THREE.Material): BuildSte
       bucket = { geometry: getTreeGeometry(plant.species, 0, 2).wood, material: mats.lod, list: [] };
       buckets.set(key, bucket);
     }
-    dummy.position.set(plant.x, terrainHeight(plant.x, plant.z) - 0.15, plant.z);
+    const py = terrainHeight(plant.x, plant.z);
+    dummy.position.set(plant.x, py - 0.15, plant.z);
     dummy.rotation.set(0, hash(plant.x, plant.z, 9) * Math.PI * 2, 0);
     dummy.scale.setScalar(plant.s);
     dummy.updateMatrix();
     bucket.list.push(dummy.matrix.clone());
-    trunks.push({ x: plant.x, z: plant.z, r: 0.35 * plant.s });
+    trunks.push({ x: plant.x, z: plant.z, r: 0.35 * plant.s, topY: py + 7.5 * plant.s });
   }
   for (const bucket of buckets.values()) {
     const mesh = new THREE.InstancedMesh(bucket.geometry, bucket.material, bucket.list.length);
@@ -350,55 +383,9 @@ function* buildChunk(cx: number, cz: number, material: THREE.Material): BuildSte
   return { group, trunks, blocks: settlement.blocks };
 }
 
-const createTerrainBumpTexture = (): THREE.CanvasTexture | null => {
-  if (typeof document === 'undefined') return null;
-  try {
-    const size = 128;
-    const canvas = document.createElement('canvas');
-    canvas.width = size;
-    canvas.height = size;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return null;
-
-    const img = ctx.createImageData(size, size);
-    const data = img.data;
-    const tau = Math.PI * 2;
-
-    for (let y = 0; y < size; y++) {
-      const ny = (y / size) * tau;
-      for (let x = 0; x < size; x++) {
-        const nx = (x / size) * tau;
-        // Periodic multi-octave harmonics for a 100% seamless organic micro-bump tile
-        const n1 = Math.sin(nx * 2 + 0.5) * Math.cos(ny * 2 - 0.3);
-        const n2 = 0.5 * Math.sin(nx * 5 - ny * 4 + 1.4);
-        const n3 = 0.3 * Math.cos(nx * 9 + ny * 7 - 0.8);
-        const n4 = 0.2 * Math.sin(nx * 15 - ny * 13 + 2.2);
-        const grain = (hash(x, y, 17) - 0.5) * 0.35;
-        const v = Math.max(0, Math.min(255, Math.round((0.5 + (n1 + n2 + n3 + n4) * 0.22 + grain) * 255)));
-        const idx = (y * size + x) * 4;
-        data[idx] = v;
-        data[idx + 1] = v;
-        data[idx + 2] = v;
-        data[idx + 3] = 255;
-      }
-    }
-
-    ctx.putImageData(img, 0, 0);
-    const tex = new THREE.CanvasTexture(canvas);
-    tex.wrapS = THREE.RepeatWrapping;
-    tex.wrapT = THREE.RepeatWrapping;
-    tex.repeat.set(32, 32);
-    tex.needsUpdate = true;
-    return tex;
-  } catch {
-    return null;
-  }
-};
-
 export class WorldTerrain {
   readonly group = new THREE.Group();
   private chunks = new Map<number, Chunk>();
-  private terrainBumpMap: THREE.CanvasTexture | null;
   private material: THREE.MeshStandardMaterial;
   private seaMaterial = new THREE.MeshStandardMaterial({ color: 0x0e5e7e, roughness: 0.14, metalness: 0.68 });
   private seaMesh: THREE.Mesh;
@@ -410,16 +397,22 @@ export class WorldTerrain {
   private lastElapsed = 0;
 
   constructor() {
-    this.terrainBumpMap = createTerrainBumpTexture();
+    const pbr = getTerrainPbrTextures();
     this.material = new THREE.MeshStandardMaterial({
       vertexColors: true,
       flatShading: false,
       roughness: 0.92,
       metalness: 0.02,
       envMapIntensity: 0.55,
-      bumpMap: this.terrainBumpMap,
-      bumpScale: 0.12,
+      ...(pbr
+        ? {
+            normalMap: pbr.normalMap,
+            normalScale: new THREE.Vector2(0.85, 0.85),
+            roughnessMap: pbr.roughnessMap,
+          }
+        : {}),
     });
+    markSharedMaterial(this.material);
     this.job = { key: -1, steps: this.buildFar() };
     const shape = new THREE.Shape();
     const zFrom = ORIGIN_Z;
@@ -441,6 +434,7 @@ export class WorldTerrain {
       let low = terrainHeight(x, z);
       const land = low > SEA_LEVEL;
       for (const [dx, dz] of [[18, 0], [-18, 0], [0, 18], [0, -18]]) low = Math.min(low, terrainHeight(x + dx, z + dz));
+      if (isNearMetroSubterranean(x, z)) return low - 28.0;
       return land ? Math.max(low - 2.5, 0.45) : -3.5;
     }, this.material);
     this.group.add(far);
@@ -481,16 +475,17 @@ export class WorldTerrain {
     this.seaMesh.material = mat;
   }
 
+  /** Modulates terrain PBR roughness & specular response smoothly with atmospheric wetness. */
+  public setWetness(wetness: number): void {
+    const w = Math.max(0, Math.min(1, wetness));
+    this.material.roughness = 0.92 - w * 0.36;
+    this.material.envMapIntensity = 0.55 + w * 0.5;
+  }
+
   update(x: number, z: number, budgetMs: number, vx = 0, vz = 0, elapsed = 0, raining = false): void {
     this.volcanoes.position.set(x, 0, z);
     this.volcanoes.visible = x > -1000;
-    // Smooth terrain PBR wetness (0.92 dry -> 0.48 wet)
-    const rawDt = elapsed > this.lastElapsed ? elapsed - this.lastElapsed : 0.016;
-    const dt = Math.min(0.1, Math.max(0.001, rawDt));
     this.lastElapsed = elapsed;
-    const targetRoughness = raining ? 0.48 : 0.92;
-    const roughBlend = 1 - Math.exp(-dt * (raining ? 0.65 : 0.35));
-    this.material.roughness += (targetRoughness - this.material.roughness) * roughBlend;
     // Gentle ocean wave bob & shimmering roughness (when using default sea material)
     this.seaMesh.position.y = SEA_LEVEL + Math.sin(elapsed * 1.4) * 0.12;
     if (this.seaMesh.material === this.seaMaterial) {
@@ -528,21 +523,51 @@ export class WorldTerrain {
       this.job = { key: under, steps: this.addChunk(under) };
     }
     if (!this.job && wanted.length) this.job = { key: wanted[0].key, steps: this.addChunk(wanted[0].key) };
-    this.run(under !== null ? Math.min(budgetMs * 2.2, 6) : budgetMs);
+    this.run(budgetMs > 10 ? budgetMs : under !== null ? Math.min(budgetMs * 2.2, 8) : budgetMs);
   }
 
-  blockedByTree(x: number, z: number, radius: number): boolean {
+  blockedByTree(x: number, z: number, radius: number, playerY?: number): boolean {
     const i = Math.floor((x - ORIGIN_X) / CHUNK);
     const j = Math.floor((z - ORIGIN_Z) / CHUNK);
     const chunk = this.chunks.get(j * CHUNKS_X + i);
-    if (chunk && chunk.trunks.some((t) => Math.hypot(t.x - x, t.z - z) < t.r + radius)) return true;
+    if (
+      chunk &&
+      chunk.trunks.some(
+        (t) => (playerY === undefined || playerY < t.topY - 0.25) && Math.hypot(t.x - x, t.z - z) < t.r + radius,
+      )
+    ) {
+      return true;
+    }
     for (const dx of [-12, 12]) {
       for (const dz of [-12, 12]) {
         const near = this.chunks.get(Math.floor((z + dz - ORIGIN_Z) / CHUNK) * CHUNKS_X + Math.floor((x + dx - ORIGIN_X) / CHUNK));
-        if (near?.blocks.some((block) => blockHit(block, x, z, radius))) return true;
+        if (
+          near?.blocks.some(
+            (block) => (playerY === undefined || playerY < block.topY - 0.25) && blockHit(block, x, z, radius),
+          )
+        ) {
+          return true;
+        }
       }
     }
     return false;
+  }
+
+  /** Highest walkable rooftop Y at (x, z) for settlement buildings the player is above or landing on. */
+  rooftopAt(x: number, z: number, fromY: number): number | null {
+    let best: number | null = null;
+    for (const dx of [-12, 12]) {
+      for (const dz of [-12, 12]) {
+        const near = this.chunks.get(Math.floor((z + dz - ORIGIN_Z) / CHUNK) * CHUNKS_X + Math.floor((x + dx - ORIGIN_X) / CHUNK));
+        if (!near) continue;
+        for (const block of near.blocks) {
+          if (fromY >= block.topY - 0.65 && blockHit(block, x, z, 0.25)) {
+            if (best === null || block.topY > best) best = block.topY;
+          }
+        }
+      }
+    }
+    return best;
   }
 
   get chunkCount(): number {
@@ -552,15 +577,15 @@ export class WorldTerrain {
   dispose(): void {
     for (const [key, chunk] of this.chunks) this.drop(key, chunk);
     for (const geo of this.owned) geo.dispose();
-    this.terrainBumpMap?.dispose();
-    this.material.dispose();
+    if (!isSharedMaterial(this.material)) this.material.dispose();
     for (const mesh of this.decals) {
       const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
       for (const mat of mats) {
+        if (isSharedMaterial(mat)) continue;
         const std = mat as THREE.MeshStandardMaterial;
-        std.map?.dispose();
-        std.bumpMap?.dispose();
-        std.roughnessMap?.dispose();
+        if (!isSharedTexture(std.map)) std.map?.dispose();
+        if (!isSharedTexture(std.normalMap)) std.normalMap?.dispose();
+        if (!isSharedTexture(std.roughnessMap)) std.roughnessMap?.dispose();
         mat.dispose();
       }
       mesh.geometry.dispose();

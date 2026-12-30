@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import type { BuildSteps } from './glbLandmarks';
 import { CAUSEWAY, ISLAND, WORLD_ROADS, WORLD_VENUES, coastX, type WorldRegion } from './openWorldLayout';
-import { METRO_STATIONS } from './openWorldTransit';
+import { isInsideMetroFootprint } from './openWorldTransit';
+import { CASA_MUSEO_POS } from './openWorldLore';
 import { ROAD_HALF, TOWN_ZONES, surfaceAt, townAt, type TownStyle, type TownZone } from './openWorldZones';
 
 export interface Block {
@@ -11,6 +12,7 @@ export interface Block {
   sin: number;
   hw: number;
   hd: number;
+  topY: number;
 }
 
 export interface SettlementContext {
@@ -147,18 +149,39 @@ const createWindowEmissiveTexture = (): THREE.CanvasTexture | null => {
   }
 };
 
-const windowEmissiveMap = createWindowEmissiveTexture();
+import { markSharedMaterial, markSharedTexture } from './assetCache';
+import { getConcretePlasterPbrTextures } from './pbrProceduralTextures';
 
+const windowEmissiveMap = createWindowEmissiveTexture();
+const plasterPbr = getConcretePlasterPbrTextures();
+let plasterNormalUv1: THREE.Texture | null = null;
+let plasterRoughUv1: THREE.Texture | null = null;
+if (plasterPbr) {
+  plasterNormalUv1 = markSharedTexture(plasterPbr.normalMap.clone());
+  plasterNormalUv1.channel = 1;
+  plasterRoughUv1 = markSharedTexture(plasterPbr.roughnessMap.clone());
+  plasterRoughUv1.channel = 1;
+}
+
+// Settlement faces keep window emissive atlas on UV0 and world-projected stucco PBR on UV1 (channel 1).
 const material = new THREE.MeshStandardMaterial({
   vertexColors: true,
-  roughness: 0.78,
-  metalness: 0.08,
-  flatShading: true,
+  roughness: 0.82,
+  metalness: 0.05,
+  flatShading: false,
   side: THREE.DoubleSide,
   emissive: new THREE.Color(0xffd28a),
   emissiveIntensity: 0,
   ...(windowEmissiveMap ? { emissiveMap: windowEmissiveMap } : {}),
+  ...(plasterNormalUv1 && plasterRoughUv1
+    ? {
+        normalMap: plasterNormalUv1,
+        normalScale: new THREE.Vector2(0.75, 0.75),
+        roughnessMap: plasterRoughUv1,
+      }
+    : {}),
 });
+markSharedMaterial(material);
 
 /**
  * Smoothly scales the shared building window & storefront emissive glow from
@@ -277,6 +300,30 @@ class Mesher {
     geo.setAttribute('position', new THREE.Float32BufferAttribute(this.positions, 3));
     geo.setAttribute('color', new THREE.Float32BufferAttribute(this.colors, 3));
     geo.setAttribute('uv', new THREE.Float32BufferAttribute(this.uvs, 2));
+    geo.computeVertexNormals();
+    // World-space box-projected UV1 channel for colonial stucco PBR normal/roughness maps
+    const pos = geo.getAttribute('position');
+    const nor = geo.getAttribute('normal');
+    const uv1 = new Float32Array(pos.count * 2);
+    for (let i = 0; i < pos.count; i++) {
+      const px = pos.getX(i);
+      const py = pos.getY(i);
+      const pz = pos.getZ(i);
+      const ax = Math.abs(nor.getX(i));
+      const ay = Math.abs(nor.getY(i));
+      const az = Math.abs(nor.getZ(i));
+      if (ay >= ax && ay >= az) {
+        uv1[i * 2] = px * 0.25;
+        uv1[i * 2 + 1] = pz * 0.25;
+      } else if (ax >= az) {
+        uv1[i * 2] = pz * 0.25;
+        uv1[i * 2 + 1] = py * 0.25;
+      } else {
+        uv1[i * 2] = px * 0.25;
+        uv1[i * 2 + 1] = py * 0.25;
+      }
+    }
+    geo.setAttribute('uv1', new THREE.BufferAttribute(uv1, 2));
     geo.computeBoundingSphere();
     const mesh = new THREE.Mesh(geo, material);
     mesh.receiveShadow = true;
@@ -314,7 +361,8 @@ const taken = (plots: Plot[], x: number, z: number, r: number): boolean => plots
 
 const inVenue = (x: number, z: number, grow: number): boolean =>
   WORLD_VENUES.some((v) => Math.abs(x - v.x) < v.halfX + grow && z > v.z + v.zMin - grow && z < v.z + v.zMax + grow) ||
-  METRO_STATIONS.some((st) => Math.hypot(x - st.x, z - st.z) < 16 + grow);
+  isInsideMetroFootprint(x, z, grow) ||
+  Math.hypot(x - CASA_MUSEO_POS.x, z - CASA_MUSEO_POS.z) < 22 + grow;
 
 const onCauseway = (x: number, z: number, grow: number): boolean =>
   x > CAUSEWAY.minX - grow && x < CAUSEWAY.maxX + grow && Math.abs(z - CAUSEWAY.z) < CAUSEWAY.halfWidth + grow;
@@ -351,7 +399,7 @@ const TRIM = [0x5b3a24, 0x2f5d50, 0x2c4a7a, 0x7a2e2e];
 
 const AWNINGS = [0xdc2626, 0x0284c7, 0x15803d, 0xd97706];
 
-const house = (site: Site, f: Frame, style: TownStyle, w: number, d: number, r: (n: number) => number): void => {
+const house = (site: Site, f: Frame, style: TownStyle, w: number, d: number, r: (n: number) => number): number => {
   const m = site.mesher;
   const wall = pick(WALLS[style], r(1));
   const trim = pick(TRIM, r(2));
@@ -381,7 +429,7 @@ const house = (site: Site, f: Frame, style: TownStyle, w: number, d: number, r: 
     m.box(f, w * 0.2, h + 0.9, -d * 0.15, 1.6, 1, 1.6, 0x6b7280);
     // Iconic Ecuadorian blue rooftop water tank ("tanque de agua")
     m.box(f, -w * 0.22, h + 1.05, -d * 0.18, 1.05, 1.35, 1.05, 0x0284c7);
-    return;
+    return h + 1.4;
   }
   const coastal = style === 'coastal' || style === 'city';
   const floors = style === 'village' ? 1 : r(4) < (style === 'colonial' ? 0.78 : 0.42) ? 2 : 1;
@@ -418,6 +466,7 @@ const house = (site: Site, f: Frame, style: TownStyle, w: number, d: number, r: 
     m.box(f, 0, 2.75, d / 2 + 0.7, w, 0.14, 1.5, roof);
     for (const sx of [-1, 1]) m.box(f, sx * (w / 2 - 0.2), 1.35, d / 2 + 1.3, 0.15, 2.8, 0.15, trim);
   }
+  return stilts + h + (coastal ? 1.2 : 2.1);
 };
 
 const church = (site: Site, zone: TownZone): void => {
@@ -453,7 +502,7 @@ const church = (site: Site, zone: TownZone): void => {
       m.box(f, 3.5, 0.78, 8, 1.9, 0.1, 1.9, 0x3b82c4);
       m.box(f, 3.5, 1.3, 8, 0.35, 1.4, 0.35, 0x9a958c);
       const c = m.at(f, -1, 0, -1.5);
-      site.blocks.push({ x: c[0], z: c[2], cos: f.cos, sin: f.sin, hw: 5.2, hd: 6 });
+      site.blocks.push({ x: c[0], z: c[2], cos: f.cos, sin: f.sin, hw: 5.2, hd: 6, topY: low + 14.5 });
       site.plots.push({ x, z, r: 12 });
       return;
     }
@@ -506,8 +555,8 @@ function* buildings(site: Site): BuildSteps<void> {
     if (low < 0.9 || high - low > 2) continue;
     const yaw = Math.atan2(fx, fz);
     const f: Frame = { x, y: low, z, cos: Math.cos(yaw), sin: Math.sin(yaw) };
-    house(site, f, zone.style, w, d, r);
-    site.blocks.push({ x, z, cos: f.cos, sin: f.sin, hw: w / 2, hd: d / 2 });
+    const houseHeight = house(site, f, zone.style, w, d, r);
+    site.blocks.push({ x, z, cos: f.cos, sin: f.sin, hw: w / 2, hd: d / 2, topY: low + houseHeight });
     site.plots.push({ x, z, r: radius });
     if ((zone.style === 'coastal' || zone.style === 'city') && r(12) < 0.25) {
       const px = x + f.cos * (w / 2 + 1.6);
@@ -690,7 +739,7 @@ function* furniture(site: Site): BuildSteps<void> {
     m.box(f, 0, 0.6, -0.4, 2.6, 0.14, 0.5, 0x8a5a36);
     m.box(f, 2.1, 1.3, 0.6, 0.1, 2.6, 0.1, 0x6b7280);
     m.box(f, 2.1, 2.6, 0.6, 0.55, 0.55, 0.08, 0xf2c233);
-    site.blocks.push({ x: f.x - f.sin * 0.75, z: f.z - f.cos * 0.75, cos: f.cos, sin: f.sin, hw: 1.7, hd: 0.2 });
+    site.blocks.push({ x: f.x - f.sin * 0.75, z: f.z - f.cos * 0.75, cos: f.cos, sin: f.sin, hw: 1.7, hd: 0.2, topY: f.y + 3.0 });
     site.plots.push({ x: f.x, z: f.z, r: 2.4 });
   });
   yield 'work';

@@ -32,6 +32,7 @@ interface StatusModalProps {
   onToggleMute: () => void;
   onToggleCamera: () => void;
   onPhotoMode: () => void;
+  isFreeRoam?: boolean;
 }
 
 export function StatusModal({
@@ -54,6 +55,7 @@ export function StatusModal({
   onToggleMute,
   onToggleCamera,
   onPhotoMode,
+  isFreeRoam,
 }: StatusModalProps) {
   const [audioState, setAudioState] = useState<AudioPlaybackState>(() =>
     historicalAudio.getState(),
@@ -88,6 +90,7 @@ export function StatusModal({
         onToggleMute={onToggleMute}
         onToggleCamera={onToggleCamera}
         onPhotoMode={onPhotoMode}
+        isFreeRoam={isFreeRoam}
       />
     );
   }

@@ -523,7 +523,7 @@ export class OpenWorldWanted {
 
     if (this.stars >= 3 && !this.patrolActive && !playerAirborne) {
       if (!this.patrolCar) {
-        this.patrolCar = buildEcuadorVehicleMesh('taxi', true).root;
+        this.patrolCar = buildEcuadorVehicleMesh('taxi', true, true).root;
         this.group.add(this.patrolCar);
       }
       const angle = Math.random() * Math.PI * 2;
@@ -581,10 +581,10 @@ export class OpenWorldWanted {
 
   private buildRoadblock(): THREE.Group {
     const g = new THREE.Group();
-    const carL = buildEcuadorVehicleMesh('taxi', true).root;
+    const carL = buildEcuadorVehicleMesh('taxi', true, true).root;
     carL.position.set(-5.2, 0, 0.4);
     carL.rotation.y = Math.PI * 0.35;
-    const carR = buildEcuadorVehicleMesh('taxi', true).root;
+    const carR = buildEcuadorVehicleMesh('taxi', true, true).root;
     carR.position.set(5.2, 0, -0.4);
     carR.rotation.y = -Math.PI * 0.35;
     g.add(carL, carR);
@@ -601,24 +601,9 @@ export class OpenWorldWanted {
   }
 
   private buildPoliceHelicopter(): { root: THREE.Group; rotor: THREE.Group; beam: THREE.Mesh } {
-    const root = new THREE.Group();
-    const hullMat = new THREE.MeshStandardMaterial({ color: 0x1e3a8a, roughness: 0.32, metalness: 0.45 });
-    const whiteMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.3, metalness: 0.3 });
-    const glassMat = new THREE.MeshStandardMaterial({ color: 0x0ea5e9, roughness: 0.1, metalness: 0.85, transparent: true, opacity: 0.55 });
-
-    const body = new THREE.Mesh(new THREE.BoxGeometry(1.9, 1.45, 4.4), hullMat);
-    const stripe = new THREE.Mesh(new THREE.BoxGeometry(1.96, 0.36, 4.44), whiteMat);
-    const cockpit = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.9, 1.5), glassMat);
-    cockpit.position.set(0, 0.15, 2.2);
-    const tail = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.55, 3.8), hullMat);
-    tail.position.set(0, 0.25, -3.6);
-
-    const rotor = new THREE.Group();
-    rotor.position.set(0, 1.0, 0);
-    const bladeMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.5 });
-    const b1 = new THREE.Mesh(new THREE.BoxGeometry(7.2, 0.06, 0.28), bladeMat);
-    const b2 = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.06, 7.2), bladeMat);
-    rotor.add(b1, b2);
+    const built = buildEcuadorVehicleMesh('helicopter', true, true);
+    const root = built.root;
+    const rotor = (root.getObjectByName('HELI_ROTOR') as THREE.Group | null) ?? new THREE.Group();
 
     // Sweeping night searchlight cone pointing down toward the player
     const beam = new THREE.Mesh(
@@ -631,10 +616,11 @@ export class OpenWorldWanted {
         side: THREE.DoubleSide,
       }),
     );
+    beam.name = 'POLICE_SEARCHLIGHT';
     beam.position.set(0, -10.5, 4.5);
     beam.rotation.x = 0.55;
 
-    root.add(body, stripe, cockpit, tail, rotor, beam);
+    root.add(beam);
     return { root, rotor, beam };
   }
 

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { disposeOwnedObject } from './assetCache';
 
 export interface CheatFlags {
   lunarGravity: boolean;
@@ -19,16 +20,6 @@ export interface ChaosPrompt {
   label: string;
   kind: 'billboard' | 'cantuna';
 }
-
-export interface MegaRamp {
-  name: string;
-  x: number;
-  z: number;
-  yaw: number;
-}
-
-// Mega-ramps removed per user request for grounded Ecuadorian realism
-export const MEGA_RAMPS: readonly MegaRamp[] = [];
 
 export const SECRET_CODES: Record<string, { name: string; description: string }> = {
   '5931': { name: 'Gravedad Lunar', description: 'Saltos y choques en gravedad baja' },
@@ -70,14 +61,13 @@ interface BillboardSpec {
 }
 
 /**
- * 7 viral, 100% Ecuadorian open-world chaos & spectacle systems:
+ * 6 viral, 100% Ecuadorian open-world chaos & spectacle systems:
  * 1. Secret phone codes (5931..5935)
  * 2. Live EcuTok Viral feed (views + comments)
  * 3. Cotopaxi Eruption / Earthquake live disaster with falling lava rocks
  * 4. Midnight Ecuadorian Legends (La Dama Tapada, Cantuña, Diablo de Píllaro)
- * 5. Mega-Ramps with cinematic slow-motion launch triggers
- * 6. Spontaneous Street Dance Duel ring
- * 7. Hijackable Giant City LED Billboards displaying the player's name
+ * 5. Spontaneous Street Dance Duel ring
+ * 6. Hijackable Giant City LED Billboards displaying the player's name
  */
 export class OpenWorldChaos {
   readonly group = new THREE.Group();
@@ -116,9 +106,6 @@ export class OpenWorldChaos {
   // Giant City Billboards
   private billboards: BillboardSpec[] = [];
 
-  // Mega-Ramp cooldown
-  private rampCooldown = 0;
-
   private groundY: (x: number, z: number) => number;
 
   constructor(groundY: (x: number, z: number) => number) {
@@ -136,27 +123,7 @@ export class OpenWorldChaos {
     }
     this.group.add(this.meteorMesh);
 
-    // 2) Mega-Ramps across Ecuador
-    const rampMat = new THREE.MeshLambertMaterial({ color: 0x1e293b });
-    const neonMat = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
-    for (const ramp of MEGA_RAMPS) {
-      const ry = groundY(ramp.x, ramp.z);
-      const rg = new THREE.Group();
-      rg.position.set(ramp.x, ry, ramp.z);
-      rg.rotation.y = ramp.yaw;
-      const deck = new THREE.Mesh(new THREE.BoxGeometry(5.4, 0.35, 11.5), rampMat);
-      deck.position.set(0, 1.9, 0);
-      deck.rotation.x = -0.34;
-      const railL = new THREE.Mesh(new THREE.BoxGeometry(0.25, 0.3, 11.5), neonMat);
-      railL.position.set(-2.6, 2.15, 0);
-      railL.rotation.x = -0.34;
-      const railR = railL.clone();
-      railR.position.x = 2.6;
-      rg.add(deck, railL, railR);
-      this.group.add(rg);
-    }
-
-    // 3) Midnight Legends: La Dama Tapada & Cantuña
+    // 2) Midnight Legends: La Dama Tapada & Cantuña
     this.damaGroup = new THREE.Group();
     const cloak = new THREE.Mesh(
       new THREE.ConeGeometry(0.65, 2.2, 8),
@@ -343,19 +310,6 @@ export class OpenWorldChaos {
     return null;
   }
 
-  /** Checks if a driving vehicle just hit a Mega-Ramp -> triggers slow-motion stunt! */
-  checkMegaRamp(px: number, pz: number, speedMps: number): MegaRamp | null {
-    if (this.rampCooldown > 0 || speedMps < 11) return null;
-    for (const ramp of MEGA_RAMPS) {
-      if (Math.hypot(px - ramp.x, pz - ramp.z) < 5.5) {
-        this.rampCooldown = 4.5;
-        this.addViralViews(9800);
-        return ramp;
-      }
-    }
-    return null;
-  }
-
   update(
     dt: number,
     elapsed: number,
@@ -368,7 +322,6 @@ export class OpenWorldChaos {
     } = {},
   ): void {
     if (dt <= 0) return;
-    this.rampCooldown = Math.max(0, this.rampCooldown - dt);
     this.damaCooldown = Math.max(0, this.damaCooldown - dt);
 
     // EcuTok live timer & comment rotation
@@ -443,14 +396,7 @@ export class OpenWorldChaos {
 
   dispose(): void {
     for (const b of this.billboards) b.texture?.dispose();
-    this.group.traverse((o) => {
-      const m = o as THREE.Mesh;
-      if (m.isMesh) {
-        m.geometry.dispose();
-        if (Array.isArray(m.material)) m.material.forEach((mat) => mat.dispose());
-        else m.material.dispose();
-      }
-    });
+    disposeOwnedObject(this.group);
     this.group.removeFromParent();
   }
 }

@@ -263,12 +263,10 @@ export function* buildRoadMesh(height: Height): BuildSteps<THREE.Mesh> {
   geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
   geo.setIndex(index);
   geo.computeVertexNormals();
-  const { map, roughnessMap, bumpMap } = createRoadTextures();
+  const { map, roughnessMap } = createRoadTextures();
   const material = new THREE.MeshStandardMaterial({
     map,
     roughnessMap,
-    bumpMap,
-    bumpScale: 0.04,
     roughness: 0.86,
     metalness: 0.04,
     envMapIntensity: 0.7,

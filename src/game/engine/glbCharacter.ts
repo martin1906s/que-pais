@@ -1,7 +1,6 @@
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
+import { loadCachedGltf, markSharedAssets, markSharedMaterial } from './assetCache';
 import type { CharacterLook } from '../types';
 import type { AnimatedCharacterRig } from './characters';
 import { getClayNormalMap, getFeltTextures, getTweedTextures } from './photoTextures';
@@ -21,30 +20,56 @@ interface GlbAssets {
 let cachedAssets: GlbAssets | null = null;
 let loadPromise: Promise<GlbAssets | null> | null = null;
 
-function loadOne(loader: GLTFLoader, url: string): Promise<THREE.Object3D | null> {
-  return new Promise((resolve) => {
-    loader.load(
-      url,
-      (gltf) => {
-        gltf.scene.updateMatrixWorld(true);
-        gltf.scene.traverse((o) => {
-          const m = o as THREE.Mesh;
-          if (!m.isMesh) return;
-          if (m.geometry) m.geometry.userData.sharedAsset = true;
-          const mats = Array.isArray(m.material) ? m.material : [m.material];
-          for (const mat of mats) {
-            if (mat) mat.userData.sharedAsset = true;
-          }
-        });
-        resolve(gltf.scene);
-      },
-      undefined,
-      (err) => {
-        console.warn(`[glbCharacter] Could not load ${url}:`, err);
-        resolve(null);
-      },
-    );
+/**
+ * Guarantees every mesh has normals and a seamless tri-planar `uv` set. The hero GLB ships without
+ * TEXCOORD_0, and tangent-space normal maps on UV-less meshes render black or vanish on some GPUs.
+ */
+export function ensureTriplanarUvs(root: THREE.Object3D, tileMetres = 0.35): void {
+  root.traverse((obj) => {
+    const mesh = obj as THREE.Mesh;
+    if (!mesh.isMesh || !mesh.geometry) return;
+    const geo = mesh.geometry;
+    const pos = geo.getAttribute('position');
+    if (!pos) return;
+    if (!geo.getAttribute('normal')) geo.computeVertexNormals();
+    if (geo.getAttribute('uv')) return;
+    const nor = geo.getAttribute('normal');
+    const uvs = new Float32Array(pos.count * 2);
+    const inv = 1 / tileMetres;
+    for (let i = 0; i < pos.count; i++) {
+      const x = pos.getX(i);
+      const y = pos.getY(i);
+      const z = pos.getZ(i);
+      const ax = Math.abs(nor.getX(i));
+      const ay = Math.abs(nor.getY(i));
+      const az = Math.abs(nor.getZ(i));
+      if (ay >= ax && ay >= az) {
+        uvs[i * 2] = x * inv;
+        uvs[i * 2 + 1] = z * inv;
+      } else if (ax >= az) {
+        uvs[i * 2] = z * inv;
+        uvs[i * 2 + 1] = y * inv;
+      } else {
+        uvs[i * 2] = x * inv;
+        uvs[i * 2 + 1] = y * inv;
+      }
+    }
+    geo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
   });
+}
+
+function loadOne(url: string): Promise<THREE.Object3D | null> {
+  return loadCachedGltf(url)
+    .then((gltf) => {
+      ensureTriplanarUvs(gltf.scene);
+      gltf.scene.updateMatrixWorld(true);
+      markSharedAssets(gltf.scene);
+      return gltf.scene;
+    })
+    .catch((err) => {
+      console.warn(`[glbCharacter] Could not load ${url}:`, err);
+      return null;
+    });
 }
 
 const REQUIRED_GLB_JOINTS = ['clavicleL', 'clavicleR', 'fingersL', 'fingersR', 'toeL', 'toeR'];
@@ -52,12 +77,11 @@ const REQUIRED_GLB_JOINTS = ['clavicleL', 'clavicleR', 'fingersL', 'fingersR', '
 function loadAssets(): Promise<GlbAssets | null> {
   if (cachedAssets) return Promise.resolve(cachedAssets);
   if (!loadPromise) {
-    const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
-    loadPromise = loadOne(loader, CHULLA_GLB_URL).then(async (heroScene) => {
+    loadPromise = loadOne(CHULLA_GLB_URL).then(async (heroScene) => {
       if (!heroScene || !REQUIRED_GLB_JOINTS.every((name) => heroScene.getObjectByName(name))) return null;
       const [outfitsScene, extraScene] = await Promise.all([
-        loadOne(loader, OUTFITS_GLB_URL),
-        loadOne(loader, EXTRA_SKINS_GLB_URL),
+        loadOne(OUTFITS_GLB_URL),
+        loadOne(EXTRA_SKINS_GLB_URL),
       ]);
       const heroTemplate = heroScene.getObjectByName('Chulla_Quiteno') ?? heroScene;
       const outfitsRoot = outfitsScene
@@ -135,16 +159,13 @@ function buildPaletteMaterials(
       // Real cloth is dyed, not painted: mute the saturated palette colours a little
       const dyed = clothDye(color);
       // Sheen = the soft velvet rim light of felt and wool, the key cue of the puppet look
-      mat = new THREE.MeshPhysicalMaterial({
+      mat = new THREE.MeshStandardMaterial({
         color: dyed,
         map: cloth.map,
         normalMap: cloth.normalMap,
-        normalScale: new THREE.Vector2(1, 1),
-        roughness: Math.max(roughness, 0.95),
+        normalScale: new THREE.Vector2(0.85, 0.85),
+        roughness: Math.max(roughness, 0.88),
         metalness: 0,
-        sheen: 1,
-        sheenRoughness: 0.6,
-        sheenColor: dyed.clone().lerp(new THREE.Color(0xffffff), 0.3),
         ...(emissive ? { emissive, emissiveIntensity } : {}),
       });
     } else if (bumpKind === 'skin') {
@@ -165,7 +186,7 @@ function buildPaletteMaterials(
       });
     }
     if (!uniqueForFlash) {
-      mat.userData.sharedAsset = true;
+      markSharedMaterial(mat);
       sharedMatPool.set(key, mat);
     }
     return mat;
@@ -507,6 +528,7 @@ function mountGlbOntoRig(
 
   for (const m of meshes) {
     const n = m.name || '';
+    if (!m.geometry.boundingSphere) m.geometry.computeBoundingSphere();
     m.castShadow = true;
     m.receiveShadow = true;
 

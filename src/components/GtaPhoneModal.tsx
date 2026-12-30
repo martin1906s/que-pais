@@ -1,51 +1,24 @@
-import {
-  ArrowLeft,
-  BatteryFull,
-  Bike,
-  Bus,
-  Camera,
-  Car,
-  Clock,
-  CloudRain,
-  Flag,
-  Flame,
-  Footprints,
-  Gauge,
-  Hash,
-  MapPin,
-  Navigation,
-  Package,
-  PartyPopper,
-  Plane,
-  Radio,
-  Rocket,
-  Ship,
-  Signal,
-  Sparkles,
-  Square,
-  Star,
-  Sun,
-  Truck,
-  Video,
-  Wifi,
-  Wrench,
-  X,
-  Zap,
-  type LucideIcon,
-} from 'lucide-react';
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { ArrowLeft, BatteryFull, Signal, Wifi, X } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
 import { clipRecorder, type ClipRecorderState } from '../game/clipRecorder';
 import type { EcuadorEventKind } from '../game/engine/openWorldAttractions';
-import { SECRET_CODES } from '../game/engine/openWorldChaos';
-import { STREET_RACES, type StreetRaceDef } from '../game/engine/openWorldExtras';
-import { WORLD_VENUES } from '../game/engine/openWorldLayout';
-import type { EcuadorVehicleKind } from '../game/engine/openWorldTraffic';
-import { RADIO_STATIONS, type RadioStationId } from '../game/radio';
+import type { StreetRaceDef } from '../game/engine/openWorldExtras';
+import type { RadioStationId } from '../game/radio';
 import type { HudSnapshot, VenueTheme } from '../game/types';
-import { Button } from './ui';
+import { PhoneCodesApp, PhoneEventsApp } from './phone/PhoneChaosApps';
+import { PhoneGpsApp, PhoneRadioApp } from './phone/PhoneGpsRadioApps';
+import { PhoneHomeScreen } from './phone/PhoneHomeScreen';
+import { PhoneCarsApp, PhoneGigsApp, PhoneTuningApp } from './phone/PhoneVehicleApps';
+import {
+  PHONE_APP_META,
+  toneStyle,
+  triggerPhoneHaptic,
+  type GtaVehicleChoice,
+  type PhoneTab,
+  type StreetGigKind,
+} from './phone/phoneShared';
 
-export type GtaVehicleChoice = 'foot' | 'bike' | 'kart' | EcuadorVehicleKind;
-export type StreetGigKind = 'taxi' | 'delivery' | 'race' | 'bus_route' | 'photo_quest';
+export type { GtaVehicleChoice, StreetGigKind };
 
 interface GtaPhoneModalProps {
   open: boolean;
@@ -64,96 +37,6 @@ interface GtaPhoneModalProps {
   onSprayFoam?: () => void;
   onCycleTime: () => void;
   onOpenPhoto: () => void;
-}
-
-type Tab = 'home' | 'gps' | 'radio' | 'cars' | 'gigs' | 'events' | 'codes' | 'tuning';
-type AppTab = Exclude<Tab, 'home'>;
-
-/** Colores planos del cartel: fondo y tinta que se lee encima. */
-const TONES = {
-  blue: ['#034ea2', '#ffffff'],
-  red: ['#e31d1c', '#ffffff'],
-  yellow: ['#ffd100', '#111111'],
-  green: ['#1f9d55', '#ffffff'],
-  orange: ['#f97316', '#111111'],
-  purple: ['#6d28d9', '#ffffff'],
-  cyan: ['#22d3ee', '#111111'],
-  pink: ['#c2185b', '#ffffff'],
-  sky: ['#7dd3fc', '#111111'],
-  paper: ['#ffffff', '#111111'],
-} as const;
-type Tone = keyof typeof TONES;
-
-const toneStyle = (tone: Tone): CSSProperties =>
-  ({ '--tone': TONES[tone][0], '--tone-fg': TONES[tone][1] }) as CSSProperties;
-
-const APP_META: Record<AppTab, { title: string; icon: LucideIcon; tone: Tone }> = {
-  gps: { title: 'GPS Ecuador', icon: MapPin, tone: 'blue' },
-  radio: { title: 'Radio FM 593', icon: Radio, tone: 'red' },
-  cars: { title: 'Vehículos & Taxi', icon: Car, tone: 'yellow' },
-  gigs: { title: 'Carreras & Chamba', icon: Navigation, tone: 'green' },
-  tuning: { title: 'Taller & Tuneo', icon: Wrench, tone: 'cyan' },
-  events: { title: 'Eventos 593', icon: PartyPopper, tone: 'orange' },
-  codes: { title: 'Claves 593', icon: Hash, tone: 'purple' },
-};
-
-interface HomeAppIconProps {
-  label: string;
-  icon: LucideIcon;
-  tone: Tone;
-  onClick: () => void;
-  badge?: string;
-  pulse?: boolean;
-}
-
-/** Ícono de app como calcomanía pegada en la pantalla. */
-function HomeAppIcon({ label, icon: Icon, tone, onClick, badge, pulse }: HomeAppIconProps) {
-  return (
-    <button type="button" onClick={onClick} className="phone-app" style={toneStyle(tone)}>
-      <span className={`phone-app-icon ${pulse ? 'animate-pulse' : ''}`}>
-        <Icon aria-hidden="true" />
-        {badge && <span className="phone-app-badge">{badge}</span>}
-      </span>
-      <span className="phone-app-label">{label}</span>
-    </button>
-  );
-}
-
-interface PhoneRowProps {
-  icon: LucideIcon;
-  title: ReactNode;
-  sub?: ReactNode;
-  /** Dato a la derecha: premio, frecuencia, región… */
-  meta?: ReactNode;
-  tone: Tone;
-  /** Color propio (emisoras); reemplaza el fondo del ícono. */
-  color?: string;
-  active?: boolean;
-  dashed?: boolean;
-  onClick: () => void;
-}
-
-/** Fila de lista compartida por todas las apps del celular. */
-function PhoneRow({ icon: Icon, title, sub, meta, tone, color, active, dashed, onClick }: PhoneRowProps) {
-  const style = color ? ({ '--tone': color, '--tone-fg': '#111111' } as CSSProperties) : toneStyle(tone);
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className={`phone-row ${active ? 'is-active' : ''} ${dashed ? 'is-dashed' : ''}`}
-      style={style}
-      aria-pressed={active}
-    >
-      <span className="phone-row-icon">
-        <Icon aria-hidden="true" />
-      </span>
-      <span className="min-w-0 flex-1">
-        <span className="phone-row-title">{title}</span>
-        {sub && <span className="phone-row-sub">{sub}</span>}
-      </span>
-      {meta && <span className="phone-row-meta">{meta}</span>}
-    </button>
-  );
 }
 
 /** Fondo de pantalla: el Pichincha y el sol, en tinta plana. */
@@ -190,8 +73,7 @@ export function GtaPhoneModal({
   onCycleTime,
   onOpenPhoto,
 }: GtaPhoneModalProps) {
-  const [tab, setTab] = useState<Tab>('home');
-  const [dial, setDial] = useState('');
+  const [tab, setTab] = useState<PhoneTab>('home');
   const [clipState, setClipState] = useState<ClipRecorderState>(() => clipRecorder.getState());
   const [tilt, setTilt] = useState<{ rx: number; ry: number }>({ rx: 0, ry: 0 });
   const [volToast, setVolToast] = useState<number | null>(null);
@@ -199,35 +81,23 @@ export function GtaPhoneModal({
   const touchStartRef = useRef<{ x: number; y: number } | null>(null);
   const phoneRef = useRef<HTMLDivElement | null>(null);
 
-  const haptic = (ms = 10) => {
-    try {
-      if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
-        navigator.vibrate(ms);
-      }
-    } catch {
-      // Ignore unsupported vibrate
-    }
-  };
-
-  const openTab = (next: Tab) => {
-    haptic(10);
+  const openTab = (next: PhoneTab) => {
+    triggerPhoneHaptic(10);
     setTab(next);
   };
 
   const goHome = () => {
-    haptic(10);
+    triggerPhoneHaptic(10);
     setTab('home');
   };
 
-  /** Ejecuta una acción del celular y lo guarda. */
-  const act = (action: () => void, ms = 10) => {
-    haptic(ms);
-    action();
+  const closeWithHaptic = (ms = 10) => {
+    triggerPhoneHaptic(ms);
     onClose();
   };
 
   const handleVolume = (delta: number) => {
-    haptic(14);
+    triggerPhoneHaptic(14);
     setVolLevel((prev) => {
       const next = Math.max(0, Math.min(100, prev + delta));
       setVolToast(next);
@@ -253,12 +123,8 @@ export function GtaPhoneModal({
   if (!open) return null;
 
   const visited = new Set(hud.openWorld?.visited ?? []);
-  const platicaBalance = hud.platica ?? hud.walletPlatica ?? 0;
   const clockText = hud.timeOfDay?.clockText ?? '10:30';
-  const dayLabel = hud.timeOfDay?.label ?? 'Día';
-  const weatherText = hud.timeOfDay?.weatherText ?? hud.weatherLabel ?? 'Despejado';
-  const isRaining = Boolean(hud.timeOfDay?.raining);
-  const currentApp = tab === 'home' ? null : APP_META[tab];
+  const currentApp = tab === 'home' ? null : PHONE_APP_META[tab];
   const alert = (hud.wanted?.stars ?? 0) > 0;
 
   return (
@@ -275,7 +141,7 @@ export function GtaPhoneModal({
         }}
         onClick={(e) => e.stopPropagation()}
         onPointerDown={(e) => {
-          haptic(8);
+          triggerPhoneHaptic(8);
           touchStartRef.current = { x: e.clientX, y: e.clientY };
         }}
         onPointerMove={(e) => {
@@ -317,7 +183,7 @@ export function GtaPhoneModal({
         />
         <button
           type="button"
-          onClick={() => act(() => {}, 16)}
+          onClick={() => closeWithHaptic(16)}
           className="phone-side -right-[8px] top-[118px] h-14"
           aria-label="Botón de encendido"
           title="Bloquear / Cerrar"
@@ -357,347 +223,33 @@ export function GtaPhoneModal({
 
           <div className="phone-body relative z-10 flex-1 min-h-0 overflow-y-auto overscroll-contain px-3 py-3 space-y-3">
             {tab === 'home' && (
-              <>
-                <div className="phone-ticket">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="flex items-center gap-1.5 min-w-0 text-[10.5px] font-extrabold uppercase tracking-wide text-[#ffd100]">
-                      {isRaining ? <CloudRain className="w-3.5 h-3.5 shrink-0" /> : <Sun className="w-3.5 h-3.5 shrink-0" />}
-                      <span className="truncate">
-                        {dayLabel} · {weatherText}
-                      </span>
-                    </span>
-                    <span className="sticker shrink-0 px-2 text-[12px] font-mono-num font-black">
-                      ${platicaBalance.toLocaleString('es-EC')}
-                    </span>
-                  </div>
-
-                  <div className="mt-1.5 flex items-center gap-1.5">
-                    <MapPin className="w-4 h-4 shrink-0 text-[#ffd100]" />
-                    <span className="font-headline uppercase text-[17px] leading-tight truncate">{hud.locationLabel}</span>
-                  </div>
-
-                  {hud.activeGig && (
-                    <div className="mt-2 flex items-center gap-1.5 text-[11px] font-bold">
-                      <Star className="w-3.5 h-3.5 shrink-0 text-[#ffd100] fill-[#ffd100]" />
-                      <span className="truncate">
-                        {hud.activeGig.title} · {hud.activeGig.distanceM} m
-                      </span>
-                    </div>
-                  )}
-
-                  {hud.radio && (
-                    <div className="phone-ticket-radio mt-2 pt-1.5 border-t-2 border-dashed border-white/30 flex items-center justify-between gap-2 text-[11px] font-bold">
-                      <span className="flex items-center gap-1.5 min-w-0">
-                        <Radio className="w-3.5 h-3.5 shrink-0" />
-                        <span className="truncate">{hud.radio.stationName}</span>
-                      </span>
-                      <span className="font-mono-num shrink-0 text-[#ffd100]">{hud.radio.freq}</span>
-                    </div>
-                  )}
-                </div>
-
-                <div className="phone-apps grid grid-cols-4 gap-x-1.5 gap-y-3 pt-1">
-                  <HomeAppIcon label="GPS" icon={MapPin} tone="blue" onClick={() => openTab('gps')} />
-                  <HomeAppIcon label="Radio FM" icon={Radio} tone="red" onClick={() => openTab('radio')} />
-                  <HomeAppIcon label="Vehículos" icon={Car} tone="yellow" onClick={() => openTab('cars')} />
-                  <HomeAppIcon label="Carreras" icon={Navigation} tone="green" onClick={() => openTab('gigs')} />
-                  <HomeAppIcon label="Taller" icon={Wrench} tone="cyan" onClick={() => openTab('tuning')} />
-                  <HomeAppIcon label="Eventos" icon={PartyPopper} tone="orange" onClick={() => openTab('events')} />
-                  <HomeAppIcon label="Claves 593" icon={Hash} tone="purple" onClick={() => openTab('codes')} />
-                  <HomeAppIcon
-                    label="Hora"
-                    icon={Clock}
-                    tone="sky"
-                    onClick={() => {
-                      haptic(10);
-                      onCycleTime();
-                    }}
-                  />
-                  <HomeAppIcon
-                    label="Cámara"
-                    icon={Camera}
-                    tone="paper"
-                    onClick={() => {
-                      haptic(10);
-                      onOpenPhoto();
-                    }}
-                  />
-                  <HomeAppIcon label="Cohete" icon={Rocket} tone="yellow" onClick={() => act(() => onLaunchFirework?.(), 12)} />
-                  <HomeAppIcon label="Espuma" icon={Sparkles} tone="pink" onClick={() => act(() => onSprayFoam?.(), 12)} />
-                  <HomeAppIcon
-                    label={clipState.recording ? `REC ${clipState.remainingSec}s` : 'Clip 15s'}
-                    icon={clipState.recording ? Square : Video}
-                    tone={clipState.recording ? 'red' : 'blue'}
-                    badge={clipState.recording ? 'REC' : undefined}
-                    pulse={clipState.recording}
-                    onClick={() => act(() => clipRecorder.toggle(), 12)}
-                  />
-                </div>
-              </>
+              <PhoneHomeScreen
+                hud={hud}
+                clipState={clipState}
+                onOpenTab={openTab}
+                onCycleTime={onCycleTime}
+                onOpenPhoto={onOpenPhoto}
+                onLaunchFirework={onLaunchFirework}
+                onSprayFoam={onSprayFoam}
+                onClose={onClose}
+              />
             )}
-
-            {tab === 'tuning' && (
-              <>
-                <div className="phone-card">
-                  <div className="phone-label">Pintura metálica</div>
-                  <div className="grid grid-cols-5 gap-2">
-                    {[0xfacc15, 0x0ea5e9, 0xef4444, 0x10b981, 0xa855f7].map((hex) => (
-                      <button
-                        key={hex}
-                        type="button"
-                        onClick={() => {
-                          haptic(10);
-                          onTuneVehicle?.({ paintHex: hex });
-                        }}
-                        className="phone-swatch"
-                        style={{ backgroundColor: `#${hex.toString(16).padStart(6, '0')}` }}
-                        aria-label="Cambiar pintura"
-                      />
-                    ))}
-                  </div>
-                </div>
-
-                <div className="phone-card">
-                  <div className="phone-label">Neón bajo el chasis</div>
-                  <div className="grid grid-cols-4 gap-2">
-                    {(
-                      [
-                        ['Azul', 0x38bdf8],
-                        ['Rosa', 0xec4899],
-                        ['Verde', 0x22c55e],
-                        ['Off', null],
-                      ] as Array<[string, number | null]>
-                    ).map(([label, hex]) => (
-                      <button
-                        key={label}
-                        type="button"
-                        onClick={() => {
-                          haptic(10);
-                          onTuneVehicle?.({ neonHex: hex });
-                        }}
-                        className="poster-btn poster-btn-dark h-11 text-[13px]"
-                        style={{ borderBottom: `5px solid ${hex === null ? '#6b7280' : `#${hex.toString(16).padStart(6, '0')}`}` }}
-                      >
-                        {label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                <Button
-                  variant="primary"
-                  size="sm"
-                  icon={Wrench}
-                  fullWidth
-                  onClick={() => {
-                    haptic(12);
-                    onTuneVehicle?.({ spoiler: true });
-                  }}
-                >
-                  Instalar alerón
-                </Button>
-              </>
-            )}
-
-            {tab === 'codes' && (
-              <>
-                <div className="flex items-center gap-2">
-                  <span className="hud-led flex-1 !text-[20px] tracking-widest">{dial || '593_'}</span>
-                  <button type="button" onClick={() => setDial('')} className="poster-btn poster-btn-paper h-11 px-3 text-[13px]">
-                    Borrar
-                  </button>
-                </div>
-                <div className="grid grid-cols-3 gap-2">
-                  {['1', '2', '3', '4', '5', '6', '7', '8', '9', '593', '0', 'OK'].map((k) => (
-                    <button
-                      key={k}
-                      type="button"
-                      onClick={() => {
-                        haptic(8);
-                        if (k === 'OK') {
-                          if (dial) {
-                            onSecretCode?.(dial);
-                            setDial('');
-                            onClose();
-                          }
-                        } else if (k === '593') {
-                          setDial('593');
-                        } else if (dial.length < 6) {
-                          setDial((prev) => prev + k);
-                        }
-                      }}
-                      className={`poster-btn h-11 text-[18px] ${k === 'OK' ? 'poster-btn-green' : k === '593' ? 'poster-btn-yellow' : 'poster-btn-paper'}`}
-                    >
-                      {k}
-                    </button>
-                  ))}
-                </div>
-                <div className="space-y-2">
-                  {Object.entries(SECRET_CODES).map(([code, info]) => (
-                    <PhoneRow
-                      key={code}
-                      icon={Hash}
-                      tone="purple"
-                      title={info.name}
-                      meta={code}
-                      onClick={() => act(() => onSecretCode?.(code), 12)}
-                    />
-                  ))}
-                </div>
-              </>
-            )}
-
-            {tab === 'events' && (
-              <div className="space-y-2">
-                <PhoneRow
-                  icon={Sparkles}
-                  tone="purple"
-                  title="Carnaval (sin chapa)"
-                  sub="Espuma y fiesta en las plazas"
-                  onClick={() => act(() => onSelectEvent?.('carnaval'))}
-                />
-                <PhoneRow
-                  icon={Flame}
-                  tone="orange"
-                  title="Noche de Año Viejo"
-                  sub="Quema monigotes en Quito, Guayaquil y Cuenca"
-                  onClick={() => act(() => onSelectEvent?.('ano_viejo'))}
-                />
-                <PhoneRow
-                  icon={Zap}
-                  tone="yellow"
-                  title="Apagón nacional (45s)"
-                  sub="Se va la luz en todo el país"
-                  onClick={() => act(() => onSelectEvent?.('apagon'))}
-                />
-                <Button variant="secondary" size="sm" icon={Sun} fullWidth onClick={() => act(() => onSelectEvent?.('none'))}>
-                  Volver a día normal
-                </Button>
-              </div>
-            )}
-
-            {tab === 'gps' && (
-              <div className="space-y-2">
-                <div className="phone-label">Viaje rápido por el Ecuador</div>
-                {WORLD_VENUES.map((v) => {
-                  const unlocked = visited.has(v.id);
-                  return (
-                    <PhoneRow
-                      key={v.id}
-                      icon={unlocked ? MapPin : Navigation}
-                      tone={unlocked ? 'blue' : 'paper'}
-                      dashed={!unlocked}
-                      title={v.name}
-                      sub={unlocked ? 'Ya lo conoces' : 'Por conocer'}
-                      meta={v.region}
-                      onClick={() => act(() => onFastTravel(v.id))}
-                    />
-                  );
-                })}
-              </div>
-            )}
-
+            {tab === 'gps' && <PhoneGpsApp visited={visited} onFastTravel={onFastTravel} onClose={onClose} />}
+            {tab === 'radio' && <PhoneRadioApp activeStationId={hud.radio?.stationId} onSelectRadio={onSelectRadio} />}
             {tab === 'cars' && (
-              <div className="space-y-2">
-                {(
-                  [
-                    ['taxi', Car, 'Taxi Amarillo', 'Rápido en ciudad y carretera'],
-                    ['pickup', Truck, 'Camioneta 4x4', 'Ideal para Sierra y Amazonía'],
-                    ['bus', Bus, 'Bus Interprovincial', 'Clásico de cooperativa'],
-                    ['helicopter', Plane, 'Helicóptero Tricolor', 'Vuela sobre todo Ecuador + Poncho-Ala'],
-                    ['boat', Ship, 'Lancha Rápida', 'Navega por el Guayas y Galápagos'],
-                    ['moto', Gauge, 'Moto Urbana', 'Ágil para escapar del tráfico'],
-                    ['bike', Bike, 'Bicicleta de Ruta', 'Al estilo Richard Carapaz'],
-                    ['kart', Flag, 'Coche de Madera', 'Leyenda de las bajadas de Quito'],
-                    ['foot', Footprints, 'Bajarse a pie', 'Caminar y conversar'],
-                  ] as Array<[GtaVehicleChoice, LucideIcon, string, string]>
-                ).map(([id, Icon, title, sub]) => (
-                  <PhoneRow
-                    key={id}
-                    icon={Icon}
-                    tone="yellow"
-                    title={title}
-                    sub={sub}
-                    active={hud.freeRoamVehicle === id}
-                    meta={hud.freeRoamVehicle === id ? 'En uso' : undefined}
-                    onClick={() => act(() => onSelectVehicle(id))}
-                  />
-                ))}
-              </div>
+              <PhoneCarsApp currentVehicle={hud.freeRoamVehicle} onSelectVehicle={onSelectVehicle} onClose={onClose} />
             )}
-
-            {tab === 'radio' && (
-              <div className="space-y-2">
-                {RADIO_STATIONS.map((st) => (
-                  <PhoneRow
-                    key={st.id}
-                    icon={Radio}
-                    tone="red"
-                    color={st.color}
-                    title={st.name}
-                    sub={st.tagline}
-                    meta={st.freq}
-                    active={hud.radio?.stationId === st.id}
-                    onClick={() => {
-                      haptic(10);
-                      onSelectRadio(st.id);
-                    }}
-                  />
-                ))}
-              </div>
-            )}
-
+            {tab === 'tuning' && <PhoneTuningApp onTuneVehicle={onTuneVehicle} />}
             {tab === 'gigs' && (
-              <div className="space-y-2">
-                {onStartStreetRace && (
-                  <>
-                    <div className="phone-label">Carreras callejeras</div>
-                    {onStartSoapboxRace && (
-                      <PhoneRow
-                        icon={Flame}
-                        tone="red"
-                        title="Bajada Coches de Madera"
-                        sub="El Panecillo · 3 rivales + baches + turbos"
-                        meta="+$200"
-                        onClick={() => act(onStartSoapboxRace)}
-                      />
-                    )}
-                    {STREET_RACES.map((r) => (
-                      <PhoneRow
-                        key={r.id}
-                        icon={Flag}
-                        tone="orange"
-                        title={r.name}
-                        sub={`${r.regionLabel} · ${r.checkpoints.length} checkpoints`}
-                        meta={`+$${r.reward}`}
-                        onClick={() => act(() => onStartStreetRace(r.id))}
-                      />
-                    ))}
-                  </>
-                )}
-
-                <div className="phone-label !mt-4">Encargos callejeros</div>
-                {(
-                  [
-                    ['taxi', Car, 'yellow', 'Carrera de Taxi', 'Lleva a un pasajero hasta el destino marcado.', '+$45'],
-                    ['delivery', Package, 'green', 'Delivery de Encebollado', 'Entrega el pedido en el punto indicado.', '+$35'],
-                    ['race', Flag, 'orange', 'Pique Callejero', 'Sigue la baliza GPS hasta la meta.', '+$65'],
-                    ['bus_route', Bus, 'blue', 'Ruta de Bus', 'Recoge pasajeros en 2 paradas consecutivas.', '+$75'],
-                    ['photo_quest', Camera, 'pink', 'Reto Fotográfico', 'Llega al punto GPS y toma una postal.', '+$50'],
-                  ] as Array<[StreetGigKind, LucideIcon, Tone, string, string, string]>
-                ).map(([kind, Icon, tone, title, sub, pay]) => (
-                  <PhoneRow
-                    key={kind}
-                    icon={Icon}
-                    tone={tone}
-                    title={title}
-                    sub={sub}
-                    meta={pay}
-                    onClick={() => act(() => onStartGig(kind))}
-                  />
-                ))}
-              </div>
+              <PhoneGigsApp
+                onStartGig={onStartGig}
+                onStartStreetRace={onStartStreetRace}
+                onStartSoapboxRace={onStartSoapboxRace}
+                onClose={onClose}
+              />
             )}
+            {tab === 'events' && <PhoneEventsApp onSelectEvent={onSelectEvent} onClose={onClose} />}
+            {tab === 'codes' && <PhoneCodesApp onSecretCode={onSecretCode} onClose={onClose} />}
           </div>
 
           {/* Barra inferior de navegación */}
@@ -706,7 +258,7 @@ export function GtaPhoneModal({
               type="button"
               onClick={() => {
                 if (tab !== 'home') goHome();
-                else act(() => {});
+                else closeWithHaptic();
               }}
               className="phone-round"
               aria-label={tab !== 'home' ? 'Volver al inicio' : 'Cerrar celular'}
@@ -725,7 +277,7 @@ export function GtaPhoneModal({
             </button>
             <button
               type="button"
-              onClick={() => act(() => {})}
+              onClick={() => closeWithHaptic()}
               className="phone-round is-close"
               aria-label="Cerrar celular"
               title="Cerrar"

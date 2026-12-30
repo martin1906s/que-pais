@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { disposeOwnedObject } from './assetCache';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 
@@ -469,14 +470,7 @@ export class OpenWorldExtras {
   }
 
   dispose(): void {
-    this.group.traverse((o) => {
-      const m = o as THREE.Mesh;
-      if (m.isMesh) {
-        m.geometry.dispose();
-        if (Array.isArray(m.material)) m.material.forEach((mat) => mat.dispose());
-        else m.material.dispose();
-      }
-    });
+    disposeOwnedObject(this.group);
     this.group.removeFromParent();
   }
 }
